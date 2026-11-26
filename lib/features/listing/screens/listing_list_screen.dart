@@ -1,0 +1,621 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/network/api_error.dart';
+import '../models/listing_models.dart';
+import '../services/listing_service.dart';
+import '../widgets/listing_card.dart';
+import 'listing_detail_screen.dart';
+
+class ListingListScreen extends StatefulWidget {
+  final bool mine;
+  final int? sellerId;
+  final Future<void> Function(int)? onDestination;
+
+  const ListingListScreen({
+    super.key,
+    this.mine = false,
+    this.sellerId,
+    this.onDestination,
+  });
+
+  @override
+  State<ListingListScreen> createState() => _ListingListScreenState();
+}
+
+class _ListingListScreenState extends State<ListingListScreen> {
+  final _service = ListingService();
+
+  final _search = TextEditingController();
+  final _minPrice = TextEditingController();
+  final _maxPrice = TextEditingController();
+  final _province = TextEditingController();
+  final _ward = TextEditingController();
+
+  final List<Listing> _items = [];
+  List<ProductCategory> _categories = [];
+
+  ListingSeller? _seller;
+
+  int? _categoryId;
+  String _condition = 'ALL';
+  String _status = 'ALL';
+
+  Map<String, dynamic> _filters = {};
+
+  int _page = 0;
+  int _total = 0;
+
+  bool _hasNext = false;
+  bool _loading = false;
+  bool _showFilters = false;
+
+  String? _error;
+
+  bool get _isHome => !widget.mine && widget.sellerId == null;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _minPrice.dispose();
+    _maxPrice.dispose();
+    _province.dispose();
+    _ward.dispose();
+    super.dispose();
+  }
+
+  void _notify(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _applyFilters() async {
+    if (_loading) return;
+
+    final minText = _minPrice.text.trim();
+    final maxText = _maxPrice.text.trim();
+
+    final min = int.tryParse(minText);
+    final max = int.tryParse(maxText);
+
+    if ((minText.isNotEmpty && (min == null || min <= 0)) ||
+        (maxText.isNotEmpty && (max == null || max <= 0)) ||
+        (min != null && max != null && min > max)) {
+      _notify('Khoảng giá không hợp lệ.');
+      return;
+    }
+
+    _filters = {
+      if (_search.text.trim().isNotEmpty) 'q': _search.text.trim(),
+
+      if (_categoryId != null) 'categoryId': _categoryId,
+
+      if (min != null) 'minPrice': min,
+      if (max != null) 'maxPrice': max,
+
+      if (_condition != 'ALL') 'condition': _condition,
+
+      if (_province.text.trim().isNotEmpty) 'province': _province.text.trim(),
+
+      if (_ward.text.trim().isNotEmpty) 'ward': _ward.text.trim(),
+    };
+
+    FocusScope.of(context).unfocus();
+
+    await _load(reset: true);
+  }
+
+  Future<void> _clearFilters() async {
+    setState(() {
+      _search.clear();
+      _minPrice.clear();
+      _maxPrice.clear();
+      _province.clear();
+      _ward.clear();
+
+      _categoryId = null;
+      _condition = 'ALL';
+    });
+
+    await _applyFilters();
+  }
+
+  Future<void> _load({required bool reset}) async {
+    if (_loading) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+
+      if (reset) {
+        _items.clear();
+        _page = 0;
+        _total = 0;
+        _hasNext = false;
+      }
+    });
+
+    try {
+      if (reset && _isHome) {
+        final categories = await _service.getCategories();
+
+        if (!mounted) return;
+
+        _categories = categories;
+      }
+
+      if (reset && widget.sellerId != null) {
+        final seller = await _service.getSeller(widget.sellerId!);
+
+        if (!mounted) return;
+
+        _seller = seller;
+      }
+
+      final nextPage = reset ? 0 : _page + 1;
+
+      late final ListingPage result;
+
+      if (widget.mine) {
+        result = await _service.getMyListings(page: nextPage, status: _status);
+      } else if (widget.sellerId != null) {
+        result = await _service.getSellerListings(
+          widget.sellerId!,
+          page: nextPage,
+          status: _status,
+        );
+      } else {
+        result = await _service.search(page: nextPage, filters: _filters);
+      }
+
+      if (!mounted) return;
+
+      setState(() {
+        _items.addAll(result.items);
+        _page = result.page;
+        _total = result.totalElements;
+        _hasNext = result.hasNext;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = ApiError.message(e);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openDetail(Listing listing) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ListingDetailScreen(listingId: listing.id),
+      ),
+    );
+
+    if (mounted) {
+      await _load(reset: true);
+    }
+  }
+
+  Widget _filterField(
+    TextEditingController controller,
+    String label, {
+    bool number = false,
+  }) {
+    return TextField(
+      controller: controller,
+      enabled: !_loading,
+      keyboardType: number ? TextInputType.number : TextInputType.text,
+      maxLength: number ? null : 100,
+      decoration: InputDecoration(labelText: label, counterText: ''),
+    );
+  }
+
+  Widget _searchHeader() {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _search,
+                  enabled: !_loading,
+                  maxLength: 100,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _applyFilters(),
+                  decoration: InputDecoration(
+                    hintText: 'Bạn đang tìm món đồ gì?',
+                    counterText: '',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      onPressed: _loading ? null : _applyFilters,
+                      icon: const Icon(Icons.arrow_forward),
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              IconButton.filledTonal(
+                tooltip: 'Bộ lọc',
+                onPressed: () {
+                  setState(() {
+                    _showFilters = !_showFilters;
+                  });
+                },
+                icon: const Icon(Icons.tune),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 18),
+
+          const Text(
+            'Danh mục sản phẩm',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+
+          const SizedBox(height: 12),
+
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('Tất cả'),
+                  selected: _categoryId == null,
+                  onSelected: _loading
+                      ? null
+                      : (_) {
+                          setState(() {
+                            _categoryId = null;
+                          });
+                          _applyFilters();
+                        },
+                ),
+
+                for (final category in _categories)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 8),
+                    child: ChoiceChip(
+                      label: Text(category.name),
+                      selected: _categoryId == category.id,
+                      onSelected: _loading
+                          ? null
+                          : (_) {
+                              setState(() {
+                                _categoryId = category.id;
+                              });
+                              _applyFilters();
+                            },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          if (_showFilters) ...[
+            const SizedBox(height: 20),
+
+            Row(
+              children: [
+                Expanded(
+                  child: _filterField(_minPrice, 'Giá từ', number: true),
+                ),
+
+                const SizedBox(width: 12),
+
+                Expanded(
+                  child: _filterField(_maxPrice, 'Giá đến', number: true),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            DropdownButtonFormField<String>(
+              key: ValueKey(_condition),
+              initialValue: _condition,
+              decoration: const InputDecoration(labelText: 'Tình trạng'),
+              items: const [
+                DropdownMenuItem(value: 'ALL', child: Text('Tất cả')),
+                DropdownMenuItem(value: 'NEW', child: Text('Mới')),
+                DropdownMenuItem(value: 'USED', child: Text('Đã qua sử dụng')),
+              ],
+              onChanged: _loading
+                  ? null
+                  : (value) {
+                      setState(() {
+                        _condition = value!;
+                      });
+                    },
+            ),
+
+            const SizedBox(height: 12),
+
+            _filterField(_province, 'Tỉnh / Thành phố'),
+
+            const SizedBox(height: 12),
+
+            _filterField(_ward, 'Phường / Xã'),
+
+            const SizedBox(height: 12),
+
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _loading ? null : _clearFilters,
+                    child: const Text('Đặt lại'),
+                  ),
+                ),
+
+                const SizedBox(width: 12),
+
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _loading ? null : _applyFilters,
+                    child: const Text('Áp dụng'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 24),
+
+          Text(
+            _filters.isEmpty ? 'Sản phẩm mới đăng' : 'Kết quả tìm kiếm',
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+
+          Text('$_total sản phẩm'),
+        ],
+      ),
+    );
+  }
+
+  Widget _managementHeader() {
+    final seller = _seller;
+
+    final statuses = <String, String>{
+      'ALL': 'Tất cả',
+      'AVAILABLE': 'Đang bán',
+      if (widget.mine) 'IN_TRANSACTION': 'Đang giao dịch',
+      if (widget.mine) 'HIDDEN': 'Đã ẩn',
+      'SOLD': 'Đã bán',
+    };
+
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (seller != null)
+            Card(
+              color: Colors.white,
+              child: ListTile(
+                leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                title: Text(seller.fullName),
+                subtitle: seller.joinedAt == null
+                    ? const Text('Thành viên Revo')
+                    : Text(
+                        'Tham gia: '
+                        '${seller.joinedAt!.split('T').first}',
+                      ),
+              ),
+            ),
+
+          const SizedBox(height: 12),
+
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final entry in statuses.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(entry.value),
+                      selected: _status == entry.key,
+                      onSelected: _loading
+                          ? null
+                          : (_) {
+                              setState(() {
+                                _status = entry.key;
+                              });
+
+                              _load(reset: true);
+                            },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          Text('$_total bài đăng'),
+        ],
+      ),
+    );
+  }
+
+  Widget _footer() {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.red),
+            ),
+
+            const SizedBox(height: 12),
+
+            OutlinedButton(
+              onPressed: () {
+                _load(reset: _items.isEmpty);
+              },
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_items.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(40),
+        child: Column(
+          children: [
+            Icon(Icons.inventory_2_outlined, size: 56, color: Colors.grey),
+
+            SizedBox(height: 16),
+
+            Text('Không có sản phẩm phù hợp.'),
+          ],
+        ),
+      );
+    }
+
+    if (_hasNext) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: OutlinedButton(
+          onPressed: () => _load(reset: false),
+          child: const Text('Xem thêm sản phẩm'),
+        ),
+      );
+    }
+
+    return const SizedBox(height: 24);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          _isHome
+              ? 'revo.'
+              : widget.mine
+              ? 'Bài đăng của tôi'
+              : 'Hồ sơ người bán',
+          style: TextStyle(
+            fontWeight: _isHome ? FontWeight.bold : FontWeight.normal,
+            fontSize: _isHome ? 32 : 22,
+          ),
+        ),
+
+        backgroundColor: _isHome ? const Color(0xFF17664E) : null,
+
+        foregroundColor: _isHome ? Colors.white : null,
+
+        actions: [
+          IconButton(
+            tooltip: 'Làm mới',
+            onPressed: _loading ? null : () => _load(reset: true),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () => _load(reset: true),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: _isHome ? _searchHeader() : _managementHeader(),
+              ),
+
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisExtent: 280,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final listing = _items[index];
+
+                    return ListingCard(
+                      listing: listing,
+                      showStatus: !_isHome,
+                      onTap: () => _openDetail(listing),
+                    );
+                  }, childCount: _items.length),
+                ),
+              ),
+
+              SliverToBoxAdapter(child: _footer()),
+            ],
+          ),
+        ),
+      ),
+
+      bottomNavigationBar: widget.onDestination == null
+          ? null
+          : NavigationBar(
+              selectedIndex: 0,
+              onDestinationSelected: (index) async {
+                if (index == 0) return;
+
+                await widget.onDestination!(index);
+
+                if (mounted) {
+                  await _load(reset: true);
+                }
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
+                  label: 'Trang chủ',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.list_alt_outlined),
+                  label: 'Bài đăng',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.add_box_outlined),
+                  label: 'Đăng bán',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline),
+                  label: 'Tài khoản',
+                ),
+              ],
+            ),
+    );
+  }
+}
