@@ -29,11 +29,7 @@ Future<bool> showConfirmDialog(
 
               const SizedBox(height: 16),
 
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Text(message),
-                ),
-              ),
+              Flexible(child: SingleChildScrollView(child: Text(message))),
 
               const SizedBox(height: 28),
 

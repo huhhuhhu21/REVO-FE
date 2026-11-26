@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
+import '../../admin/screens/admin_screen.dart';
 import '../../listing/screens/listing_list_screen.dart';
 import '../../listing/screens/listing_editor_screen.dart';
 import '../../profile/screens/profile_screen.dart';
 import '../providers/auth_provider.dart';
 import 'auth_flow_screen.dart';
+import '../../transaction/screens/transaction_screen.dart';
 
 class SessionScreen extends StatefulWidget {
   const SessionScreen({super.key});
@@ -57,6 +58,12 @@ class _SessionScreenState extends State<SessionScreen> {
       case 3:
         await Navigator.of(
           context,
+        ).push(MaterialPageRoute(builder: (_) => const TransactionScreen()));
+        break;
+
+      case 4:
+        await Navigator.of(
+          context,
         ).push(MaterialPageRoute(builder: _profilePage));
         break;
     }
@@ -82,7 +89,13 @@ class _SessionScreenState extends State<SessionScreen> {
             settings: settings,
             builder: (routeContext) {
               if (user.isAdmin) {
-                return _profilePage(routeContext);
+                return AdminScreen(
+                  onOpenProfile: () async {
+                    await Navigator.of(
+                      routeContext,
+                    ).push(MaterialPageRoute(builder: _profilePage));
+                  },
+                );
               }
 
               return ListingListScreen(

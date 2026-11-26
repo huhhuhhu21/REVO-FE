@@ -602,14 +602,22 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   selectedIcon: Icon(Icons.home),
                   label: 'Trang chủ',
                 ),
+
                 NavigationDestination(
                   icon: Icon(Icons.list_alt_outlined),
                   label: 'Bài đăng',
                 ),
+
                 NavigationDestination(
                   icon: Icon(Icons.add_box_outlined),
                   label: 'Đăng bán',
                 ),
+
+                NavigationDestination(
+                  icon: Icon(Icons.shopping_bag_outlined),
+                  label: 'Giao dịch',
+                ),
+
                 NavigationDestination(
                   icon: Icon(Icons.person_outline),
                   label: 'Tài khoản',

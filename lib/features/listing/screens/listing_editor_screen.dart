@@ -411,7 +411,8 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       final validPrice = suggestedPrice != null && suggestedPrice > 0;
 
       final validCondition =
-          result.itemCondition == 'NEW' || result.itemCondition == 'USED';;
+          result.itemCondition == 'NEW' || result.itemCondition == 'USED';
+      ;
 
       setState(() {
         _title.text = result.suggestedTitle;

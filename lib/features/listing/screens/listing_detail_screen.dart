@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
+import '../../transaction/screens/purchase_form_screen.dart';
+import '../../transaction/screens/transaction_detail_screen.dart';
 import '../../../core/network/api_error.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -63,6 +64,31 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           _loading = false;
         });
       }
+    }
+  }
+
+  Future<void> _requestPurchase() async {
+    final listing = _listing;
+
+    if (listing == null || _busy) return;
+
+    final requestId = await Navigator.of(context).push<int>(
+      MaterialPageRoute(builder: (_) => PurchaseFormScreen(listing: listing)),
+    );
+
+    if (!mounted) return;
+
+    if (requestId != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              TransactionDetailScreen(id: requestId, isOrder: false),
+        ),
+      );
+    }
+
+    if (mounted) {
+      await _load();
     }
   }
 
@@ -217,6 +243,15 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final isOwner = listing.seller?.id == currentUser?.id;
 
     final seller = listing.seller;
+    final canRequestPurchase =
+        currentUser != null &&
+        currentUser.role == 'USER' &&
+        currentUser.status == 'ACTIVE' &&
+        currentUser.emailVerified &&
+        seller != null &&
+        !isOwner &&
+        listing.status == 'AVAILABLE' &&
+        !listing.isAdminHidden;
 
     return ListView(
       children: [
@@ -309,6 +344,32 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                             );
                           },
                   ),
+                ),
+              ],
+              if (canRequestPurchase) ...[
+                const SizedBox(height: 24),
+
+                SizedBox(
+                  height: 54,
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : _requestPurchase,
+                    icon: const Icon(Icons.shopping_bag_outlined),
+                    label: const Text(
+                      'Yêu cầu mua',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                const Text(
+                  'đề xuất mức giá mong muốn.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
                 ),
               ],
 

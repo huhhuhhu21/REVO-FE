@@ -350,7 +350,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                 const Divider(height: 1),
 
-              _contactTile(
+                _contactTile(
                   icon: Icons.phone_outlined,
                   title: 'Số điện thoại',
                   value: profile.phone,
