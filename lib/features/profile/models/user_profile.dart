@@ -1,0 +1,73 @@
+class UserProfile {
+  final int id;
+  final String role;
+  final String status;
+  final String fullName;
+  final String? email;
+  final String? phone;
+  final bool emailVerified;
+  final bool phoneVerified;
+  final String? avatarUrl;
+  final String? addressLine;
+  final String? province;
+  final String? ward;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const UserProfile({
+    required this.id,
+    required this.role,
+    required this.status,
+    required this.fullName,
+    required this.email,
+    required this.phone,
+    required this.emailVerified,
+    required this.phoneVerified,
+    required this.avatarUrl,
+    required this.addressLine,
+    required this.province,
+    required this.ward,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  bool get isAdmin => role == 'ADMIN';
+
+  bool get isRestricted => status == 'RESTRICTED';
+
+  bool get hasPhone => phone != null && phone!.trim().isNotEmpty;
+
+  bool get hasDeliveryAddress =>
+      addressLine?.trim().isNotEmpty == true &&
+      province?.trim().isNotEmpty == true &&
+      ward?.trim().isNotEmpty == true;
+
+  String get fullAddress {
+    final parts = [
+      addressLine,
+      ward,
+      province,
+    ].whereType<String>().where((value) => value.trim().isNotEmpty);
+
+    return parts.join(', ');
+  }
+
+  factory UserProfile.fromJson(Map<String, dynamic> json) {
+    return UserProfile(
+      id: json['id'] as int,
+      role: json['role'] as String,
+      status: json['status'] as String,
+      fullName: json['fullName'] as String,
+      email: json['email'] as String?,
+      phone: json['phone'] as String?,
+      emailVerified: json['emailVerified'] as bool,
+      phoneVerified: json['phoneVerified'] as bool,
+      avatarUrl: json['avatarUrl'] as String?,
+      addressLine: json['addressLine'] as String?,
+      province: json['province'] as String?,
+      ward: json['ward'] as String?,
+      createdAt: DateTime.parse(json['createdAt'] as String),
+      updatedAt: DateTime.parse(json['updatedAt'] as String),
+    );
+  }
+}
