@@ -1,8 +1,23 @@
 import '../../../core/network/api_client.dart';
 import '../models/admin_models.dart';
+import '../models/admin_statistics.dart';
 
 class AdminService {
   final _dio = ApiClient.instance.dio;
+
+  // =========================
+  // THỐNG KÊ & DOANH THU (G04)
+  // =========================
+
+  Future<AdminStatistics> getStatistics() async {
+    final response = await _dio.get('/admin/statistics');
+
+    return AdminStatistics.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // =========================
+  // ĐƠN HÀNG, TRẢ HÀNG, HẠN CHẾ
+  // =========================
 
   Future<AdminPage> getOrders({
     int page = 0,
@@ -60,6 +75,100 @@ class AdminService {
     return AdminPage.fromJson(response.data as Map<String, dynamic>);
   }
 
+  // =========================
+  // KIỂM DUYỆT BÀI ĐĂNG (E09–E12)
+  // =========================
+
+  Future<AdminListingPage> getAdminListings({
+    int page = 0,
+    int size = 20,
+    String? sellerId,
+    String? status,
+    bool? adminHidden,
+    bool includeDeleted = false,
+  }) async {
+    final normalizedStatus = status != null && status != 'ALL' ? status : null;
+
+    final response = await _dio.get(
+      '/admin/listings',
+      queryParameters: {
+        'page': page,
+        'size': size,
+        'includeDeleted': includeDeleted.toString(),
+        'sellerId': ?sellerId,
+        'status': ?normalizedStatus,
+        if (adminHidden != null) 'adminHidden': adminHidden.toString(),
+      },
+    );
+
+    return AdminListingPage.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  Future<AdminListingDetail> getAdminListingDetail(int listingId) async {
+    final response = await _dio.get('/admin/listings/$listingId');
+
+    return AdminListingDetail.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // =========================
+  // QUẢN LÝ DANH MỤC (G01–G03)
+  // =========================
+
+  Future<AdminCategoryPage> getAdminCategories({
+    int page = 0,
+    int size = 20,
+    String status = 'ALL',
+    String? query,
+  }) async {
+    final trimmedQuery = query?.trim();
+    final effectiveQuery = (trimmedQuery != null && trimmedQuery.isNotEmpty)
+        ? trimmedQuery
+        : null;
+
+    final response = await _dio.get(
+      '/admin/categories',
+      queryParameters: {
+        'page': page,
+        'size': size,
+        'status': status,
+        'q': ?effectiveQuery,
+      },
+    );
+
+    return AdminCategoryPage.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  Future<AdminCategory> createCategory(String name) async {
+    final response = await _dio.post(
+      '/admin/categories',
+      data: {'name': name.trim()},
+    );
+
+    return AdminCategory.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  Future<AdminCategory> updateCategory(int id, String name) async {
+    final response = await _dio.patch(
+      '/admin/categories/$id',
+      data: {'name': name.trim()},
+    );
+
+    return AdminCategory.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  Future<AdminCategory> updateCategoryStatus(int id, String status) async {
+    final response = await _dio.patch(
+      '/admin/categories/$id',
+      data: {'status': status},
+    );
+
+    return AdminCategory.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  // =========================
+  // THỰC THI THAO TÁC QUẢN TRỊ
+  // =========================
+
   Future<String> execute(
     AdminAction action, {
     required String id,
@@ -89,6 +198,8 @@ class AdminService {
       AdminAction.releaseRestriction => '/admin/restrictions/$id/release',
 
       AdminAction.hideListing => '/admin/listings/$id/hide',
+
+      AdminAction.unhideListing => '/admin/listings/$id/unhide',
     };
 
     final value = text.trim();
@@ -130,6 +241,14 @@ class AdminService {
       ];
 
       return messages.join('\n');
+    }
+
+    if (action == AdminAction.unhideListing && response.data is Map) {
+      final result = response.data as Map;
+      final visible = result['publiclyVisible'] == true;
+      return visible
+          ? 'Đã bỏ ẩn bài đăng #$id. Bài đăng đã hiển thị công khai trở lại.'
+          : 'Đã bỏ ẩn bài đăng #$id.';
     }
 
     return '${action.label} thành công.';

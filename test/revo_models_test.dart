@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:revo/core/network/api_error.dart';
 import 'package:revo/features/admin/models/admin_models.dart';
+import 'package:revo/features/admin/models/admin_statistics.dart';
 import 'package:revo/features/auth/models/auth_session.dart';
 import 'package:revo/features/listing/models/listing_models.dart';
 import 'package:revo/features/location/models/location_models.dart';
@@ -332,6 +333,215 @@ void main() {
       });
       expect(profile.phoneVerified, isFalse);
       expect(profile.emailVerified, isTrue);
+    });
+  });
+
+  group('Admin Stage 2 Models (G04, E09-E12, G01-G03)', () {
+    test('Đọc AdminStatistics đủ 5 khối và khớp bất biến kế toán', () {
+      final stats = AdminStatistics.fromJson({
+        'users': {'total': 120, 'restricted': 8},
+        'listings': {
+          'total': 130,
+          'byStatus': {
+            'AVAILABLE': 80,
+            'IN_TRANSACTION': 10,
+            'HIDDEN': 15,
+            'SOLD': 25,
+          },
+          'deletedCount': 4,
+        },
+        'orders': {
+          'total': 130,
+          'byGroup': {
+            'PROCESSING': 15,
+            'COMPLETED': 90,
+            'CANCELED': 20,
+            'RETURNED': 5,
+          },
+        },
+        'cod': {
+          'HELD': {'orderCount': 12, 'amountVnd': 6700000},
+          'SETTLED': {'orderCount': 85, 'amountVnd': 45200000},
+          'REFUNDED': {'orderCount': 5, 'amountVnd': 1800000},
+        },
+        'revenue': {
+          'recognized': {
+            'orderCount': 85,
+            'gmvVnd': 43075000,
+            'platformFeeVnd': 1850000,
+            'shippingFeeVnd': 2125000,
+            'sellerPayoutVnd': 41225000,
+          },
+          'pendingSettlement': {
+            'orderCount': 12,
+            'gmvVnd': 6400000,
+            'estimatedPlatformFeeVnd': 280000,
+            'shippingFeeVnd': 300000,
+            'estimatedSellerPayoutVnd': 6120000,
+          },
+          'refunded': {'orderCount': 5, 'refundedAmountVnd': 1800000},
+        },
+      });
+
+      expect(stats.users.total, 120);
+      expect(stats.users.restricted, 8);
+      expect(stats.users.active, 112);
+
+      expect(stats.listings.total, 130);
+      expect(stats.listings.byStatus.available, 80);
+      expect(stats.listings.byStatus.inTransaction, 10);
+      expect(stats.listings.byStatus.hidden, 15);
+      expect(stats.listings.byStatus.sold, 25);
+      expect(stats.listings.deletedCount, 4);
+
+      expect(stats.orders.total, 130);
+      expect(stats.orders.byGroup.processing, 15);
+      expect(stats.orders.byGroup.completed, 90);
+      expect(stats.orders.byGroup.canceled, 20);
+      expect(stats.orders.byGroup.returned, 5);
+
+      expect(
+        stats.cod.settled.amountVnd,
+        stats.revenue.recognized.platformFeeVnd +
+            stats.revenue.recognized.shippingFeeVnd +
+            stats.revenue.recognized.sellerPayoutVnd,
+      );
+      expect(
+        stats.cod.held.amountVnd,
+        stats.revenue.pendingSettlement.estimatedPlatformFeeVnd +
+            stats.revenue.pendingSettlement.shippingFeeVnd +
+            stats.revenue.pendingSettlement.estimatedSellerPayoutVnd,
+      );
+      expect(
+        stats.cod.refunded.amountVnd,
+        stats.revenue.refunded.refundedAmountVnd,
+      );
+
+      final emptyStats = AdminStatistics.fromJson(const {});
+      expect(emptyStats.users.total, 0);
+      expect(emptyStats.revenue.recognized.platformFeeVnd, 0);
+    });
+
+    test('Đọc AdminListingPage (E09), AdminListingDetail (E10) và unhideListing', () {
+      final page = AdminListingPage.fromJson({
+        'items': [
+          {
+            'id': 15,
+            'sellerId': 12,
+            'sellerName': 'Nguyễn Văn A',
+            'title': 'Tai nghe Sony WH-1000XM5',
+            'listedPrice': 4500000,
+            'itemCondition': 'USED',
+            'category': {'id': 1, 'name': 'Điện tử', 'status': 'ACTIVE'},
+            'province': 'Thành phố Hồ Chí Minh',
+            'ward': 'Phường Bến Thành',
+            'thumbnailUrl': 'https://example.com/thumb.jpg',
+            'status': 'AVAILABLE',
+            'hiddenReasonType': null,
+            'isAdminHidden': true,
+            'isDeleted': false,
+            'currentModeration': {
+              'id': 9,
+              'action': 'HIDE',
+              'reason': 'Ảnh không rõ ràng',
+              'adminId': 1,
+              'createdAt': '2026-12-13T07:30:00Z',
+            },
+            'createdAt': '2026-12-13T07:10:00Z',
+            'updatedAt': '2026-12-13T07:30:00Z',
+          },
+        ],
+        'page': 0,
+        'size': 20,
+        'totalElements': 1,
+        'hasNext': false,
+      });
+
+      expect(page.items, hasLength(1));
+      expect(page.items.first.isAdminHidden, isTrue);
+      expect(page.items.first.currentModeration?.actionLabel, 'Ẩn bài đăng');
+
+      final detail = AdminListingDetail.fromJson({
+        'id': 15,
+        'seller': {
+          'id': 12,
+          'fullName': 'Nguyễn Văn A',
+          'avatarUrl': null,
+          'status': 'ACTIVE',
+        },
+        'category': {'id': 1, 'name': 'Điện tử', 'status': 'ACTIVE'},
+        'title': 'Tai nghe Sony WH-1000XM5',
+        'description': 'Còn mới 98%',
+        'listedPrice': 4500000,
+        'itemCondition': 'USED',
+        'province': 'Thành phố Hồ Chí Minh',
+        'ward': 'Phường Bến Thành',
+        'images': [
+          {'id': 101, 'url': 'https://example.com/1.jpg', 'sortOrder': 1},
+        ],
+        'status': 'AVAILABLE',
+        'hiddenReasonType': null,
+        'isAdminHidden': true,
+        'isDeleted': false,
+        'currentModeration': {
+          'id': 9,
+          'action': 'HIDE',
+          'reason': 'Ảnh không rõ ràng',
+          'adminId': 1,
+          'createdAt': '2026-12-13T07:30:00Z',
+        },
+        'moderationHistory': [
+          {
+            'id': 9,
+            'action': 'HIDE',
+            'reason': 'Ảnh không rõ ràng',
+            'adminId': 1,
+            'createdAt': '2026-12-13T07:30:00Z',
+          },
+        ],
+        'canHide': false,
+        'canUnhide': true,
+        'createdAt': '2026-12-13T07:10:00Z',
+        'updatedAt': '2026-12-13T07:30:00Z',
+      });
+
+      expect(detail.canHide, isFalse);
+      expect(detail.canUnhide, isTrue);
+      expect(detail.moderationHistory, hasLength(1));
+      expect(AdminAction.unhideListing.requiresReason, isTrue);
+      expect(AdminAction.unhideListing.destructive, isFalse);
+      expect(AdminAction.unhideListing.maxLength, 2000);
+    });
+
+    test('Đọc AdminCategoryPage và AdminCategory (G01-G03)', () {
+      final page = AdminCategoryPage.fromJson({
+        'items': [
+          {
+            'id': 1,
+            'name': 'Điện tử',
+            'status': 'ACTIVE',
+            'createdAt': '2026-12-13T07:00:00Z',
+            'updatedAt': '2026-12-13T07:00:00Z',
+          },
+          {
+            'id': 2,
+            'name': 'Đồ cổ',
+            'status': 'INACTIVE',
+            'createdAt': '2026-12-13T07:00:00Z',
+            'updatedAt': '2026-12-13T07:10:00Z',
+          },
+        ],
+        'page': 0,
+        'size': 20,
+        'totalElements': 2,
+        'hasNext': false,
+      });
+
+      expect(page.totalElements, 2);
+      expect(page.items[0].isActive, isTrue);
+      expect(page.items[0].statusLabel, 'Đang dùng');
+      expect(page.items[1].isActive, isFalse);
+      expect(page.items[1].statusLabel, 'Ngừng sử dụng');
     });
   });
 }

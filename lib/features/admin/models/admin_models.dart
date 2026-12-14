@@ -1,3 +1,4 @@
+import '../../listing/models/listing_models.dart';
 import '../../transaction/models/transaction_models.dart';
 
 class AdminPage {
@@ -15,12 +16,12 @@ class AdminPage {
 
   factory AdminPage.fromJson(Map<String, dynamic> json) {
     return AdminPage(
-      items: (json['items'] as List)
+      items: (json['items'] as List? ?? [])
           .map((item) => TransactionRecord(item as Map<String, dynamic>))
           .toList(),
-      page: json['page'] as int,
-      totalElements: json['totalElements'] as int,
-      hasNext: json['hasNext'] as bool,
+      page: (json['page'] as num?)?.toInt() ?? 0,
+      totalElements: (json['totalElements'] as num?)?.toInt() ?? 0,
+      hasNext: json['hasNext'] == true,
     );
   }
 }
@@ -36,7 +37,8 @@ enum AdminAction {
   returnReceipt('Xác nhận nhận lại hàng', 'Mã yêu cầu trả hàng'),
   restrictUser('Hạn chế tài khoản', 'ID người dùng'),
   releaseRestriction('Gỡ hạn chế', 'Mã hạn chế'),
-  hideListing('Ẩn bài đăng', 'ID bài đăng');
+  hideListing('Ẩn bài đăng', 'ID bài đăng'),
+  unhideListing('Bỏ ẩn bài đăng', 'ID bài đăng');
 
   final String label;
   final String idLabel;
@@ -57,6 +59,7 @@ enum AdminAction {
     restrictUser ||
     releaseRestriction ||
     hideListing ||
+    unhideListing ||
     deliveryFailed => true,
     _ => false,
   };
@@ -98,5 +101,344 @@ enum AdminAction {
     hideListing =>
       'Ẩn bài đăng khỏi hệ thống. Thao tác có thể ảnh hưởng '
           'đến các yêu cầu mua và đơn hàng liên quan.',
+    unhideListing =>
+      'Gỡ cờ ẩn vi phạm của quản trị viên đối với bài đăng. '
+          'Trạng thái gốc của bài đăng được giữ nguyên.',
   };
+}
+
+String adminListingStatusLabel(String status) {
+  return switch (status) {
+    'ALL' => 'Tất cả',
+    'AVAILABLE' => 'Đang bán',
+    'IN_TRANSACTION' => 'Đang giao dịch',
+    'HIDDEN' => 'Đã ẩn',
+    'SOLD' => 'Đã bán',
+    _ => status,
+  };
+}
+
+String adminHiddenReasonLabel(String? reasonType) {
+  return switch (reasonType) {
+    'SELLER' => 'Người bán tự ẩn',
+    'RETURNED' => 'Ẩn sau trả hàng',
+    null || '' => '',
+    _ => reasonType,
+  };
+}
+
+class ModerationRecord {
+  final int id;
+  final String action;
+  final String reason;
+  final int adminId;
+  final String? createdAt;
+
+  const ModerationRecord({
+    required this.id,
+    required this.action,
+    required this.reason,
+    required this.adminId,
+    this.createdAt,
+  });
+
+  bool get isHide => action == 'HIDE';
+
+  String get actionLabel => switch (action) {
+    'HIDE' => 'Ẩn bài đăng',
+    'UNHIDE' => 'Bỏ ẩn bài đăng',
+    _ => action,
+  };
+
+  factory ModerationRecord.fromJson(Map<String, dynamic> json) {
+    return ModerationRecord(
+      id: (json['id'] as num).toInt(),
+      action: json['action'] as String,
+      reason: json['reason'] as String? ?? '',
+      adminId: (json['adminId'] as num).toInt(),
+      createdAt: json['createdAt'] as String?,
+    );
+  }
+}
+
+class AdminListingItem {
+  final int id;
+  final int sellerId;
+  final String sellerName;
+  final String title;
+  final int listedPrice;
+  final String itemCondition;
+  final ProductCategory category;
+  final String province;
+  final String ward;
+  final String? thumbnailUrl;
+  final String status;
+  final String? hiddenReasonType;
+  final bool isAdminHidden;
+  final bool isDeleted;
+  final ModerationRecord? currentModeration;
+  final String? createdAt;
+  final String? updatedAt;
+
+  const AdminListingItem({
+    required this.id,
+    required this.sellerId,
+    required this.sellerName,
+    required this.title,
+    required this.listedPrice,
+    required this.itemCondition,
+    required this.category,
+    required this.province,
+    required this.ward,
+    this.thumbnailUrl,
+    required this.status,
+    this.hiddenReasonType,
+    required this.isAdminHidden,
+    required this.isDeleted,
+    this.currentModeration,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  String get statusLabel => adminListingStatusLabel(status);
+
+  String get conditionLabel =>
+      itemCondition == 'NEW' ? 'Mới' : 'Đã qua sử dụng';
+
+  String get location => '$ward, $province';
+
+  factory AdminListingItem.fromJson(Map<String, dynamic> json) {
+    return AdminListingItem(
+      id: (json['id'] as num).toInt(),
+      sellerId: (json['sellerId'] as num).toInt(),
+      sellerName: json['sellerName'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      listedPrice: (json['listedPrice'] as num?)?.toInt() ?? 0,
+      itemCondition: json['itemCondition'] as String? ?? 'USED',
+      category: ProductCategory.fromJson(
+        json['category'] as Map<String, dynamic>,
+      ),
+      province: json['province'] as String? ?? '',
+      ward: json['ward'] as String? ?? '',
+      thumbnailUrl: json['thumbnailUrl'] as String?,
+      status: json['status'] as String? ?? '',
+      hiddenReasonType: json['hiddenReasonType'] as String?,
+      isAdminHidden: json['isAdminHidden'] == true,
+      isDeleted: json['isDeleted'] == true,
+      currentModeration: json['currentModeration'] is Map<String, dynamic>
+          ? ModerationRecord.fromJson(
+              json['currentModeration'] as Map<String, dynamic>,
+            )
+          : null,
+      createdAt: json['createdAt'] as String?,
+      updatedAt: json['updatedAt'] as String?,
+    );
+  }
+}
+
+class AdminListingPage {
+  final List<AdminListingItem> items;
+  final int page;
+  final int size;
+  final int totalElements;
+  final bool hasNext;
+
+  const AdminListingPage({
+    required this.items,
+    required this.page,
+    required this.size,
+    required this.totalElements,
+    required this.hasNext,
+  });
+
+  factory AdminListingPage.fromJson(Map<String, dynamic> json) {
+    return AdminListingPage(
+      items: (json['items'] as List? ?? [])
+          .map(
+            (item) => AdminListingItem.fromJson(item as Map<String, dynamic>),
+          )
+          .toList(),
+      page: (json['page'] as num?)?.toInt() ?? 0,
+      size: (json['size'] as num?)?.toInt() ?? 20,
+      totalElements: (json['totalElements'] as num?)?.toInt() ?? 0,
+      hasNext: json['hasNext'] == true,
+    );
+  }
+}
+
+class AdminListingSeller {
+  final int id;
+  final String fullName;
+  final String? avatarUrl;
+  final String status;
+
+  const AdminListingSeller({
+    required this.id,
+    required this.fullName,
+    this.avatarUrl,
+    required this.status,
+  });
+
+  factory AdminListingSeller.fromJson(Map<String, dynamic> json) {
+    return AdminListingSeller(
+      id: (json['id'] as num).toInt(),
+      fullName: json['fullName'] as String? ?? '',
+      avatarUrl: json['avatarUrl'] as String?,
+      status: json['status'] as String? ?? '',
+    );
+  }
+}
+
+class AdminListingDetail {
+  final int id;
+  final AdminListingSeller seller;
+  final ProductCategory category;
+  final String title;
+  final String? description;
+  final int listedPrice;
+  final String itemCondition;
+  final String province;
+  final String ward;
+  final List<ListingImage> images;
+  final String status;
+  final String? hiddenReasonType;
+  final bool isAdminHidden;
+  final bool isDeleted;
+  final ModerationRecord? currentModeration;
+  final List<ModerationRecord> moderationHistory;
+  final bool canHide;
+  final bool canUnhide;
+  final String? createdAt;
+  final String? updatedAt;
+
+  const AdminListingDetail({
+    required this.id,
+    required this.seller,
+    required this.category,
+    required this.title,
+    this.description,
+    required this.listedPrice,
+    required this.itemCondition,
+    required this.province,
+    required this.ward,
+    required this.images,
+    required this.status,
+    this.hiddenReasonType,
+    required this.isAdminHidden,
+    required this.isDeleted,
+    this.currentModeration,
+    required this.moderationHistory,
+    required this.canHide,
+    required this.canUnhide,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  String get statusLabel => adminListingStatusLabel(status);
+
+  String get conditionLabel =>
+      itemCondition == 'NEW' ? 'Mới' : 'Đã qua sử dụng';
+
+  String get location => '$ward, $province';
+
+  factory AdminListingDetail.fromJson(Map<String, dynamic> json) {
+    final images =
+        (json['images'] as List? ?? [])
+            .map((item) => ListingImage.fromJson(item as Map<String, dynamic>))
+            .toList()
+          ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+
+    final history = (json['moderationHistory'] as List? ?? [])
+        .map((item) => ModerationRecord.fromJson(item as Map<String, dynamic>))
+        .toList();
+
+    return AdminListingDetail(
+      id: (json['id'] as num).toInt(),
+      seller: AdminListingSeller.fromJson(
+        json['seller'] as Map<String, dynamic>,
+      ),
+      category: ProductCategory.fromJson(
+        json['category'] as Map<String, dynamic>,
+      ),
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String?,
+      listedPrice: (json['listedPrice'] as num?)?.toInt() ?? 0,
+      itemCondition: json['itemCondition'] as String? ?? 'USED',
+      province: json['province'] as String? ?? '',
+      ward: json['ward'] as String? ?? '',
+      images: images,
+      status: json['status'] as String? ?? '',
+      hiddenReasonType: json['hiddenReasonType'] as String?,
+      isAdminHidden: json['isAdminHidden'] == true,
+      isDeleted: json['isDeleted'] == true,
+      currentModeration: json['currentModeration'] is Map<String, dynamic>
+          ? ModerationRecord.fromJson(
+              json['currentModeration'] as Map<String, dynamic>,
+            )
+          : null,
+      moderationHistory: history,
+      canHide: json['canHide'] == true,
+      canUnhide: json['canUnhide'] == true,
+      createdAt: json['createdAt'] as String?,
+      updatedAt: json['updatedAt'] as String?,
+    );
+  }
+}
+
+class AdminCategory {
+  final int id;
+  final String name;
+  final String status;
+  final String? createdAt;
+  final String? updatedAt;
+
+  const AdminCategory({
+    required this.id,
+    required this.name,
+    required this.status,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  bool get isActive => status == 'ACTIVE';
+
+  String get statusLabel => isActive ? 'Đang dùng' : 'Ngừng sử dụng';
+
+  factory AdminCategory.fromJson(Map<String, dynamic> json) {
+    return AdminCategory(
+      id: (json['id'] as num).toInt(),
+      name: json['name'] as String? ?? '',
+      status: json['status'] as String? ?? 'ACTIVE',
+      createdAt: json['createdAt'] as String?,
+      updatedAt: json['updatedAt'] as String?,
+    );
+  }
+}
+
+class AdminCategoryPage {
+  final List<AdminCategory> items;
+  final int page;
+  final int size;
+  final int totalElements;
+  final bool hasNext;
+
+  const AdminCategoryPage({
+    required this.items,
+    required this.page,
+    required this.size,
+    required this.totalElements,
+    required this.hasNext,
+  });
+
+  factory AdminCategoryPage.fromJson(Map<String, dynamic> json) {
+    return AdminCategoryPage(
+      items: (json['items'] as List? ?? [])
+          .map((item) => AdminCategory.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      page: (json['page'] as num?)?.toInt() ?? 0,
+      size: (json['size'] as num?)?.toInt() ?? 20,
+      totalElements: (json['totalElements'] as num?)?.toInt() ?? 0,
+      hasNext: json['hasNext'] == true,
+    );
+  }
 }

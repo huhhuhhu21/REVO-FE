@@ -7,6 +7,9 @@ import '../../listing/widgets/listing_card.dart';
 import '../../transaction/models/transaction_models.dart';
 import '../models/admin_models.dart';
 import '../services/admin_service.dart';
+import '../widgets/admin_category_view.dart';
+import '../widgets/admin_dashboard_view.dart';
+import '../widgets/admin_moderation_view.dart';
 import 'admin_action_screen.dart';
 
 class AdminScreen extends StatefulWidget {
@@ -22,11 +25,16 @@ class _AdminScreenState extends State<AdminScreen> {
   final _service = AdminService();
   final _searchController = TextEditingController();
 
+  final _dashboardKey = GlobalKey<AdminDashboardViewState>();
+  final _moderationKey = GlobalKey<AdminModerationViewState>();
+  final _categoryKey = GlobalKey<AdminCategoryViewState>();
+
   final List<TransactionRecord> _items = [];
 
   static const primaryColor = Color(0xFF17664E);
 
-  int _tab = 0;
+  int _tab = 0; // 0: Tổng quan, 1: Đơn hàng, 2: Trả hàng, 3: Kiểm duyệt, 4: Quản trị
+  int _manageSubTab = 0; // 0: Hạn chế, 1: Danh mục
   int _page = 0;
   int _total = 0;
 
@@ -40,10 +48,12 @@ class _AdminScreenState extends State<AdminScreen> {
   String? _idFilter;
   String? _error;
 
+  bool get _usesRecordsList =>
+      _tab == 1 || _tab == 2 || (_tab == 4 && _manageSubTab == 0);
+
   @override
   void initState() {
     super.initState();
-    _load(reset: true);
   }
 
   @override
@@ -58,8 +68,21 @@ class _AdminScreenState extends State<AdminScreen> {
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _refreshCurrentTab() async {
+    switch (_tab) {
+      case 0:
+        await _dashboardKey.currentState?.reload();
+      case 3:
+        await _moderationKey.currentState?.reload();
+      case 4 when _manageSubTab == 1:
+        await _categoryKey.currentState?.reload();
+      default:
+        await _load(reset: true);
+    }
+  }
+
   Future<void> _load({required bool reset}) async {
-    if (_loading || _tab == 3) return;
+    if (_loading || !_usesRecordsList) return;
 
     setState(() {
       _loading = true;
@@ -77,14 +100,14 @@ class _AdminScreenState extends State<AdminScreen> {
       final nextPage = reset ? 0 : _page + 1;
 
       final result = await (switch (_tab) {
-        0 => _service.getOrders(
+        1 => _service.getOrders(
           page: nextPage,
           status: _status,
           codStatus: _codStatus,
           orderId: _idFilter,
         ),
 
-        1 => _service.getReturns(
+        2 => _service.getReturns(
           page: nextPage,
           status: _status,
           orderId: _idFilter,
@@ -120,6 +143,19 @@ class _AdminScreenState extends State<AdminScreen> {
     }
   }
 
+  void _resetRecordFilters() {
+    _items.clear();
+    _page = 0;
+    _total = 0;
+    _hasNext = false;
+    _status = 'ALL';
+    _codStatus = 'ALL';
+    _activeOnly = true;
+    _searchController.clear();
+    _idFilter = null;
+    _error = null;
+  }
+
   void _changeTab(int index) {
     if (_loading || index == _tab) return;
 
@@ -127,22 +163,29 @@ class _AdminScreenState extends State<AdminScreen> {
 
     setState(() {
       _tab = index;
-      _items.clear();
-
-      _page = 0;
-      _total = 0;
-      _hasNext = false;
-
-      _status = 'ALL';
-      _codStatus = 'ALL';
-      _activeOnly = true;
-
-      _searchController.clear();
-      _idFilter = null;
-      _error = null;
+      _resetRecordFilters();
     });
 
-    _load(reset: true);
+    if (_usesRecordsList) {
+      _load(reset: true);
+    }
+  }
+
+  void _changeManageSubTab(int subTab) {
+    if (_loading || subTab == _manageSubTab) return;
+
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _manageSubTab = subTab;
+      if (subTab == 0) {
+        _resetRecordFilters();
+      }
+    });
+
+    if (subTab == 0) {
+      _load(reset: true);
+    }
   }
 
   Future<void> _search() async {
@@ -309,7 +352,7 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_tab == 2) ...[
+        if (_tab == 4) ...[
           FilledButton.icon(
             onPressed: _loading
                 ? null
@@ -328,7 +371,7 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _search(),
           decoration: InputDecoration(
-            labelText: _tab == 2
+            labelText: _tab == 4
                 ? 'Tìm theo ID người dùng'
                 : 'Tìm theo mã đơn hàng',
             prefixIcon: const Icon(Icons.search),
@@ -339,7 +382,7 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
           ),
         ),
 
-        if (_tab == 0)
+        if (_tab == 1)
           _dropdown(
             label: 'Trạng thái đơn',
             value: _status,
@@ -356,7 +399,7 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
             },
           ),
 
-        if (_tab == 0)
+        if (_tab == 1)
           _dropdown(
             label: 'Trạng thái COD',
             value: _codStatus,
@@ -373,7 +416,7 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
             },
           ),
 
-        if (_tab == 1)
+        if (_tab == 2)
           _dropdown(
             label: 'Trạng thái trả hàng',
             value: _status,
@@ -390,7 +433,7 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
             },
           ),
 
-        if (_tab == 2)
+        if (_tab == 4)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Chỉ xem hạn chế đang hiệu lực'),
@@ -811,8 +854,8 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
 
   Widget _item(TransactionRecord record) {
     return switch (_tab) {
-      0 => _orderCard(record),
-      1 => _returnCard(record),
+      1 => _orderCard(record),
+      2 => _returnCard(record),
       _ => _restrictionCard(record),
     };
   }
@@ -873,59 +916,39 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
     return const SizedBox(height: 24);
   }
 
-  Widget _moderationPage() {
-    return ListView(
-      padding: const EdgeInsets.all(20),
+  Widget _managementPage() {
+    return Column(
       children: [
-        const Text(
-          'Kiểm duyệt bài đăng',
-          style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-        ),
-
-        const SizedBox(height: 16),
-
-        Card(
-          color: Colors.white,
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(
-                  Icons.shield_outlined,
-                  color: primaryColor,
-                  size: 56,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(
+                  value: 0,
+                  icon: Icon(Icons.person_off_outlined),
+                  label: Text('Hạn chế'),
                 ),
-
-                const SizedBox(height: 16),
-
-                const Text(
-                  'Ẩn bài đăng vi phạm',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-                ),
-
-                const SizedBox(height: 12),
-
-                const Text(
-                  'Nhập ID bài đăng và lý do để thực hiện '
-                  'kiểm duyệt. Cần kiểm tra đúng ID '
-                  'trước khi xác nhận.',
-                  textAlign: TextAlign.center,
-                ),
-
-                const SizedBox(height: 24),
-
-                FilledButton.icon(
-                  onPressed: () {
-                    _openAction(AdminAction.hideListing);
-                  },
-                  icon: const Icon(Icons.visibility_off_outlined),
-                  label: const Text('Ẩn bài đăng'),
+                ButtonSegment(
+                  value: 1,
+                  icon: Icon(Icons.category_outlined),
+                  label: Text('Danh mục'),
                 ),
               ],
+              selected: {_manageSubTab},
+              showSelectedIcon: false,
+              onSelectionChanged: _loading
+                  ? null
+                  : (values) => _changeManageSubTab(values.first),
             ),
           ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: _manageSubTab == 0
+              ? _recordsPage()
+              : AdminCategoryView(key: _categoryKey),
         ),
       ],
     );
@@ -961,6 +984,15 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
     );
   }
 
+  Widget _body() {
+    return switch (_tab) {
+      0 => AdminDashboardView(key: _dashboardKey),
+      3 => AdminModerationView(key: _moderationKey),
+      4 => _managementPage(),
+      _ => _recordsPage(),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -976,12 +1008,11 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
           ],
         ),
         actions: [
-          if (_tab != 3)
-            IconButton(
-              tooltip: 'Làm mới',
-              onPressed: _loading ? null : () => _load(reset: true),
-              icon: const Icon(Icons.refresh),
-            ),
+          IconButton(
+            tooltip: 'Làm mới',
+            onPressed: _loading ? null : _refreshCurrentTab,
+            icon: const Icon(Icons.refresh),
+          ),
 
           IconButton(
             tooltip: 'Tài khoản',
@@ -991,7 +1022,7 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
                     await widget.onOpenProfile();
 
                     if (mounted) {
-                      await _load(reset: true);
+                      await _refreshCurrentTab();
                     }
                   },
             icon: const Icon(Icons.account_circle_outlined),
@@ -999,30 +1030,40 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
         ],
       ),
 
-      body: SafeArea(child: _tab == 3 ? _moderationPage() : _recordsPage()),
+      body: SafeArea(child: _body()),
 
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: _changeTab,
         destinations: const [
           NavigationDestination(
+            icon: Icon(Icons.analytics_outlined),
+            selectedIcon: Icon(Icons.analytics),
+            label: 'Tổng quan',
+          ),
+
+          NavigationDestination(
             icon: Icon(Icons.local_shipping_outlined),
+            selectedIcon: Icon(Icons.local_shipping),
             label: 'Đơn hàng',
           ),
 
           NavigationDestination(
             icon: Icon(Icons.assignment_return_outlined),
+            selectedIcon: Icon(Icons.assignment_return),
             label: 'Trả hàng',
           ),
 
           NavigationDestination(
-            icon: Icon(Icons.person_off_outlined),
-            label: 'Hạn chế',
+            icon: Icon(Icons.shield_outlined),
+            selectedIcon: Icon(Icons.shield),
+            label: 'Kiểm duyệt',
           ),
 
           NavigationDestination(
-            icon: Icon(Icons.shield_outlined),
-            label: 'Kiểm duyệt',
+            icon: Icon(Icons.admin_panel_settings_outlined),
+            selectedIcon: Icon(Icons.admin_panel_settings),
+            label: 'Quản trị',
           ),
         ],
       ),
