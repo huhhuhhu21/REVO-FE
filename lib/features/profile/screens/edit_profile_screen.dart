@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../core/network/api_error.dart';
 import '../models/user_profile.dart';
 import '../services/profile_service.dart';
@@ -32,6 +32,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   bool _isSaving = false;
   String? _errorMessage;
+  bool _confirmingExit = false;
 
   @override
   void initState() {
@@ -141,65 +142,29 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   // Xác nhận khi rời màn hình chưa lưu.
   Future<void> _goBack() async {
-    if (_isSaving) return;
+    if (_isSaving || _confirmingExit) return;
 
     if (_buildChanges().isEmpty) {
       widget.onBack();
       return;
     }
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Hủy thay đổi?'),
-          content: const Text('Thông tin chưa lưu sẽ bị mất.'),
-          actions: [
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 12,
-                      ),
-                    ),
-                    onPressed: () {
-                      Navigator.pop(dialogContext, false);
-                    },
-                    child: const Text('Tiếp tục', maxLines: 1),
-                  ),
-                ),
+    _confirmingExit = true;
 
-                const SizedBox(width: 12),
+    try {
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Hủy thay đổi?',
+        message: 'Thông tin chưa lưu sẽ bị mất.',
+        cancelText: 'Tiếp tục',
+        confirmText: 'Hủy thay đổi',
+      );
 
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 12,
-                      ),
-                    ),
-                    onPressed: () {
-                      Navigator.pop(dialogContext, true);
-                    },
-                    child: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Hủy thay đổi', maxLines: 1, softWrap: false),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed == true && mounted) {
-      widget.onBack();
+      if (confirmed && mounted) {
+        widget.onBack();
+      }
+    } finally {
+      _confirmingExit = false;
     }
   }
 

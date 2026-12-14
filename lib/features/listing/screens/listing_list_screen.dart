@@ -523,7 +523,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
       appBar: AppBar(
         title: Text(
           _isHome
-              ? 'revo.'
+              ? 'revo'
               : widget.mine
               ? 'Bài đăng của tôi'
               : 'Hồ sơ người bán',

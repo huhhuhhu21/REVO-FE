@@ -129,8 +129,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       title: 'Gửi yêu cầu mua?',
       message:
           'Giá đề xuất: '
-          '${formatPrice(int.parse(_price.text.trim()))}\n\n'
-          'Người bán có 48 giờ để phản hồi yêu cầu.',
+          '${formatPrice(int.parse(_price.text.trim()))}\n\n',
       cancelText: 'Quay lại',
       confirmText: 'Gửi yêu cầu',
     );

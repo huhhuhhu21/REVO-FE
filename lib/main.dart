@@ -88,7 +88,7 @@ class AuthGate extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'revo.',
+                'revo',
                 style: TextStyle(
                   fontSize: 48,
                   fontWeight: FontWeight.bold,

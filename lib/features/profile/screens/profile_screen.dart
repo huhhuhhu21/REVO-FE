@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
+import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../core/network/api_error.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../models/user_profile.dart';
@@ -79,33 +79,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _logout() async {
     final auth = context.read<AuthProvider>();
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Đăng xuất'),
-          content: const Text('Bạn có chắc chắn muốn đăng xuất?'),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text('Đăng xuất'),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Đăng xuất?',
+      message: 'Bạn có chắc chắn muốn đăng xuất?',
+      cancelText: 'Hủy',
+      confirmText: 'Đăng xuất',
     );
 
-    if (confirmed == true && mounted) {
-      await auth.logout();
+    if (!confirmed || !mounted || auth.isLoading) {
+      return;
     }
+
+    await auth.logout();
   }
 
   Widget _avatar(UserProfile profile) {
