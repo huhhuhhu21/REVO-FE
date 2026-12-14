@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/network/api_error.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../chat/screens/chat_room_screen.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/screens/listing_detail_screen.dart';
 import '../../listing/widgets/listing_card.dart';
@@ -1005,6 +1006,20 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   }
 
   Widget _content(TransactionRecord record) {
+    final currentUser = context.watch<AuthProvider>().user;
+    final buyerId = (record.object('buyer')['id'] as num?)?.toInt();
+    final sellerId = (record.object('seller')['id'] as num?)?.toInt();
+    final isBuyer = currentUser != null && currentUser.id == buyerId;
+    final isSeller = currentUser != null && currentUser.id == sellerId;
+    final counterpartyId = isBuyer ? sellerId : buyerId;
+    final counterpartyName = isBuyer ? record.sellerName : record.buyerName;
+    final canChatCounterparty =
+        currentUser != null &&
+        !currentUser.isAdmin &&
+        currentUser.emailVerified &&
+        (isBuyer || isSeller) &&
+        counterpartyId != null;
+
     return RefreshIndicator(
       onRefresh: _busy ? () async {} : _load,
       child: ListView(
@@ -1043,6 +1058,29 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           _section([
             _line('Người mua', record.buyerName),
             _line('Người bán', record.sellerName),
+            if (canChatCounterparty) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ChatRoomScreen(
+                              recipientId: counterpartyId,
+                              recipientName: counterpartyName.isEmpty
+                                  ? null
+                                  : counterpartyName,
+                            ),
+                          ),
+                        );
+                      },
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: Text(
+                  isBuyer ? 'Nhắn tin người bán' : 'Nhắn tin người mua',
+                ),
+              ),
+            ],
           ]),
 
           _heading('Địa chỉ nhận hàng'),

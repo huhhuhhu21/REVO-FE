@@ -1,10 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:revo/core/config/api_config.dart';
 import 'package:revo/core/network/api_error.dart';
+import 'package:revo/core/utils/uuid_v4.dart';
 import 'package:revo/features/admin/models/admin_models.dart';
 import 'package:revo/features/admin/models/admin_statistics.dart';
 import 'package:revo/features/auth/models/auth_session.dart';
+import 'package:revo/features/chat/models/chat_models.dart';
 import 'package:revo/features/listing/models/listing_models.dart';
 import 'package:revo/features/location/models/location_models.dart';
 import 'package:revo/features/notification/models/notification_models.dart';
@@ -680,6 +683,170 @@ void main() {
         restrictionEffectLabel(resolveResult.restrictionEffect),
         'Đã tạo hạn chế tài khoản mới',
       );
+    });
+  });
+
+  group('Chat, WebSocket, UuidV4 & ApiConfig (F01-F04, /ws/chat)', () {
+    test('UuidV4.generate tạo chuỗi chuẩn RFC-4122 v4 không trùng lặp', () {
+      final uuidV4Pattern = RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      );
+
+      final generated = <String>{};
+      for (int i = 0; i < 100; i++) {
+        final value = UuidV4.generate();
+        expect(uuidV4Pattern.hasMatch(value), isTrue);
+        generated.add(value);
+      }
+      expect(generated.length, 100);
+    });
+
+    test('ApiConfig.buildWsChatUri chuyển đổi đúng http/https sang ws/wss', () {
+      expect(
+        ApiConfig.buildWsChatUri('http://10.0.2.2:8080/api/v1').toString(),
+        'ws://10.0.2.2:8080/ws/chat',
+      );
+      expect(
+        ApiConfig.buildWsChatUri('https://api.revo.vn/api/v1').toString(),
+        'wss://api.revo.vn/ws/chat',
+      );
+      expect(
+        ApiConfig.buildWsChatUri('https://api.revo.vn/sub/api/v1/').toString(),
+        'wss://api.revo.vn/sub/ws/chat',
+      );
+      expect(ApiConfig.wsChatUri.path, endsWith('/ws/chat'));
+    });
+
+    test('Đọc ChatConversationPage (F01) và ChatMessagePage (F02)', () {
+      final convPage = ChatConversationPage.fromJson({
+        'items': [
+          {
+            'id': 1,
+            'otherUser': {
+              'id': 12,
+              'fullName': 'Nguyễn Văn A',
+              'avatarUrl': null,
+              'canMessage': true,
+            },
+            'lastMessage': {
+              'id': 10,
+              'senderId': 20,
+              'preview': 'Sản phẩm còn không bạn?',
+              'sentAt': '2026-12-13T07:19:00Z',
+              'seenAt': null,
+            },
+            'unreadCount': 2,
+            'createdAt': '2026-12-13T07:00:00Z',
+            'updatedAt': '2026-12-13T07:19:00Z',
+          },
+        ],
+        'hasNext': true,
+        'nextCursor': 'cursor-abc',
+      });
+
+      expect(convPage.items, hasLength(1));
+      expect(convPage.hasNext, isTrue);
+      expect(convPage.nextCursor, 'cursor-abc');
+      expect(convPage.items.first.otherUser.canMessage, isTrue);
+      expect(convPage.items.first.unreadCount, 2);
+
+      final msgPage = ChatMessagePage.fromJson({
+        'items': [
+          {
+            'id': 10,
+            'conversationId': 1,
+            'senderId': 20,
+            'clientMessageId': '550e8400-e29b-41d4-a716-446655440000',
+            'textContent': 'Sản phẩm còn không bạn?',
+            'imageUrls': ['https://example.com/chat1.jpg'],
+            'listing': {
+              'id': 15,
+              'currentTitle': 'Tai nghe Sony WH-1000XM5',
+              'status': 'AVAILABLE',
+              'isAccessible': true,
+              'thumbnailUrl': 'https://example.com/thumb.jpg',
+            },
+            'sentAt': '2026-12-13T07:19:00Z',
+            'seenAt': null,
+            'status': 'SENT',
+          },
+        ],
+        'hasMore': false,
+        'nextBeforeId': null,
+        'nextAfterId': null,
+        'lastId': 10,
+      });
+
+      expect(msgPage.items, hasLength(1));
+      expect(msgPage.lastId, 10);
+      final msg = msgPage.items.first;
+      expect(msg.listing?.isAccessible, isTrue);
+      expect(msg.imageUrls, hasLength(1));
+      expect(msg.isSeen, isFalse);
+    });
+
+    test('ChatWsEvent.tryParse parse đúng 3 sự kiện và bỏ qua JSON lỗi/lạ', () {
+      final created = ChatWsEvent.tryParse(
+        '{"type":"message.created","conversationId":1,"messageId":10,"senderId":20,"sentAt":"2026-12-13T07:19:00Z"}',
+      );
+      expect(created?.type, 'message.created');
+      expect(created?.conversationId, 1);
+      expect(created?.messageId, 10);
+      expect(created?.senderId, 20);
+
+      final updated = ChatWsEvent.tryParse(
+        '{"type":"conversation.updated","conversationId":1}',
+      );
+      expect(updated?.type, 'conversation.updated');
+      expect(updated?.conversationId, 1);
+
+      final seen = ChatWsEvent.tryParse(
+        '{"type":"message.seen","conversationId":1,"upToMessageId":10,"readerId":12,"seenAt":"2026-12-13T07:20:00Z"}',
+      );
+      expect(seen?.type, 'message.seen');
+      expect(seen?.upToMessageId, 10);
+      expect(seen?.readerId, 12);
+
+      final unknown = ChatWsEvent.tryParse('{"type":"future.event","foo":1}');
+      expect(unknown?.type, 'future.event');
+
+      expect(ChatWsEvent.tryParse('not-json'), isNull);
+      expect(ChatWsEvent.tryParse('{"noType":true}'), isNull);
+    });
+
+    test('ChatMessage.mergeMessages khử trùng theo id và clientMessageId', () {
+      const clientId = '550e8400-e29b-41d4-a716-446655440000';
+      final optimistic = ChatMessage(
+        conversationId: 1,
+        senderId: 20,
+        clientMessageId: clientId,
+        textContent: 'Xin chào',
+        sentAt: '2026-12-13T07:19:00Z',
+        deliveryState: ChatDeliveryState.sending,
+      );
+      final serverConfirmed = ChatMessage(
+        id: 10,
+        conversationId: 1,
+        senderId: 20,
+        clientMessageId: clientId,
+        textContent: 'Xin chào',
+        sentAt: '2026-12-13T07:19:00Z',
+        status: 'SENT',
+        deliveryState: ChatDeliveryState.sent,
+      );
+      final duplicateById = serverConfirmed.copyWith(
+        status: 'SEEN',
+        seenAt: '2026-12-13T07:20:00Z',
+      );
+
+      final step1 = ChatMessage.mergeMessages([optimistic], [serverConfirmed]);
+      expect(step1, hasLength(1));
+      expect(step1.first.id, 10);
+      expect(step1.first.deliveryState, ChatDeliveryState.sent);
+
+      final step2 = ChatMessage.mergeMessages(step1, [duplicateById]);
+      expect(step2, hasLength(1));
+      expect(step2.first.isSeen, isTrue);
     });
   });
 }

@@ -5,6 +5,7 @@ import '../../transaction/screens/transaction_detail_screen.dart';
 import '../../../core/network/api_error.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../chat/screens/chat_room_screen.dart';
 import '../models/listing_models.dart';
 import '../services/listing_service.dart';
 import '../widgets/listing_card.dart';
@@ -251,6 +252,12 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final isOwner = listing.seller?.id == currentUser?.id;
 
     final seller = listing.seller;
+    final canChatSeller =
+        currentUser != null &&
+        currentUser.role == 'USER' &&
+        currentUser.emailVerified &&
+        seller != null &&
+        !isOwner;
     final canRequestPurchase =
         currentUser != null &&
         currentUser.role == 'USER' &&
@@ -353,6 +360,30 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                           },
                   ),
                 ),
+
+                if (canChatSeller) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ChatRoomScreen(
+                                    recipientId: seller.id,
+                                    recipientName: seller.fullName,
+                                    initialListing: listing,
+                                  ),
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      label: const Text('Nhắn tin người bán'),
+                    ),
+                  ),
+                ],
               ],
               if (canRequestPurchase) ...[
                 const SizedBox(height: 24),

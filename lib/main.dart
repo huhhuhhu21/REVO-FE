@@ -4,24 +4,37 @@ import 'core/network/api_client.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/auth/screens/session_screen.dart';
+import 'features/chat/providers/chat_provider.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
   runApp(
-    ChangeNotifierProvider(
-      create: (_) {
-        final auth = AuthProvider();
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) {
+            final auth = AuthProvider();
 
-        ApiClient.instance.configureAuth(
-          getAccessToken: auth.validAccessToken,
-          onUnauthorized: auth.invalidateIfCurrent,
-        );
+            ApiClient.instance.configureAuth(
+              getAccessToken: auth.validAccessToken,
+              onUnauthorized: auth.invalidateIfCurrent,
+            );
 
-        auth.restore();
+            auth.restore();
 
-        return auth;
-      },
+            return auth;
+          },
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, ChatProvider>(
+          create: (_) => ChatProvider(),
+          update: (_, auth, chat) {
+            final provider = chat ?? ChatProvider();
+            provider.syncAuth(auth);
+            return provider;
+          },
+        ),
+      ],
       child: const RevoApp(),
     ),
   );

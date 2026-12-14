@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/network/api_error.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../chat/widgets/chat_inbox_button.dart';
 import '../../location/models/location_models.dart';
 import '../../location/widgets/ward_picker_field.dart';
 import '../../notification/widgets/notification_bell_button.dart';
@@ -678,6 +679,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
         foregroundColor: _isHome ? Colors.white : null,
 
         actions: [
+          if (_isHome) const ChatInboxButton(),
           if (_isHome) NotificationBellButton(key: _bellKey),
           IconButton(
             tooltip: 'Làm mới',
