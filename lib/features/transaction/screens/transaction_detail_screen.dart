@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_error.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
@@ -24,7 +25,8 @@ class TransactionDetailScreen extends StatefulWidget {
       _TransactionDetailScreenState();
 }
 
-class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
+class _TransactionDetailScreenState extends State<TransactionDetailScreen>
+    with WidgetsBindingObserver {
   final _service = TransactionService();
 
   TransactionRecord? _record;
@@ -32,6 +34,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
   bool _loading = true;
   bool _busy = false;
+  bool _awaitingPaymentReturn = false;
 
   String? _error;
   String? _returnError;
@@ -41,7 +44,26 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        widget.isOrder &&
+        !_loading &&
+        !_busy &&
+        (_awaitingPaymentReturn || _record?.status == 'PENDING_PAYMENT')) {
+      _awaitingPaymentReturn = false;
+      _load();
+    }
   }
 
   Future<void> _load() async {
@@ -152,6 +174,60 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     }
   }
 
+  Future<void> _payWithVnpay() async {
+    if (_busy || _loading) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      final payment = await _service.createVnpayPayment(widget.id);
+
+      if (!mounted) return;
+
+      final uri = Uri.tryParse(payment.paymentUrl);
+
+      if (uri == null || !uri.hasScheme) {
+        _notify('Đường dẫn thanh toán VNPay không hợp lệ.');
+        return;
+      }
+
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+
+      if (!mounted) return;
+
+      if (!launched) {
+        _notify(
+          'Không thể mở trình duyệt để thanh toán VNPay. '
+          'Vui lòng kiểm tra ứng dụng trình duyệt trên thiết bị.',
+        );
+        return;
+      }
+
+      _awaitingPaymentReturn = true;
+      _notify(
+        'Đang mở cổng VNPay Sandbox. Sau khi hoàn tất, '
+        'hãy quay lại ứng dụng để cập nhật trạng thái đơn.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      _notify(ApiError.message(e));
+      await _load();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
+    }
+  }
+
   Future<void> _purchaseAction(String action) async {
     if (_busy) return;
 
@@ -161,10 +237,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       _ => 'Rút yêu cầu mua?',
     };
 
+    final isOnline = _record?.text('paymentMethod') == 'ONLINE';
+
     final message = switch (action) {
       'accept' =>
-        'Đơn hàng sẽ được tạo với mức giá đề xuất. '
-            'Bạn cần bàn giao hàng trong vòng 48 giờ.',
+        isOnline
+            ? 'Đơn hàng sẽ được tạo với mức giá đề xuất. '
+                  'Người mua cần thanh toán qua VNPay trong thời hạn quy định trước khi bàn giao hàng.'
+            : 'Đơn hàng sẽ được tạo với mức giá đề xuất. '
+                  'Bạn cần bàn giao hàng trong vòng 48 giờ.',
       'reject' => 'Yêu cầu mua sẽ kết thúc và không tạo đơn hàng.',
       _ => 'Bạn sẽ rút lại đề nghị mua sản phẩm này.',
     };
@@ -373,7 +454,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
   }
 
-  Widget _line(String label, String? value) {
+  Widget _line(
+    String label,
+    String? value, {
+    bool emphasize = false,
+    Color? valueColor,
+  }) {
     if (value == null || value.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -387,7 +473,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             flex: 2,
             child: Text(
               label,
-              style: const TextStyle(color: Color(0xFF66756B)),
+              style: TextStyle(
+                color: emphasize ? null : const Color(0xFF66756B),
+                fontWeight: emphasize ? FontWeight.bold : FontWeight.normal,
+              ),
             ),
           ),
 
@@ -398,7 +487,11 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: TextStyle(
+                fontWeight: emphasize ? FontWeight.bold : FontWeight.w500,
+                fontSize: emphasize ? 16 : 14,
+                color: valueColor,
+              ),
             ),
           ),
         ],
@@ -414,10 +507,21 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         : _line(label, formatTransactionDate(value));
   }
 
-  Widget _moneyLine(TransactionRecord record, String key, String label) {
+  Widget _moneyLine(
+    TransactionRecord record,
+    String key,
+    String label, {
+    bool emphasize = false,
+    Color? valueColor,
+  }) {
     final value = record.number(key);
 
-    return _line(label, value == null ? null : formatPrice(value));
+    return _line(
+      label,
+      value == null ? null : formatPrice(value),
+      emphasize: emphasize,
+      valueColor: valueColor,
+    );
   }
 
   Widget _section(List<Widget> children) {
@@ -501,7 +605,24 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         _heading('Thông tin yêu cầu'),
 
         _section([
+          _line(
+            'Phương thức thanh toán',
+            paymentMethodLabel(record.text('paymentMethod')),
+          ),
+
           _moneyLine(record, 'offeredPrice', 'Giá đề xuất'),
+
+          _moneyLine(record, 'shippingFee', 'Phí giao hàng'),
+
+          const Divider(),
+
+          _moneyLine(
+            record,
+            'totalAmount',
+            'Tổng thanh toán',
+            emphasize: true,
+            valueColor: primaryColor,
+          ),
 
           _dateLine(record, 'createdAt', 'Ngày gửi'),
 
@@ -569,24 +690,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     );
   }
 
-  String _eventLabel(String event) {
-    return switch (event) {
-      'CANCEL_REQUESTED' => 'Đã yêu cầu hủy',
-      'RETURN_SHIPPING_COMPLETED' => 'Chuyển hoàn thành công',
-      'ORDER_COMPLETED' => 'Đơn hàng hoàn thành',
-      'ORDER_CANCELED' => 'Đơn hàng đã hủy',
-      'RETURN_APPROVED' => 'Đã duyệt trả hàng',
-      'RETURN_HANDOVER' => 'Đã bàn giao hàng trả',
-      'RETURN_REJECTED' => 'Đã từ chối trả hàng',
-      _ => event,
-    };
-  }
-
   Widget _shippingTimeline(TransactionRecord record) {
     final events = record.objects('shippingTimeline');
+    final cancelCode = cancelCodeLabel(record.text('cancelCode'));
 
     return _section([
       _dateLine(record, 'createdAt', 'Ngày tạo đơn'),
+
+      _dateLine(record, 'paymentExpiresAt', 'Hạn thanh toán'),
 
       _dateLine(record, 'pickupDeadline', 'Hạn bàn giao'),
 
@@ -597,6 +708,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       _dateLine(record, 'completedAt', 'Hoàn thành'),
 
       _dateLine(record, 'canceledAt', 'Đã hủy lúc'),
+
+      if (cancelCode.isNotEmpty) _line('Phân loại hủy', cancelCode),
 
       _line('Lý do hủy', record.text('cancelReason')),
 
@@ -610,7 +723,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               Icons.check_circle_outline,
               color: primaryColor,
             ),
-            title: Text(_eventLabel(event['eventType'] as String? ?? '')),
+            title: Text(
+              shippingEventLabel(event['eventType'] as String? ?? ''),
+            ),
             subtitle: Text(
               'Thực tế: ${formatTransactionDate(event['actualAt'] as String?)}\n'
               'Ghi nhận: ${formatTransactionDate(event['recordedAt'] as String?)}',
@@ -696,6 +811,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
   Widget _orderInfo(TransactionRecord record) {
     final returnRequest = _returnRequest;
+    final method = record.text('paymentMethod') ?? 'COD';
+    final isOnline = method == 'ONLINE';
+    final feeRate = record.decimal('platformFeeRate');
+    final feeLabel = feeRate == null
+        ? 'Phí sàn'
+        : 'Phí sàn (${formatRatePercent(feeRate)})';
+    final sellerPayout = record.number('sellerPayoutAmount');
+    final cancelCode = cancelCodeLabel(record.text('cancelCode'));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -703,15 +826,57 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         _heading('Thông tin thanh toán'),
 
         _section([
+          _line('Phương thức thanh toán', paymentMethodLabel(method)),
+
           _moneyLine(record, 'transactionPrice', 'Giá giao dịch'),
 
-          _moneyLine(record, 'shippingFee', 'Phí vận chuyển'),
+          _moneyLine(record, 'shippingFee', 'Phí giao hàng'),
 
           const Divider(),
 
-          _moneyLine(record, 'codAmount', 'Tổng COD'),
+          _moneyLine(
+            record,
+            'codAmount',
+            isOnline ? 'Tổng thanh toán VNPay' : 'Tổng thanh toán (COD)',
+            emphasize: true,
+          ),
 
-          _line('Trạng thái COD', record.codLabel),
+          _moneyLine(record, 'platformFeeAmount', feeLabel),
+
+          if (sellerPayout != null)
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE9F2E9),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Người bán thực nhận',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: primaryColor,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    formatPrice(sellerPayout),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: primaryColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          _line('Trạng thái thanh toán', record.codLabel),
+
+          _dateLine(record, 'paymentExpiresAt', 'Hạn thanh toán'),
 
           _dateLine(record, 'codCollectedAt', 'Thời điểm thu'),
 
@@ -719,11 +884,17 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
           _dateLine(record, 'codRefundedAt', 'Hoàn tiền lúc'),
 
+          if (cancelCode.isNotEmpty) _line('Phân loại hủy', cancelCode),
+
           const SizedBox(height: 12),
 
-          const Text(
-            'COD chỉ là dữ liệu thanh toán mô phỏng.',
-            style: TextStyle(color: Colors.grey, fontSize: 12),
+          Text(
+            isOnline
+                ? 'Đơn hàng thanh toán trực tuyến qua VNPay Sandbox. '
+                      'Hệ thống tạm giữ tiền và quyết toán cho người bán sau thời hạn đối soát.'
+                : 'Thanh toán tiền mặt khi nhận hàng (COD). '
+                      'Hệ thống tạm giữ tiền thu hộ và quyết toán cho người bán sau thời hạn đối soát.',
+            style: const TextStyle(color: Colors.grey, fontSize: 12),
           ),
         ]),
 
@@ -750,17 +921,33 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
 
         const SizedBox(height: 24),
 
-        if (record.flag('canConfirmCompletion'))
+        if (record.flag('canPay')) ...[
+          SizedBox(
+            height: 52,
+            child: FilledButton.icon(
+              onPressed: _busy ? null : _payWithVnpay,
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+              label: const Text('Thanh toán VNPay'),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        if (record.flag('canConfirmCompletion')) ...[
           FilledButton(
             onPressed: _busy ? null : _confirmCompletion,
             child: const Text('Xác nhận hoàn thành'),
           ),
+          const SizedBox(height: 12),
+        ],
 
-        if (record.flag('canRequestReturn'))
+        if (record.flag('canRequestReturn')) ...[
           OutlinedButton(
             onPressed: _busy ? null : _openReturnForm,
             child: const Text('Yêu cầu trả hàng'),
           ),
+          const SizedBox(height: 12),
+        ],
 
         if (record.flag('canCancel'))
           OutlinedButton(

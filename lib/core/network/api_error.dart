@@ -3,6 +3,14 @@ import 'package:dio/dio.dart';
 class ApiError {
   ApiError._();
 
+  static int? statusCode(Object error) {
+    if (error is DioException) {
+      return error.response?.statusCode;
+    }
+
+    return null;
+  }
+
   static String? code(Object error) {
     if (error is DioException) {
       final data = error.response?.data;
@@ -26,8 +34,10 @@ class ApiError {
       if (data is Map) {
         final body = data['error'];
 
-        if (body is Map && body['message'] is String) {
-          return body['message'] as String;
+        if (body is Map &&
+            body['message'] is String &&
+            (body['message'] as String).trim().isNotEmpty) {
+          return (body['message'] as String).trim();
         }
       }
 

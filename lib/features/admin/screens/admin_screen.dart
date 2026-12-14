@@ -278,6 +278,7 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
   Widget _filters() {
     final orderStatuses = [
       'ALL',
+      'PENDING_PAYMENT',
       'PENDING_PICKUP',
       'IN_TRANSIT',
       'DELIVERED',
@@ -514,18 +515,27 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
     final pendingException = order.flag('hasPendingException');
 
     final cod = order.text('codStatus');
+    final paymentMethod = order.text('paymentMethod') ?? 'COD';
+    final validPreDeliveryPayment = paymentMethod == 'ONLINE'
+        ? cod == 'HELD'
+        : cod == 'NOT_COLLECTED';
 
     final price = order.number('transactionPrice');
+    final shippingFee = order.number('shippingFee');
+    final codAmount = order.number('codAmount');
+    final platformFee = order.number('platformFeeAmount');
+    final feeRate = order.decimal('platformFeeRate');
+    final sellerPayout = order.number('sellerPayoutAmount');
 
     final canPickup =
         order.status == 'PENDING_PICKUP' &&
-        cod == 'NOT_COLLECTED' &&
+        validPreDeliveryPayment &&
         !pendingCancellation;
 
     final canDeliver =
         order.status == 'IN_TRANSIT' &&
         order.text('pickedUpAt') != null &&
-        cod == 'NOT_COLLECTED' &&
+        validPreDeliveryPayment &&
         !pendingCancellation &&
         !pendingException;
 
@@ -542,9 +552,26 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
 
         _line('ID người bán', order.number('sellerId')),
 
+        _line('Phương thức', paymentMethodLabel(paymentMethod)),
+
         if (price != null) _line('Giá giao dịch', formatPrice(price)),
 
-        _line('COD', order.codLabel),
+        if (shippingFee != null) _line('Phí giao hàng', formatPrice(shippingFee)),
+
+        if (codAmount != null) _line('Tổng thanh toán', formatPrice(codAmount)),
+
+        if (platformFee != null)
+          _line(
+            feeRate == null
+                ? 'Phí sàn'
+                : 'Phí sàn (${formatRatePercent(feeRate)})',
+            formatPrice(platformFee),
+          ),
+
+        if (sellerPayout != null)
+          _line('Thực nhận người bán', formatPrice(sellerPayout)),
+
+        _line('Trạng thái thanh toán', order.codLabel),
 
         _date(order, 'createdAt', 'Ngày tạo'),
         _date(order, 'pickedUpAt', 'Đã lấy hàng'),
@@ -558,7 +585,10 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
 
         if (canPickup) _actionButton(order, AdminAction.pickup),
 
-        if (canDeliver) _actionButton(order, AdminAction.deliver),
+        if (canDeliver) ...[
+          _actionButton(order, AdminAction.deliver),
+          _actionButton(order, AdminAction.deliveryFailed),
+        ],
 
         if (canCompleteReturnShipping)
           _actionButton(order, AdminAction.completeReturnShipping),

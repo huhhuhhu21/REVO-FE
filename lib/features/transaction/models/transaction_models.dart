@@ -3,7 +3,7 @@ class TransactionRecord {
 
   const TransactionRecord(this._data);
 
-  int get id => _data['id'] as int;
+  int get id => (_data['id'] as num).toInt();
 
   String get status => text('status') ?? '';
 
@@ -13,6 +13,13 @@ class TransactionRecord {
 
   int? number(String key) {
     return (_data[key] as num?)?.toInt();
+  }
+
+  double? decimal(String key) {
+    final value = _data[key];
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
   }
 
   bool flag(String key) {
@@ -33,7 +40,7 @@ class TransactionRecord {
     return List<String>.from(_data[key] as List? ?? []);
   }
 
-  int? get listingId => object('listing')['id'] as int?;
+  int? get listingId => (object('listing')['id'] as num?)?.toInt();
 
   String get listingTitle {
     return object('listing')['currentTitle'] as String? ??
@@ -53,6 +60,67 @@ class TransactionRecord {
   String get statusLabel => transactionStatusLabel(status);
 
   String get codLabel => codStatusLabel(text('codStatus') ?? '');
+
+  String get paymentMethod => text('paymentMethod') ?? 'COD';
+
+  String get paymentLabel => paymentMethodLabel(paymentMethod);
+}
+
+class TransactionPage {
+  final List<TransactionRecord> items;
+  final int page;
+  final int size;
+  final int totalElements;
+  final bool hasNext;
+
+  const TransactionPage({
+    required this.items,
+    required this.page,
+    required this.size,
+    required this.totalElements,
+    required this.hasNext,
+  });
+
+  factory TransactionPage.fromJson(Map<String, dynamic> json) {
+    return TransactionPage(
+      items: (json['items'] as List? ?? [])
+          .map((item) => TransactionRecord(item as Map<String, dynamic>))
+          .toList(),
+      page: (json['page'] as num?)?.toInt() ?? 0,
+      size: (json['size'] as num?)?.toInt() ?? 20,
+      totalElements: (json['totalElements'] as num?)?.toInt() ?? 0,
+      hasNext: json['hasNext'] == true,
+    );
+  }
+}
+
+class VnpayPaymentSession {
+  final int orderId;
+  final String txnRef;
+  final String provider;
+  final int amount;
+  final String paymentUrl;
+  final String? expiresAt;
+
+  const VnpayPaymentSession({
+    required this.orderId,
+    required this.txnRef,
+    required this.provider,
+    required this.amount,
+    required this.paymentUrl,
+    this.expiresAt,
+  });
+
+  factory VnpayPaymentSession.fromJson(Map<String, dynamic> json) {
+    return VnpayPaymentSession(
+      orderId: (json['orderId'] as num).toInt(),
+      txnRef: json['txnRef'] as String,
+      provider: json['provider'] as String? ?? 'VNPAY',
+      amount: (json['amount'] as num).toInt(),
+      paymentUrl: json['paymentUrl'] as String,
+      expiresAt: json['expiresAt'] as String?,
+    );
+  }
 }
 
 String transactionStatusLabel(String status) {
@@ -65,6 +133,7 @@ String transactionStatusLabel(String status) {
     'EXPIRED' => 'Hết hạn',
     'ENDED' => 'Đã kết thúc',
 
+    'PENDING_PAYMENT' => 'Chờ thanh toán',
     'PENDING_PICKUP' => 'Chờ lấy hàng',
     'IN_TRANSIT' => 'Đang vận chuyển',
     'DELIVERED' => 'Giao hàng thành công',
@@ -73,6 +142,66 @@ String transactionStatusLabel(String status) {
     'RETURNED' => 'Đã trả hàng',
 
     _ => status,
+  };
+}
+
+String paymentMethodLabel(String? method) {
+  return switch (method) {
+    'COD' => 'Thanh toán khi nhận hàng (COD)',
+    'ONLINE' => 'Thanh toán qua VNPay',
+    null || '' => 'Không xác định',
+    _ => method,
+  };
+}
+
+String paymentMethodShortLabel(String? method) {
+  return switch (method) {
+    'COD' => 'COD',
+    'ONLINE' => 'VNPay',
+    null || '' => 'COD',
+    _ => method,
+  };
+}
+
+String cancelCodeLabel(String? code) {
+  return switch (code) {
+    'BUYER_CANCEL_BEFORE_PICKUP' => 'Người mua hủy trước khi lấy hàng',
+    'SELLER_CANCEL_BEFORE_PICKUP' => 'Người bán hủy trước khi lấy hàng',
+    'BUYER_CANCEL_IN_TRANSIT' => 'Người mua hủy khi đang giao hàng',
+    'PAYMENT_EXPIRED' => 'Quá hạn thanh toán',
+    'PICKUP_EXPIRED' => 'Quá hạn bàn giao vận chuyển',
+    'DELIVERY_FAILED' => 'Giao hàng thất bại',
+    'ADMIN_HIDE' => 'Bài đăng bị quản trị viên ẩn',
+    'USER_RESTRICTED' => 'Tài khoản bị hạn chế',
+    null || '' => '',
+    _ => code,
+  };
+}
+
+String shippingEventLabel(String event) {
+  return switch (event) {
+    'PAYMENT_SUCCEEDED' || 'PAYMENT_CONFIRMED' => 'Thanh toán VNPay thành công',
+    'LATE_PAYMENT_RECEIVED' =>
+      'Nhận thanh toán muộn (cần đối soát hoàn tiền)',
+    'PICKED_UP' || 'PICKUP_CONFIRMED' => 'Đã lấy hàng từ người bán',
+    'DELIVERED' || 'DELIVERY_CONFIRMED' => 'Đã giao hàng thành công',
+    'DELIVERY_FAILED' => 'Giao hàng thất bại',
+    'DELIVERY_REPORTED_LATE' => 'Ghi nhận giao hàng muộn',
+    'ORDER_COMPLETED' => 'Đơn hàng hoàn thành',
+    'ORDER_CANCELED' => 'Đơn hàng đã hủy',
+    'CANCEL_REQUESTED' => 'Đã yêu cầu hủy đơn',
+    'RETURN_SHIPPING_STARTED' => 'Bắt đầu chuyển hoàn về người bán',
+    'RETURN_SHIPPING_COMPLETED' => 'Chuyển hoàn thành công',
+    'RETURN_SHIPPING_CONFLICT' => 'Xung đột chuyển hoàn',
+    'RETURN_REQUESTED' => 'Yêu cầu trả hàng',
+    'RETURN_APPROVED' => 'Đã duyệt trả hàng',
+    'RETURN_REJECTED' => 'Đã từ chối trả hàng',
+    'RETURN_HANDOVER' => 'Đã bàn giao hàng trả',
+    'RETURN_HANDOVER_EXPIRED' => 'Quá hạn bàn giao hàng trả',
+    'RETURN_RECEIVED' => 'Người bán đã nhận lại hàng',
+    'COD_SETTLED' => 'Đã quyết toán cho người bán',
+    'COD_REFUNDED' => 'Đã hoàn tiền cho người mua',
+    _ => event,
   };
 }
 
@@ -97,6 +226,17 @@ String returnStatusLabel(String status) {
     'HANDOVER_EXPIRED' => 'Quá hạn bàn giao',
     _ => status,
   };
+}
+
+String formatRatePercent(double rate) {
+  final fixed = rate.toStringAsFixed(2);
+  if (fixed.endsWith('.00')) {
+    return '${rate.toStringAsFixed(0)}%';
+  }
+  if (fixed.endsWith('0')) {
+    return '${rate.toStringAsFixed(1)}%';
+  }
+  return '$fixed%';
 }
 
 String formatTransactionDate(String? value) {

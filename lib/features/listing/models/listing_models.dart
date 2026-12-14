@@ -34,25 +34,111 @@ class ListingImage {
   }
 }
 
+double? _parseOptionalDouble(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value);
+  return null;
+}
+
+class SellerReputation {
+  final int completedSalesCount;
+  final int returnedSalesCount;
+  final int sellerFaultCanceledCount;
+  final double? fulfillmentRate;
+
+  const SellerReputation({
+    required this.completedSalesCount,
+    required this.returnedSalesCount,
+    required this.sellerFaultCanceledCount,
+    this.fulfillmentRate,
+  });
+
+  factory SellerReputation.fromJson(Map<String, dynamic> json) {
+    return SellerReputation(
+      completedSalesCount: (json['completedSalesCount'] as num?)?.toInt() ?? 0,
+      returnedSalesCount: (json['returnedSalesCount'] as num?)?.toInt() ?? 0,
+      sellerFaultCanceledCount:
+          (json['sellerFaultCanceledCount'] as num?)?.toInt() ?? 0,
+      fulfillmentRate: _parseOptionalDouble(json['fulfillmentRate']),
+    );
+  }
+}
+
+class BuyerReputation {
+  final int completedPurchasesCount;
+  final int deliveryFailedCount;
+  final int buyerFaultCanceledCount;
+  final double? receiveRate;
+
+  const BuyerReputation({
+    required this.completedPurchasesCount,
+    required this.deliveryFailedCount,
+    required this.buyerFaultCanceledCount,
+    this.receiveRate,
+  });
+
+  factory BuyerReputation.fromJson(Map<String, dynamic> json) {
+    return BuyerReputation(
+      completedPurchasesCount:
+          (json['completedPurchasesCount'] as num?)?.toInt() ?? 0,
+      deliveryFailedCount: (json['deliveryFailedCount'] as num?)?.toInt() ?? 0,
+      buyerFaultCanceledCount:
+          (json['buyerFaultCanceledCount'] as num?)?.toInt() ?? 0,
+      receiveRate: _parseOptionalDouble(json['receiveRate']),
+    );
+  }
+}
+
+class UserReputation {
+  final int totalCompletedOrders;
+  final SellerReputation seller;
+  final BuyerReputation buyer;
+
+  const UserReputation({
+    required this.totalCompletedOrders,
+    required this.seller,
+    required this.buyer,
+  });
+
+  factory UserReputation.fromJson(Map<String, dynamic> json) {
+    return UserReputation(
+      totalCompletedOrders:
+          (json['totalCompletedOrders'] as num?)?.toInt() ?? 0,
+      seller: SellerReputation.fromJson(
+        json['seller'] as Map<String, dynamic>? ?? const {},
+      ),
+      buyer: BuyerReputation.fromJson(
+        json['buyer'] as Map<String, dynamic>? ?? const {},
+      ),
+    );
+  }
+}
+
 class ListingSeller {
   final int id;
   final String fullName;
   final String? avatarUrl;
   final String? joinedAt;
+  final UserReputation? reputation;
 
   const ListingSeller({
     required this.id,
     required this.fullName,
     this.avatarUrl,
     this.joinedAt,
+    this.reputation,
   });
 
   factory ListingSeller.fromJson(Map<String, dynamic> json) {
     return ListingSeller(
-      id: json['id'] as int,
+      id: (json['id'] as num).toInt(),
       fullName: json['fullName'] as String,
       avatarUrl: json['avatarUrl'] as String?,
       joinedAt: json['joinedAt'] as String?,
+      reputation: json['reputation'] is Map<String, dynamic>
+          ? UserReputation.fromJson(json['reputation'] as Map<String, dynamic>)
+          : null,
     );
   }
 }
@@ -76,6 +162,7 @@ class Listing {
   final bool canHide;
   final bool canRestore;
   final bool canDelete;
+  final bool canMarkSold;
   final String? lockReason;
 
   const Listing({
@@ -96,6 +183,7 @@ class Listing {
     this.canHide = false,
     this.canRestore = false,
     this.canDelete = false,
+    this.canMarkSold = false,
     this.lockReason,
   });
 
@@ -151,6 +239,7 @@ class Listing {
       canHide: json['canHide'] == true,
       canRestore: json['canRestore'] == true,
       canDelete: json['canDelete'] == true,
+      canMarkSold: json['canMarkSold'] == true,
       lockReason: json['lockReason'] as String?,
     );
   }

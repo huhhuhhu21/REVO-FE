@@ -1,30 +1,91 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
+import 'package:revo/features/auth/providers/auth_provider.dart';
+import 'package:revo/features/location/models/location_models.dart';
+import 'package:revo/features/location/widgets/ward_picker_field.dart';
 import 'package:revo/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const RevoApp());
+  testWidgets('RevoApp hiển thị màn hình khởi động khi đang khôi phục phiên', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => AuthProvider(),
+        child: const RevoApp(),
+      ),
+    );
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('revo'), findsOneWidget);
+    expect(find.text('Đang khôi phục phiên...'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  testWidgets('WardPickerField lọc và chọn phường/xã TP.HCM', (
+    WidgetTester tester,
+  ) async {
+    String? selected;
+
+    const wards = [
+      ServiceWard(
+        id: 1,
+        code: 'phuong-ben-thanh',
+        name: 'Phường Bến Thành',
+        unitType: 'PHUONG',
+        zone: 'INNER',
+      ),
+      ServiceWard(
+        id: 2,
+        code: 'xa-binh-chanh',
+        name: 'Xã Bình Chánh',
+        unitType: 'XA',
+        zone: 'OUTER',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return Padding(
+                padding: const EdgeInsets.all(16),
+                child: WardPickerField(
+                  value: selected,
+                  wards: wards,
+                  allowClear: true,
+                  onChanged: (value) {
+                    setState(() {
+                      selected = value;
+                    });
+                  },
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(WardPickerField));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Phường Bến Thành'), findsOneWidget);
+    expect(find.text('Nội thành'), findsOneWidget);
+    expect(find.text('Xã Bình Chánh'), findsOneWidget);
+    expect(find.text('Ngoại thành'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'bình chánh');
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Phường Bến Thành'), findsNothing);
+    expect(find.text('Xã Bình Chánh'), findsOneWidget);
+
+    await tester.tap(find.text('Xã Bình Chánh'));
+    await tester.pumpAndSettle();
+
+    expect(selected, 'Xã Bình Chánh');
+    expect(find.text('Xã Bình Chánh'), findsOneWidget);
   });
 }

@@ -28,6 +28,7 @@ class AdminPage {
 enum AdminAction {
   pickup('Xác nhận lấy hàng', 'Mã đơn hàng'),
   deliver('Xác nhận giao hàng', 'Mã đơn hàng'),
+  deliveryFailed('Báo giao thất bại', 'Mã đơn hàng'),
   completeReturnShipping('Xác nhận chuyển hoàn', 'Mã đơn hàng'),
   approveReturn('Chấp nhận trả hàng', 'Mã yêu cầu trả hàng'),
   rejectReturn('Từ chối trả hàng', 'Mã yêu cầu trả hàng'),
@@ -52,26 +53,33 @@ enum AdminAction {
   };
 
   bool get requiresReason => switch (this) {
-    rejectReturn || restrictUser || releaseRestriction || hideListing => true,
+    rejectReturn ||
+    restrictUser ||
+    releaseRestriction ||
+    hideListing ||
+    deliveryFailed => true,
     _ => false,
   };
 
   bool get destructive => switch (this) {
-    rejectReturn || restrictUser || hideListing => true,
+    rejectReturn || restrictUser || hideListing || deliveryFailed => true,
     _ => false,
   };
 
   int? get maxLength {
     if (requiresTime) return 500;
 
-    if (this == approveReturn) return 2000;
+    if (requiresReason || this == approveReturn) return 2000;
 
     return null;
   }
 
   String get description => switch (this) {
     pickup => 'Xác nhận đơn vị vận chuyển đã nhận hàng từ người bán.',
-    deliver => 'Xác nhận người mua đã nhận hàng và ghi nhận thu COD.',
+    deliver => 'Xác nhận người mua đã nhận hàng và ghi nhận thu COD (nếu có).',
+    deliveryFailed =>
+      'Ghi nhận giao hàng thất bại và chuyển đơn sang trạng thái '
+          'chờ chuyển hoàn về người bán.',
     completeReturnShipping =>
       'Xác nhận hàng đã được chuyển về người bán '
           'sau khi có yêu cầu hủy.',

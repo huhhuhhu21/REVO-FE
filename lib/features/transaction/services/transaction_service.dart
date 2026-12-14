@@ -11,10 +11,6 @@ class TransactionService {
     return TransactionRecord(data as Map<String, dynamic>);
   }
 
-  List<TransactionRecord> _records(dynamic data) {
-    return (data as List).map(_record).toList();
-  }
-
   // =========================
   // YÊU CẦU MUA
   // =========================
@@ -27,17 +23,22 @@ class TransactionService {
     return _record(response.data);
   }
 
-  Future<List<TransactionRecord>> getPurchaseRequests({
+  Future<TransactionPage> getPurchaseRequests({
     required bool received,
     String status = 'ALL',
+    int page = 0,
+    int size = 20,
   }) async {
     final path = received
         ? '/purchase-requests/received'
         : '/purchase-requests/sent';
 
-    final response = await _dio.get(path, queryParameters: {'status': status});
+    final response = await _dio.get(
+      path,
+      queryParameters: {'status': status, 'page': page, 'size': size},
+    );
 
-    return _records(response.data);
+    return TransactionPage.fromJson(response.data as Map<String, dynamic>);
   }
 
   Future<TransactionRecord> getPurchaseDetail(int id) async {
@@ -53,7 +54,7 @@ class TransactionService {
 
     final order = data['order'] as Map<String, dynamic>;
 
-    return order['id'] as int;
+    return (order['id'] as num).toInt();
   }
 
   Future<void> rejectPurchase(int id) async {
@@ -65,25 +66,38 @@ class TransactionService {
   }
 
   // =========================
-  // ĐƠN HÀNG
+  // ĐƠN HÀNG & THANH TOÁN
   // =========================
 
-  Future<List<TransactionRecord>> getOrders({
+  Future<TransactionPage> getOrders({
     String role = 'ALL',
     String status = 'ALL',
+    int page = 0,
+    int size = 20,
   }) async {
     final response = await _dio.get(
       '/orders',
-      queryParameters: {'role': role, 'status': status},
+      queryParameters: {
+        'role': role,
+        'status': status,
+        'page': page,
+        'size': size,
+      },
     );
 
-    return _records(response.data);
+    return TransactionPage.fromJson(response.data as Map<String, dynamic>);
   }
 
   Future<TransactionRecord> getOrderDetail(int id) async {
     final response = await _dio.get('/orders/$id');
 
     return _record(response.data);
+  }
+
+  Future<VnpayPaymentSession> createVnpayPayment(int orderId) async {
+    final response = await _dio.post('/orders/$orderId/payments/create');
+
+    return VnpayPaymentSession.fromJson(response.data as Map<String, dynamic>);
   }
 
   Future<String> cancelOrder(int id, String reason) async {

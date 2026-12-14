@@ -6,6 +6,9 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../core/network/api_error.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../location/models/location_models.dart';
+import '../../location/services/location_service.dart';
+import '../../location/widgets/ward_picker_field.dart';
 import '../../profile/services/profile_service.dart';
 import '../models/listing_models.dart';
 import '../services/listing_service.dart';
@@ -34,21 +37,24 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
   final _formKey = GlobalKey<FormState>();
   final _service = ListingService();
   final _profileService = ProfileService();
+  final _locationService = LocationService();
   final _picker = ImagePicker();
 
   final _title = TextEditingController();
   final _description = TextEditingController();
   final _price = TextEditingController();
-  final _province = TextEditingController();
-  final _ward = TextEditingController();
 
   final List<_EditorImage> _images = [];
   List<ProductCategory> _categories = [];
+  List<ServiceWard> _wards = [];
+  List<String> _aiWarnings = [];
 
   Map<String, dynamic> _originalValues = {};
 
   int? _categoryId;
   String _condition = 'USED';
+  String _selectedProvince = kHcmProvince;
+  String? _selectedWard;
 
   bool _loading = true;
   bool _busy = false;
@@ -71,8 +77,8 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       _title.text = listing.title;
       _description.text = listing.description ?? '';
       _price.text = listing.listedPrice.toString();
-      _province.text = listing.province;
-      _ward.text = listing.ward;
+      _selectedProvince = listing.province;
+      _selectedWard = listing.ward;
       _categoryId = listing.category.id;
       _condition = listing.itemCondition;
 
@@ -89,8 +95,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     _title.dispose();
     _description.dispose();
     _price.dispose();
-    _province.dispose();
-    _ward.dispose();
     super.dispose();
   }
 
@@ -140,6 +144,14 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
       final categories = await _service.getCategories();
 
+      List<ServiceWard> wards = [];
+      try {
+        final wardList = await _locationService.getWards();
+        wards = wardList.items;
+      } catch (_) {
+        // Cho phép tải lại danh sách phường/xã khi mở bộ chọn.
+      }
+
       if (!mounted) return;
 
       // Giữ danh mục cũ nếu danh mục đã ngừng sử dụng.
@@ -152,10 +164,21 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
       setState(() {
         _categories = categories;
+        _wards = wards;
 
         if (!_isEditing) {
-          _province.text = profile.province ?? '';
-          _ward.text = profile.ward ?? '';
+          _selectedProvince = kHcmProvince;
+          final profileWard = profile.ward?.trim();
+          if (profileWard != null && profileWard.isNotEmpty) {
+            final matched = wards.where(
+              (w) => w.name.toLowerCase() == profileWard.toLowerCase(),
+            );
+            if (matched.isNotEmpty) {
+              _selectedWard = matched.first.name;
+            } else if (wards.isEmpty && profile.province == kHcmProvince) {
+              _selectedWard = profileWard;
+            }
+          }
         }
 
         _originalValues = _formValues();
@@ -183,8 +206,8 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       'listedPrice': int.tryParse(_price.text.trim()),
       'categoryId': _categoryId,
       'itemCondition': _condition,
-      'province': _province.text.trim(),
-      'ward': _ward.text.trim(),
+      'province': _selectedProvince,
+      'ward': _selectedWard?.trim() ?? '',
     };
   }
 
@@ -374,6 +397,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       _busy = true;
       _progress = 'Đang chuẩn bị dữ liệu cho AI...';
       _error = null;
+      _aiWarnings = [];
     });
 
     try {
@@ -412,7 +436,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
       final validCondition =
           result.itemCondition == 'NEW' || result.itemCondition == 'USED';
-      ;
 
       setState(() {
         _title.text = result.suggestedTitle;
@@ -428,6 +451,11 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
         if (validCondition) {
           _condition = result.itemCondition!;
         }
+
+        _aiWarnings = result.warnings
+            .map((item) => item.trim())
+            .where((item) => item.isNotEmpty)
+            .toList();
       });
       _showMessage('Đã áp dụng gợi ý từ AI.');
     } catch (e, stackTrace) {
@@ -491,7 +519,16 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       final data = _formValues();
 
       if (_isEditing) {
+        final locationChanged =
+            data['province'] != _originalValues['province'] ||
+            data['ward'] != _originalValues['ward'];
+
         data.removeWhere((key, value) => value == _originalValues[key]);
+
+        if (locationChanged) {
+          data['province'] = _selectedProvince;
+          data['ward'] = _selectedWard?.trim() ?? '';
+        }
 
         if (_imagesChanged) {
           data['images'] = _imagePayload();
@@ -787,6 +824,42 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                     icon: const Icon(Icons.auto_awesome),
                     label: const Text('Tạo gợi ý bằng AI'),
                   ),
+
+                  if (_aiWarnings.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF8E1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFFE082)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Lưu ý từ AI:',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF946200),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          for (final warning in _aiWarnings)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                '• $warning',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Color(0xFF795500),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -867,13 +940,41 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
             const SizedBox(height: 16),
 
-            _field(
-              label: 'Tỉnh / Thành phố',
-              controller: _province,
-              maxLength: 100,
+            InputDecorator(
+              decoration: const InputDecoration(
+                labelText: 'Tỉnh / Thành phố',
+                prefixIcon: Icon(Icons.location_city_outlined),
+                suffixIcon: Icon(Icons.lock_outline),
+              ),
+              child: Text(_selectedProvince),
             ),
 
-            _field(label: 'Phường / Xã', controller: _ward, maxLength: 100),
+            const SizedBox(height: 18),
+
+            Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: WardPickerField(
+                value: _selectedWard,
+                wards: _wards.isEmpty ? null : _wards,
+                label: 'Phường / Xã',
+                hintText: 'Chọn phường / xã tại TP.HCM',
+                enabled: !disabled,
+                onChanged: (ward) {
+                  setState(() {
+                    _selectedWard = ward;
+                    if (ward != null && ward.trim().isNotEmpty) {
+                      _selectedProvince = kHcmProvince;
+                    }
+                  });
+                },
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Vui lòng chọn Phường / Xã.';
+                  }
+                  return null;
+                },
+              ),
+            ),
 
             if (_error != null)
               Container(

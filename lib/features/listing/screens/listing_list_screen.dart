@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../location/models/location_models.dart';
+import '../../location/widgets/ward_picker_field.dart';
 import '../models/listing_models.dart';
 import '../services/listing_service.dart';
 import '../widgets/listing_card.dart';
@@ -28,8 +30,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
   final _search = TextEditingController();
   final _minPrice = TextEditingController();
   final _maxPrice = TextEditingController();
-  final _province = TextEditingController();
-  final _ward = TextEditingController();
 
   final List<Listing> _items = [];
   List<ProductCategory> _categories = [];
@@ -39,6 +39,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
   int? _categoryId;
   String _condition = 'ALL';
   String _status = 'ALL';
+  String? _selectedWard;
 
   Map<String, dynamic> _filters = {};
 
@@ -64,8 +65,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
     _search.dispose();
     _minPrice.dispose();
     _maxPrice.dispose();
-    _province.dispose();
-    _ward.dispose();
     super.dispose();
   }
 
@@ -96,14 +95,15 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
       if (_categoryId != null) 'categoryId': _categoryId,
 
-      if (min != null) 'minPrice': min,
-      if (max != null) 'maxPrice': max,
+      'minPrice': ?min,
+      'maxPrice': ?max,
 
       if (_condition != 'ALL') 'condition': _condition,
 
-      if (_province.text.trim().isNotEmpty) 'province': _province.text.trim(),
-
-      if (_ward.text.trim().isNotEmpty) 'ward': _ward.text.trim(),
+      if (_selectedWard != null && _selectedWard!.trim().isNotEmpty) ...{
+        'province': kHcmProvince,
+        'ward': _selectedWard!.trim(),
+      },
     };
 
     FocusScope.of(context).unfocus();
@@ -116,11 +116,10 @@ class _ListingListScreenState extends State<ListingListScreen> {
       _search.clear();
       _minPrice.clear();
       _maxPrice.clear();
-      _province.clear();
-      _ward.clear();
 
       _categoryId = null;
       _condition = 'ALL';
+      _selectedWard = null;
     });
 
     await _applyFilters();
@@ -349,11 +348,18 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
             const SizedBox(height: 12),
 
-            _filterField(_province, 'Tỉnh / Thành phố'),
-
-            const SizedBox(height: 12),
-
-            _filterField(_ward, 'Phường / Xã'),
+            WardPickerField(
+              value: _selectedWard,
+              label: 'Phường / Xã (TP.HCM)',
+              hintText: 'Tất cả khu vực TP.HCM',
+              enabled: !_loading,
+              allowClear: true,
+              onChanged: (ward) {
+                setState(() {
+                  _selectedWard = ward;
+                });
+              },
+            ),
 
             const SizedBox(height: 12),
 
@@ -391,6 +397,116 @@ class _ListingListScreenState extends State<ListingListScreen> {
     );
   }
 
+  Widget _reputationRow(String label, String value, {bool highlight = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 3,
+            child: Text(
+              label,
+              style: const TextStyle(color: Color(0xFF66756B), fontSize: 13),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: highlight ? FontWeight.bold : FontWeight.w600,
+                color: highlight ? const Color(0xFF17664E) : null,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatRate(double? rate) {
+    if (rate == null) return 'Chưa có lịch sử giao dịch';
+    return '${rate.toStringAsFixed(1)}%';
+  }
+
+  Widget _sellerProfileCard(ListingSeller seller) {
+    final reputation = seller.reputation;
+
+    return Card(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(child: Icon(Icons.person_outline)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        seller.fullName,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        seller.joinedAt == null
+                            ? 'Thành viên Revo'
+                            : 'Tham gia: ${seller.joinedAt!.split('T').first}',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Color(0xFF66756B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (reputation != null) ...[
+              const Divider(height: 24),
+              const Text(
+                'Chỉ số uy tín',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              _reputationRow(
+                'Tổng đơn hoàn thành',
+                '${reputation.totalCompletedOrders}',
+                highlight: true,
+              ),
+              _reputationRow(
+                'Tỷ lệ giao thành công',
+                _formatRate(reputation.seller.fulfillmentRate),
+                highlight: reputation.seller.fulfillmentRate != null,
+              ),
+              _reputationRow(
+                'Bán thành công / Trả hàng / Hủy do người bán',
+                '${reputation.seller.completedSalesCount} / '
+                    '${reputation.seller.returnedSalesCount} / '
+                    '${reputation.seller.sellerFaultCanceledCount}',
+              ),
+              _reputationRow(
+                'Tỷ lệ nhận hàng',
+                _formatRate(reputation.buyer.receiveRate),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _managementHeader() {
     final seller = _seller;
 
@@ -407,20 +523,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (seller != null)
-            Card(
-              color: Colors.white,
-              child: ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                title: Text(seller.fullName),
-                subtitle: seller.joinedAt == null
-                    ? const Text('Thành viên Revo')
-                    : Text(
-                        'Tham gia: '
-                        '${seller.joinedAt!.split('T').first}',
-                      ),
-              ),
-            ),
+          if (seller != null) _sellerProfileCard(seller),
 
           const SizedBox(height: 12),
 

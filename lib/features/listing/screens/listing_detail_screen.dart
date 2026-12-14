@@ -112,6 +112,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final title = switch (action) {
       'hide' => 'Ẩn bài đăng',
       'restore' => 'Khôi phục bài đăng',
+      'mark_sold' => 'Đánh dấu đã bán',
       'delete' => 'Xóa bài đăng',
       _ => '',
     };
@@ -119,6 +120,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final message = switch (action) {
       'hide' => 'Bài đăng sẽ không còn hiển thị công khai.',
       'restore' => 'Bài đăng sẽ được mở bán trở lại.',
+      'mark_sold' =>
+        'Bài đăng sẽ chuyển sang trạng thái Đã bán. '
+            'Tất cả yêu cầu mua đang chờ xác nhận (PENDING) sẽ tự động kết thúc.',
       'delete' => 'Bài đăng sẽ bị xóa khỏi danh sách quản lý.',
       _ => '',
     };
@@ -130,6 +134,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       confirmText: switch (action) {
         'hide' => 'Ẩn bài',
         'restore' => 'Khôi phục',
+        'mark_sold' => 'Đánh dấu đã bán',
         _ => 'Xóa bài',
       },
       destructive: action == 'delete',
@@ -152,9 +157,12 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         return;
       }
 
-      final result = action == 'hide'
-          ? await _service.hideListing(listing.id)
-          : await _service.restoreListing(listing.id);
+      final result = switch (action) {
+        'hide' => await _service.hideListing(listing.id),
+        'restore' => await _service.restoreListing(listing.id),
+        'mark_sold' => await _service.markSold(listing.id),
+        _ => throw ArgumentError('Unsupported action: $action'),
+      };
 
       if (!mounted) return;
 
@@ -392,21 +400,35 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     label: const Text('Chỉnh sửa bài đăng'),
                   ),
 
-                if (listing.canHide)
+                if (listing.canMarkSold) ...[
+                  const SizedBox(height: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: _busy ? null : () => _action('mark_sold'),
+                    icon: const Icon(Icons.sell_outlined),
+                    label: const Text('Đánh dấu đã bán'),
+                  ),
+                ],
+
+                if (listing.canHide) ...[
+                  const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : () => _action('hide'),
                     icon: const Icon(Icons.visibility_off),
                     label: const Text('Ẩn bài đăng'),
                   ),
+                ],
 
-                if (listing.canRestore)
+                if (listing.canRestore) ...[
+                  const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : () => _action('restore'),
                     icon: const Icon(Icons.visibility),
                     label: const Text('Khôi phục bài đăng'),
                   ),
+                ],
 
-                if (listing.canDelete)
+                if (listing.canDelete) ...[
+                  const SizedBox(height: 8),
                   TextButton.icon(
                     style: TextButton.styleFrom(
                       foregroundColor: const Color(0xFFB3261E),
@@ -415,6 +437,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     icon: const Icon(Icons.delete_outline),
                     label: const Text('Xóa bài đăng'),
                   ),
+                ],
               ],
 
               if (_busy) const Center(child: CircularProgressIndicator()),

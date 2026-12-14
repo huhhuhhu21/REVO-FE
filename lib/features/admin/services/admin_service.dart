@@ -71,6 +71,8 @@ class AdminService {
 
       AdminAction.deliver => '/admin/orders/$id/deliver',
 
+      AdminAction.deliveryFailed => '/admin/orders/$id/delivery-failed',
+
       AdminAction.completeReturnShipping =>
         '/admin/orders/$id/return-shipping/complete',
 
@@ -101,6 +103,9 @@ class AdminService {
       data['actualAt'] = actualAt.toUtc().toIso8601String();
 
       data['note'] = value.isEmpty ? null : value;
+    } else if (action == AdminAction.deliveryFailed) {
+      data['actualAt'] = (actualAt ?? DateTime.now()).toUtc().toIso8601String();
+      data['reason'] = value;
     } else if (action == AdminAction.approveReturn) {
       data['note'] = value.isEmpty ? null : value;
     } else if (action == AdminAction.releaseRestriction) {

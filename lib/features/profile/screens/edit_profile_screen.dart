@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../core/network/api_error.dart';
+import '../../location/models/location_models.dart';
+import '../../location/widgets/ward_picker_field.dart';
 import '../models/user_profile.dart';
 import '../services/profile_service.dart';
 
@@ -26,9 +28,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   late final TextEditingController _nameController;
   late final TextEditingController _phoneController;
-  late final TextEditingController _provinceController;
-  late final TextEditingController _wardController;
   late final TextEditingController _addressController;
+
+  String? _selectedProvince;
+  String? _selectedWard;
 
   bool _isSaving = false;
   String? _errorMessage;
@@ -44,9 +47,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     _phoneController = TextEditingController(text: profile.phone ?? '');
 
-    _provinceController = TextEditingController(text: profile.province ?? '');
-
-    _wardController = TextEditingController(text: profile.ward ?? '');
+    _selectedProvince = profile.province;
+    _selectedWard = profile.ward;
 
     _addressController = TextEditingController(text: profile.addressLine ?? '');
   }
@@ -55,8 +57,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
-    _provinceController.dispose();
-    _wardController.dispose();
     _addressController.dispose();
 
     super.dispose();
@@ -70,26 +70,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   // Chỉ lấy những trường người dùng đã thay đổi.
+  // Riêng cặp province/ward luôn gửi đồng bộ cả hai khi có thay đổi.
   Map<String, dynamic> _buildChanges() {
     final profile = widget.profile;
 
     final values = <String, dynamic>{
       'fullName': _nameController.text.trim(),
       'phone': _nullableText(_phoneController.text),
-      'province': _nullableText(_provinceController.text),
-      'ward': _nullableText(_wardController.text),
       'addressLine': _nullableText(_addressController.text),
     };
 
     final original = <String, dynamic>{
       'fullName': profile.fullName,
       'phone': profile.phone,
-      'province': profile.province,
-      'ward': profile.ward,
       'addressLine': profile.addressLine,
     };
 
     values.removeWhere((key, value) => value == original[key]);
+
+    final nextWard = _selectedWard?.trim().isEmpty ?? true
+        ? null
+        : _selectedWard!.trim();
+    final nextProvince = nextWard == null
+        ? null
+        : (_selectedProvince ?? kHcmProvince);
+
+    if (nextProvince != profile.province || nextWard != profile.ward) {
+      values['province'] = nextProvince;
+      values['ward'] = nextWard;
+    }
 
     return values;
   }
@@ -306,18 +315,46 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
                   const SizedBox(height: 24),
 
-                  _field(
-                    label: 'Tỉnh / Thành phố',
-                    controller: _provinceController,
-                    icon: Icons.location_city_outlined,
-                    maxLength: 100,
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      labelText: 'Tỉnh / Thành phố',
+                      prefixIcon: Icon(Icons.location_city_outlined),
+                      suffixIcon: Icon(Icons.lock_outline),
+                    ),
+                    child: Text(
+                      _selectedWard != null
+                          ? (_selectedProvince ?? kHcmProvince)
+                          : 'Chưa chọn (chỉ hỗ trợ $kHcmProvince)',
+                      style: TextStyle(
+                        color: _selectedWard != null
+                            ? null
+                            : const Color(0xFF66756B),
+                      ),
+                    ),
                   ),
 
-                  _field(
-                    label: 'Phường / Xã',
-                    controller: _wardController,
-                    icon: Icons.map_outlined,
-                    maxLength: 100,
+                  const SizedBox(height: 18),
+
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 18),
+                    child: WardPickerField(
+                      value: _selectedWard,
+                      label: 'Phường / Xã',
+                      hintText: 'Chọn phường / xã tại TP.HCM',
+                      enabled: !_isSaving,
+                      allowClear: true,
+                      onChanged: (ward) {
+                        setState(() {
+                          if (ward == null || ward.trim().isEmpty) {
+                            _selectedWard = null;
+                            _selectedProvince = null;
+                          } else {
+                            _selectedWard = ward.trim();
+                            _selectedProvince = kHcmProvince;
+                          }
+                        });
+                      },
+                    ),
                   ),
 
                   _field(

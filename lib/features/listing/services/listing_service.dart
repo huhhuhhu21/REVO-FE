@@ -91,7 +91,7 @@ class ListingService {
       data: {
         'descriptionInput': description,
         'imageUploadTokens': imageTokens,
-        if (listingId != null) 'listingId': listingId,
+        'listingId': ?listingId,
       },
       options: Options(receiveTimeout: const Duration(seconds: 60)),
     );
@@ -123,6 +123,12 @@ class ListingService {
 
   Future<Listing> restoreListing(int id) async {
     final response = await _dio.post('/listings/$id/restore');
+
+    return Listing.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  Future<Listing> markSold(int id) async {
+    final response = await _dio.post('/listings/$id/mark-sold');
 
     return Listing.fromJson(response.data as Map<String, dynamic>);
   }

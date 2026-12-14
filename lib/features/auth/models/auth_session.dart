@@ -25,8 +25,8 @@ class AuthUser {
       role: json['role'] as String,
       status: json['status'] as String,
       fullName: json['fullName'] as String,
-      emailVerified: json['emailVerified'] as bool,
-      phoneVerified: json['phoneVerified'] as bool,
+      emailVerified: json['emailVerified'] == true,
+      phoneVerified: json['phoneVerified'] == true,
     );
   }
 }
