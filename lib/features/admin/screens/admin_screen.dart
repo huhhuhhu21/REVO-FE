@@ -4,12 +4,14 @@ import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../core/network/api_error.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
+import '../../notification/widgets/notification_bell_button.dart';
 import '../../transaction/models/transaction_models.dart';
 import '../models/admin_models.dart';
 import '../services/admin_service.dart';
 import '../widgets/admin_category_view.dart';
 import '../widgets/admin_dashboard_view.dart';
 import '../widgets/admin_moderation_view.dart';
+import '../widgets/admin_report_view.dart';
 import 'admin_action_screen.dart';
 
 class AdminScreen extends StatefulWidget {
@@ -27,13 +29,16 @@ class _AdminScreenState extends State<AdminScreen> {
 
   final _dashboardKey = GlobalKey<AdminDashboardViewState>();
   final _moderationKey = GlobalKey<AdminModerationViewState>();
+  final _reportKey = GlobalKey<AdminReportViewState>();
   final _categoryKey = GlobalKey<AdminCategoryViewState>();
+  final _bellKey = GlobalKey<NotificationBellButtonState>();
 
   final List<TransactionRecord> _items = [];
 
   static const primaryColor = Color(0xFF17664E);
 
   int _tab = 0; // 0: Tổng quan, 1: Đơn hàng, 2: Trả hàng, 3: Kiểm duyệt, 4: Quản trị
+  int _moderationSubTab = 0; // 0: Bài đăng, 1: Báo cáo
   int _manageSubTab = 0; // 0: Hạn chế, 1: Danh mục
   int _page = 0;
   int _total = 0;
@@ -69,11 +74,15 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Future<void> _refreshCurrentTab() async {
+    _bellKey.currentState?.reload();
+
     switch (_tab) {
       case 0:
         await _dashboardKey.currentState?.reload();
-      case 3:
+      case 3 when _moderationSubTab == 0:
         await _moderationKey.currentState?.reload();
+      case 3:
+        await _reportKey.currentState?.reload();
       case 4 when _manageSubTab == 1:
         await _categoryKey.currentState?.reload();
       default:
@@ -984,10 +993,50 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
     );
   }
 
+  Widget _moderationTabPage() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(
+                  value: 0,
+                  icon: Icon(Icons.inventory_2_outlined),
+                  label: Text('Bài đăng'),
+                ),
+                ButtonSegment(
+                  value: 1,
+                  icon: Icon(Icons.flag_outlined),
+                  label: Text('Báo cáo'),
+                ),
+              ],
+              selected: {_moderationSubTab},
+              showSelectedIcon: false,
+              onSelectionChanged: (values) {
+                setState(() {
+                  _moderationSubTab = values.first;
+                });
+              },
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: _moderationSubTab == 0
+              ? AdminModerationView(key: _moderationKey)
+              : AdminReportView(key: _reportKey),
+        ),
+      ],
+    );
+  }
+
   Widget _body() {
     return switch (_tab) {
       0 => AdminDashboardView(key: _dashboardKey),
-      3 => AdminModerationView(key: _moderationKey),
+      3 => _moderationTabPage(),
       4 => _managementPage(),
       _ => _recordsPage(),
     };
@@ -1008,6 +1057,13 @@ Future<void> _openAction(AdminAction action, {int? targetId}) async {
           ],
         ),
         actions: [
+          NotificationBellButton(
+            key: _bellKey,
+            onReturned: () {
+              _refreshCurrentTab();
+            },
+          ),
+
           IconButton(
             tooltip: 'Làm mới',
             onPressed: _loading ? null : _refreshCurrentTab,

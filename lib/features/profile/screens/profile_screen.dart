@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../core/network/api_error.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../report/screens/my_reports_screen.dart';
 import '../models/user_profile.dart';
 import '../services/profile_service.dart';
 import 'edit_profile_screen.dart';
@@ -239,7 +240,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _accountActions(AuthProvider auth) {
+  Widget _accountActions(UserProfile profile, AuthProvider auth) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -263,6 +264,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         });
                       },
               ),
+
+              if (!profile.isAdmin) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.flag_outlined, color: primaryColor),
+                  title: const Text('Báo cáo & khiếu nại của tôi'),
+                  trailing: const Icon(Icons.chevron_right),
+                  enabled: !auth.isLoading,
+                  onTap: auth.isLoading
+                      ? null
+                      : () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const MyReportsScreen(),
+                            ),
+                          );
+                        },
+                ),
+              ],
 
               const Divider(height: 1),
 
@@ -365,7 +385,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
 
-          _accountActions(auth),
+          _accountActions(profile, auth),
 
           const SizedBox(height: 24),
         ],

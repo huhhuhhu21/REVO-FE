@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../location/models/location_models.dart';
 import '../../location/widgets/ward_picker_field.dart';
+import '../../notification/widgets/notification_bell_button.dart';
+import '../../report/screens/report_form_screen.dart';
 import '../models/listing_models.dart';
 import '../services/listing_service.dart';
 import '../widgets/listing_card.dart';
@@ -26,6 +30,7 @@ class ListingListScreen extends StatefulWidget {
 
 class _ListingListScreenState extends State<ListingListScreen> {
   final _service = ListingService();
+  final _bellKey = GlobalKey<NotificationBellButtonState>();
 
   final _search = TextEditingController();
   final _minPrice = TextEditingController();
@@ -142,6 +147,8 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
     try {
       if (reset && _isHome) {
+        _bellKey.currentState?.reload();
+
         final categories = await _service.getCategories();
 
         if (!mounted) return;
@@ -435,6 +442,13 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
   Widget _sellerProfileCard(ListingSeller seller) {
     final reputation = seller.reputation;
+    final currentUser = context.watch<AuthProvider>().user;
+    final canReportSeller =
+        currentUser != null &&
+        !currentUser.isAdmin &&
+        currentUser.status == 'ACTIVE' &&
+        currentUser.emailVerified &&
+        currentUser.id != seller.id;
 
     return Card(
       color: Colors.white,
@@ -499,6 +513,29 @@ class _ListingListScreenState extends State<ListingListScreen> {
               _reputationRow(
                 'Tỷ lệ nhận hàng',
                 _formatRate(reputation.buyer.receiveRate),
+              ),
+            ],
+            if (canReportSeller) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFB3261E),
+                ),
+                onPressed: _loading
+                    ? null
+                    : () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ReportFormScreen(
+                              reportType: 'USER_REPORT',
+                              reportedUserId: seller.id,
+                              reportedUserName: seller.fullName,
+                            ),
+                          ),
+                        );
+                      },
+                icon: const Icon(Icons.flag_outlined, size: 18),
+                label: const Text('Báo cáo người dùng'),
               ),
             ],
           ],
@@ -641,6 +678,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
         foregroundColor: _isHome ? Colors.white : null,
 
         actions: [
+          if (_isHome) NotificationBellButton(key: _bellKey),
           IconButton(
             tooltip: 'Làm mới',
             onPressed: _loading ? null : () => _load(reset: true),

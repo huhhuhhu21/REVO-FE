@@ -7,7 +7,9 @@ import 'package:revo/features/admin/models/admin_statistics.dart';
 import 'package:revo/features/auth/models/auth_session.dart';
 import 'package:revo/features/listing/models/listing_models.dart';
 import 'package:revo/features/location/models/location_models.dart';
+import 'package:revo/features/notification/models/notification_models.dart';
 import 'package:revo/features/profile/models/user_profile.dart';
+import 'package:revo/features/report/models/report_models.dart';
 import 'package:revo/features/transaction/models/transaction_models.dart';
 
 void main() {
@@ -542,6 +544,142 @@ void main() {
       expect(page.items[0].statusLabel, 'Đang dùng');
       expect(page.items[1].isActive, isFalse);
       expect(page.items[1].statusLabel, 'Ngừng sử dụng');
+    });
+  });
+
+  group('Notification & Report Models (F05-F07, E01-E05)', () {
+    test('Đọc AppNotification và NotificationPage (chưa đọc & đã đọc)', () {
+      final page = NotificationPage.fromJson({
+        'items': [
+          {
+            'id': 101,
+            'type': 'COD_SETTLED',
+            'content': 'COD của đơn hàng đã được quyết toán.',
+            'refType': 'ORDER',
+            'refId': 31,
+            'readAt': null,
+            'createdAt': '2026-12-13T08:00:00Z',
+          },
+          {
+            'id': 102,
+            'type': 'PAYMENT_REFUND_REQUIRED',
+            'content': 'Phát hiện thanh toán VNPay muộn cần đối soát.',
+            'refType': 'ORDER',
+            'refId': 32,
+            'readAt': '2026-12-13T08:10:00Z',
+            'createdAt': '2026-12-13T08:05:00Z',
+          },
+        ],
+        'page': 0,
+        'size': 20,
+        'totalElements': 2,
+        'hasNext': false,
+      });
+
+      expect(page.items, hasLength(2));
+      expect(page.totalElements, 2);
+      expect(page.hasNext, isFalse);
+
+      final unread = page.items[0];
+      expect(unread.isRead, isFalse);
+      expect(unread.refType, 'ORDER');
+      expect(unread.refId, 31);
+      expect(unread.typeLabel, 'Đã quyết toán tiền bán hàng');
+
+      final marked = unread.copyWith(readAt: '2026-12-13T08:15:00Z');
+      expect(marked.isRead, isTrue);
+
+      final refundAlert = page.items[1];
+      expect(refundAlert.isRead, isTrue);
+      expect(refundAlert.typeLabel, 'Cần đối soát hoàn tiền VNPay');
+    });
+
+    test('Đọc UserReportRecord, ReportPage và ResolveReportResult (nullable & resolved)', () {
+      final page = ReportPage.fromJson({
+        'items': [
+          {
+            'id': 50,
+            'type': 'USER_REPORT',
+            'status': 'PENDING',
+            'reporterId': 20,
+            'reportedUserId': 12,
+            'orderId': null,
+            'content': 'Có dấu hiệu gian lận',
+            'evidenceImages': [],
+            'resolutionAction': null,
+            'resolutionReason': null,
+            'resolvedBy': null,
+            'createdAt': '2026-12-13T09:00:00Z',
+            'resolvedAt': null,
+          },
+          {
+            'id': 51,
+            'type': 'ORDER_COMPLAINT',
+            'status': 'RESOLVED',
+            'reporterId': 20,
+            'reportedUserId': 12,
+            'orderId': 31,
+            'content': 'Hàng giao sai mô tả',
+            'evidenceImages': ['https://example.com/e1.jpg'],
+            'resolutionAction': 'RESTRICT_USER',
+            'resolutionReason': 'Xác minh vi phạm chính sách',
+            'resolvedBy': 1,
+            'createdAt': '2026-12-13T09:00:00Z',
+            'resolvedAt': '2026-12-13T10:00:00Z',
+          },
+        ],
+        'page': 0,
+        'size': 20,
+        'totalElements': 2,
+        'hasNext': false,
+      });
+
+      expect(page.items, hasLength(2));
+      expect(page.totalElements, 2);
+
+      final pending = page.items[0];
+      expect(pending.isPending, isTrue);
+      expect(pending.isResolved, isFalse);
+      expect(pending.orderId, isNull);
+      expect(pending.resolutionAction, isNull);
+      expect(pending.resolutionReason, isNull);
+      expect(pending.resolvedBy, isNull);
+      expect(pending.resolvedAt, isNull);
+      expect(pending.typeLabel, 'Báo cáo người dùng');
+      expect(pending.statusLabel, 'Chờ xử lý');
+
+      final resolved = page.items[1];
+      expect(resolved.isResolved, isTrue);
+      expect(resolved.isOrderComplaint, isTrue);
+      expect(resolved.evidenceImages, hasLength(1));
+      expect(resolved.resolutionActionLabel, 'Hạn chế tài khoản');
+
+      final resolveResult = ResolveReportResult.fromJson({
+        'report': {
+          'id': 51,
+          'type': 'ORDER_COMPLAINT',
+          'status': 'RESOLVED',
+          'reporterId': 20,
+          'reportedUserId': 12,
+          'orderId': 31,
+          'content': 'Hàng giao sai mô tả',
+          'evidenceImages': [],
+          'resolutionAction': 'RESTRICT_USER',
+          'resolutionReason': 'Xác minh vi phạm',
+          'resolvedBy': 1,
+          'createdAt': '2026-12-13T09:00:00Z',
+          'resolvedAt': '2026-12-13T10:00:00Z',
+        },
+        'restrictionEffect': 'CREATED',
+        'restrictionId': 7,
+      });
+
+      expect(resolveResult.restrictionEffect, 'CREATED');
+      expect(resolveResult.restrictionId, 7);
+      expect(
+        restrictionEffectLabel(resolveResult.restrictionEffect),
+        'Đã tạo hạn chế tài khoản mới',
+      );
     });
   });
 }

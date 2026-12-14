@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_error.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/screens/listing_detail_screen.dart';
 import '../../listing/widgets/listing_card.dart';
+import '../../report/screens/report_form_screen.dart';
 import '../models/transaction_models.dart';
 import '../services/transaction_service.dart';
 import 'return_form_screen.dart';
@@ -820,6 +823,19 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final sellerPayout = record.number('sellerPayoutAmount');
     final cancelCode = cancelCodeLabel(record.text('cancelCode'));
 
+    final currentUser = context.watch<AuthProvider>().user;
+    final buyerId = (record.object('buyer')['id'] as num?)?.toInt();
+    final sellerId = (record.object('seller')['id'] as num?)?.toInt();
+    final isBuyer = currentUser != null && currentUser.id == buyerId;
+    final isSeller = currentUser != null && currentUser.id == sellerId;
+    final canFileComplaint =
+        currentUser != null &&
+        !currentUser.isAdmin &&
+        currentUser.emailVerified &&
+        (isBuyer || isSeller);
+    final counterpartyId = isBuyer ? sellerId : buyerId;
+    final counterpartyName = isBuyer ? record.sellerName : record.buyerName;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -949,13 +965,40 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           const SizedBox(height: 12),
         ],
 
-        if (record.flag('canCancel'))
+        if (record.flag('canCancel')) ...[
           OutlinedButton(
             style: OutlinedButton.styleFrom(
               foregroundColor: const Color(0xFFB3261E),
             ),
             onPressed: _busy ? null : _cancelOrder,
             child: const Text('Hủy đơn hàng'),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        if (canFileComplaint)
+          TextButton.icon(
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFB3261E),
+            ),
+            onPressed: _busy
+                ? null
+                : () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ReportFormScreen(
+                          reportType: 'ORDER_COMPLAINT',
+                          orderId: record.id,
+                          reportedUserId: counterpartyId,
+                          reportedUserName: counterpartyName.isEmpty
+                              ? null
+                              : counterpartyName,
+                        ),
+                      ),
+                    );
+                  },
+            icon: const Icon(Icons.flag_outlined),
+            label: const Text('Khiếu nại đơn hàng'),
           ),
       ],
     );
