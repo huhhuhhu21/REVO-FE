@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../shared/widgets/pagination_bar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../chat/widgets/chat_inbox_button.dart';
 import '../../location/models/location_models.dart';
@@ -30,8 +31,11 @@ class ListingListScreen extends StatefulWidget {
 }
 
 class _ListingListScreenState extends State<ListingListScreen> {
+  static const int _pageSize = 20;
+
   final _service = ListingService();
   final _bellKey = GlobalKey<NotificationBellButtonState>();
+  final _scrollController = ScrollController();
 
   final _search = TextEditingController();
   final _minPrice = TextEditingController();
@@ -52,7 +56,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
   int _page = 0;
   int _total = 0;
 
-  bool _hasNext = false;
   bool _loading = false;
   bool _showFilters = false;
 
@@ -60,14 +63,17 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
   bool get _isHome => !widget.mine && widget.sellerId == null;
 
+  int get _totalPages => _total <= 0 ? 0 : (_total / _pageSize).ceil();
+
   @override
   void initState() {
     super.initState();
-    _load(reset: true);
+    _load(targetPage: 0);
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _search.dispose();
     _minPrice.dispose();
     _maxPrice.dispose();
@@ -114,7 +120,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
     FocusScope.of(context).unfocus();
 
-    await _load(reset: true);
+    await _load(targetPage: 0, scrollToTop: true);
   }
 
   Future<void> _clearFilters() async {
@@ -131,23 +137,37 @@ class _ListingListScreenState extends State<ListingListScreen> {
     await _applyFilters();
   }
 
-  Future<void> _load({required bool reset}) async {
+  void _scrollToTop() {
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  Future<void> _load({int targetPage = 0, bool scrollToTop = false}) async {
     if (_loading) return;
+
+    if (scrollToTop) {
+      _scrollToTop();
+    }
+
+    final isFirstPage = targetPage == 0;
 
     setState(() {
       _loading = true;
       _error = null;
-
-      if (reset) {
-        _items.clear();
-        _page = 0;
+      _page = targetPage;
+      _items.clear();
+      if (isFirstPage) {
         _total = 0;
-        _hasNext = false;
       }
     });
 
     try {
-      if (reset && _isHome) {
+      if (isFirstPage && _isHome) {
         _bellKey.currentState?.reload();
 
         final categories = await _service.getCategories();
@@ -157,7 +177,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
         _categories = categories;
       }
 
-      if (reset && widget.sellerId != null) {
+      if (isFirstPage && widget.sellerId != null) {
         final seller = await _service.getSeller(widget.sellerId!);
 
         if (!mounted) return;
@@ -165,29 +185,40 @@ class _ListingListScreenState extends State<ListingListScreen> {
         _seller = seller;
       }
 
-      final nextPage = reset ? 0 : _page + 1;
-
       late final ListingPage result;
 
       if (widget.mine) {
-        result = await _service.getMyListings(page: nextPage, status: _status);
+        result = await _service.getMyListings(
+          page: targetPage,
+          status: _status,
+        );
       } else if (widget.sellerId != null) {
         result = await _service.getSellerListings(
           widget.sellerId!,
-          page: nextPage,
+          page: targetPage,
           status: _status,
         );
       } else {
-        result = await _service.search(page: nextPage, filters: _filters);
+        result = await _service.search(page: targetPage, filters: _filters);
       }
 
       if (!mounted) return;
 
+      // Nếu trang hiện tại trở nên rỗng sau khi xóa/ẩn bài mà vẫn còn bài ở trang trước
+      if (result.items.isEmpty && result.totalElements > 0 && targetPage > 0) {
+        setState(() {
+          _loading = false;
+        });
+        await _load(targetPage: 0, scrollToTop: true);
+        return;
+      }
+
       setState(() {
-        _items.addAll(result.items);
+        _items
+          ..clear()
+          ..addAll(result.items);
         _page = result.page;
         _total = result.totalElements;
-        _hasNext = result.hasNext;
       });
     } catch (e) {
       if (!mounted) return;
@@ -212,7 +243,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
     );
 
     if (mounted) {
-      await _load(reset: true);
+      await _load(targetPage: _page);
     }
   }
 
@@ -582,7 +613,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                                 _status = entry.key;
                               });
 
-                              _load(reset: true);
+                              _load(targetPage: 0, scrollToTop: true);
                             },
                     ),
                   ),
@@ -621,7 +652,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
             OutlinedButton(
               onPressed: () {
-                _load(reset: _items.isEmpty);
+                _load(targetPage: _page);
               },
               child: const Text('Thử lại'),
             ),
@@ -645,13 +676,12 @@ class _ListingListScreenState extends State<ListingListScreen> {
       );
     }
 
-    if (_hasNext) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: OutlinedButton(
-          onPressed: () => _load(reset: false),
-          child: const Text('Xem thêm sản phẩm'),
-        ),
+    if (_totalPages > 1) {
+      return PaginationBar(
+        currentPage: _page,
+        totalPages: _totalPages,
+        loading: _loading,
+        onPageChanged: (page) => _load(targetPage: page, scrollToTop: true),
       );
     }
 
@@ -683,7 +713,9 @@ class _ListingListScreenState extends State<ListingListScreen> {
           if (_isHome) NotificationBellButton(key: _bellKey),
           IconButton(
             tooltip: 'Làm mới',
-            onPressed: _loading ? null : () => _load(reset: true),
+            onPressed: _loading
+                ? null
+                : () => _load(targetPage: 0, scrollToTop: true),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -691,8 +723,9 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
       body: SafeArea(
         child: RefreshIndicator(
-          onRefresh: () => _load(reset: true),
+          onRefresh: () => _load(targetPage: 0),
           child: CustomScrollView(
+            controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
@@ -736,7 +769,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                 await widget.onDestination!(index);
 
                 if (mounted) {
-                  await _load(reset: true);
+                  await _load(targetPage: _page);
                 }
               },
               destinations: const [

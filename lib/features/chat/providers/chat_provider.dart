@@ -42,9 +42,11 @@ class ChatProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   final List<ChatConversation> _conversations = [];
   bool _loadingConversations = false;
+  bool _loadingMoreConversations = false;
   bool _hasNextConversations = false;
   String? _nextConversationsCursor;
   String? _conversationsError;
+  String? _loadMoreConversationsError;
 
   final Map<int, _RoomCache> _rooms = {};
   int? _activeConversationId;
@@ -57,8 +59,10 @@ class ChatProvider extends ChangeNotifier with WidgetsBindingObserver {
   ChatConnectionStatus get connectionStatus => _connectionStatus;
   List<ChatConversation> get conversations => List.unmodifiable(_conversations);
   bool get loadingConversations => _loadingConversations;
+  bool get loadingMoreConversations => _loadingMoreConversations;
   bool get hasNextConversations => _hasNextConversations;
   String? get conversationsError => _conversationsError;
+  String? get loadMoreConversationsError => _loadMoreConversationsError;
   int? get activeConversationId => _activeConversationId;
 
   int get totalUnreadCount =>
@@ -368,11 +372,23 @@ class ChatProvider extends ChangeNotifier with WidgetsBindingObserver {
     bool silent = false,
   }) async {
     if (_disposed || !_isChatEligible) return;
-    if (_loadingConversations && !reset) return;
+    if (!reset &&
+        (_loadingConversations ||
+            _loadingMoreConversations ||
+            !_hasNextConversations)) {
+      return;
+    }
 
-    if (!silent) {
-      _loadingConversations = true;
-      _conversationsError = null;
+    if (reset) {
+      if (!silent) {
+        _loadingConversations = true;
+        _conversationsError = null;
+        _loadMoreConversationsError = null;
+        _safeNotify();
+      }
+    } else {
+      _loadingMoreConversations = true;
+      _loadMoreConversationsError = null;
       _safeNotify();
     }
 
@@ -402,14 +418,23 @@ class ChatProvider extends ChangeNotifier with WidgetsBindingObserver {
       _hasNextConversations = page.hasNext;
       _nextConversationsCursor = page.nextCursor;
       _conversationsError = null;
+      _loadMoreConversationsError = null;
     } catch (e) {
       if (_disposed) return;
-      if (!silent) {
-        _conversationsError = ApiError.message(e);
+      if (reset) {
+        if (!silent) {
+          _conversationsError = ApiError.message(e);
+        }
+      } else {
+        _loadMoreConversationsError = ApiError.message(e);
       }
     } finally {
       if (!_disposed) {
-        _loadingConversations = false;
+        if (reset) {
+          _loadingConversations = false;
+        } else {
+          _loadingMoreConversations = false;
+        }
         _safeNotify();
       }
     }
@@ -761,7 +786,9 @@ class ChatProvider extends ChangeNotifier with WidgetsBindingObserver {
     _hasNextConversations = false;
     _nextConversationsCursor = null;
     _conversationsError = null;
+    _loadMoreConversationsError = null;
     _loadingConversations = false;
+    _loadingMoreConversations = false;
     _rooms.clear();
     _activeConversationId = null;
     if (notify) {

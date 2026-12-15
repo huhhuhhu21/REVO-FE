@@ -21,8 +21,10 @@ class NotificationListScreen extends StatefulWidget {
 
 class _NotificationListScreenState extends State<NotificationListScreen> {
   static const _primaryColor = Color(0xFF17664E);
+  static const double _loadMoreThresholdPx = 250;
 
   final _service = NotificationService();
+  final _scrollController = ScrollController();
   final List<AppNotification> _items = [];
 
   bool _unreadOnly = false;
@@ -30,27 +32,51 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
   int _total = 0;
   bool _hasNext = false;
   bool _loading = false;
+  bool _loadingMore = false;
   String? _error;
+  String? _loadMoreError;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _load(reset: true);
   }
 
-  Future<void> _load({required bool reset}) async {
-    if (_loading) return;
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
 
-    setState(() {
-      _loading = true;
-      _error = null;
-      if (reset) {
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.extentAfter > _loadMoreThresholdPx) return;
+    if (_hasNext && !_loading && !_loadingMore && _loadMoreError == null) {
+      _load(reset: false);
+    }
+  }
+
+  Future<void> _load({required bool reset}) async {
+    if (reset) {
+      if (_loading) return;
+      setState(() {
+        _loading = true;
+        _error = null;
+        _loadMoreError = null;
         _items.clear();
         _page = 0;
         _total = 0;
         _hasNext = false;
-      }
-    });
+      });
+    } else {
+      if (_loading || _loadingMore || !_hasNext) return;
+      setState(() {
+        _loadingMore = true;
+        _loadMoreError = null;
+      });
+    }
 
     try {
       final nextPage = reset ? 0 : _page + 1;
@@ -70,12 +96,20 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = ApiError.message(e);
+        if (reset) {
+          _error = ApiError.message(e);
+        } else {
+          _loadMoreError = ApiError.message(e);
+        }
       });
     } finally {
       if (mounted) {
         setState(() {
-          _loading = false;
+          if (reset) {
+            _loading = false;
+          } else {
+            _loadingMore = false;
+          }
         });
       }
     }
@@ -220,14 +254,14 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
   }
 
   Widget _footer() {
-    if (_loading) {
+    if (_loading && _items.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(24),
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
-    if (_error != null) {
+    if (_error != null && _items.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -239,7 +273,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
             ),
             const SizedBox(height: 12),
             OutlinedButton(
-              onPressed: () => _load(reset: _items.isEmpty),
+              onPressed: () => _load(reset: true),
               child: const Text('Thử lại'),
             ),
           ],
@@ -268,10 +302,36 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
       );
     }
 
-    if (_hasNext) {
-      return OutlinedButton(
-        onPressed: () => _load(reset: false),
-        child: const Text('Xem thêm'),
+    if (_loadingMore) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+
+    if (_loadMoreError != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        child: Column(
+          children: [
+            Text(
+              _loadMoreError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: Color(0xFFB3261E)),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: () => _load(reset: false),
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
       );
     }
 
@@ -328,6 +388,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
               child: RefreshIndicator(
                 onRefresh: () => _load(reset: true),
                 child: ListView.builder(
+                  controller: _scrollController,
                   padding: const EdgeInsets.all(16),
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: _items.length + 1,

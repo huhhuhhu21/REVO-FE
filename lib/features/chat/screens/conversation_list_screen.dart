@@ -16,15 +16,40 @@ class ConversationListScreen extends StatefulWidget {
 
 class _ConversationListScreenState extends State<ConversationListScreen> {
   static const _primaryColor = Color(0xFF17664E);
+  static const double _loadMoreThresholdPx = 250;
+
+  final _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<ChatProvider>().loadConversations(reset: true);
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.extentAfter > _loadMoreThresholdPx) return;
+
+    final chat = context.read<ChatProvider>();
+    if (chat.hasNextConversations &&
+        !chat.loadingConversations &&
+        !chat.loadingMoreConversations &&
+        chat.loadMoreConversationsError == null) {
+      chat.loadConversations(reset: false);
+    }
   }
 
   String _initialLetter(String name) {
@@ -219,14 +244,14 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
   }
 
   Widget _footer(ChatProvider chat) {
-    if (chat.loadingConversations) {
+    if (chat.loadingConversations && chat.conversations.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(24),
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
-    if (chat.conversationsError != null) {
+    if (chat.conversationsError != null && chat.conversations.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -238,8 +263,7 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
             ),
             const SizedBox(height: 12),
             OutlinedButton(
-              onPressed: () =>
-                  chat.loadConversations(reset: chat.conversations.isEmpty),
+              onPressed: () => chat.loadConversations(reset: true),
               child: const Text('Thử lại'),
             ),
           ],
@@ -260,10 +284,36 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
       );
     }
 
-    if (chat.hasNextConversations) {
-      return OutlinedButton(
-        onPressed: () => chat.loadConversations(reset: false),
-        child: const Text('Xem thêm'),
+    if (chat.loadingMoreConversations) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 16),
+        child: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+
+    if (chat.loadMoreConversationsError != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        child: Column(
+          children: [
+            Text(
+              chat.loadMoreConversationsError!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: Color(0xFFB3261E)),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: () => chat.loadConversations(reset: false),
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
       );
     }
 
@@ -297,6 +347,7 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
               child: RefreshIndicator(
                 onRefresh: () => chat.loadConversations(reset: true),
                 child: ListView.builder(
+                  controller: _scrollController,
                   padding: const EdgeInsets.all(16),
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: conversations.length + 1,
