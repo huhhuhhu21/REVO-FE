@@ -2518,6 +2518,11 @@
     /* ============================================================
        HELPERS (MIRRORING transaction_models.dart)
        ============================================================ */
+    function formatNumberDots(amount) {
+      if (amount == null || isNaN(amount) || amount <= 0) return '';
+      return Math.round(amount).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
     function formatVnd(amount) {
       if (amount == null || isNaN(amount)) return '—';
       return Math.round(amount).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') + 'đ';
@@ -3513,10 +3518,6 @@
       const validPrice = state.s5Price > 0 ? state.s5Price : 0;
       const total = validPrice > 0 ? validPrice + quote.fee : 0;
 
-      const p100 = state.s5ListedPrice;
-      const p95 = Math.round((state.s5ListedPrice * 0.95) / 1000) * 1000;
-      const p90 = Math.round((state.s5ListedPrice * 0.90) / 1000) * 1000;
-
       return `
         <header class="app-bar">
           <div class="app-bar-left">
@@ -3547,7 +3548,7 @@
             </div>
           </div>
 
-          <!-- Giá đề xuất + Gợi ý nhanh -->
+          <!-- Giá đề xuất -->
           <div class="section-card">
             <div class="section-head" style="margin-bottom:10px">
               <div class="section-title">
@@ -3562,17 +3563,11 @@
                 inputmode="numeric"
                 class="m3-input price-input tabular"
                 id="s5PriceInput"
-                value="${validPrice > 0 ? validPrice : ''}"
+                value="${validPrice > 0 ? formatNumberDots(validPrice) : ''}"
                 placeholder="Nhập mức giá mong muốn"
-                oninput="onS5PriceInput(this.value)"
+                oninput="onS5PriceInput(this)"
               />
               <span class="input-suffix">đ</span>
-            </div>
-
-            <div class="quick-price-row">
-              <button class="quick-chip ${validPrice === p100 ? 'active' : ''}" onclick="setS5Price(${p100})">Bằng giá niêm yết</button>
-              <button class="quick-chip ${validPrice === p95 ? 'active' : ''}" onclick="setS5Price(${p95})">−5% (${formatVnd(p95)})</button>
-              <button class="quick-chip ${validPrice === p90 ? 'active' : ''}" onclick="setS5Price(${p90})">−10% (${formatVnd(p90)})</button>
             </div>
 
             <div style="font-size:11.5px;color:var(--text-secondary);margin-top:8px">
@@ -3827,17 +3822,32 @@
     function setS3Mode(m) { state.s3Mode = m; render(); }
     function setS4Tier(t) { state.s4Tier = t; render(); }
 
-    /* Live update for Screen 5 without losing cursor focus */
-    function onS5PriceInput(raw) {
-      const digits = raw.replace(/[^0-9]/g, '');
+    /* Live update for Screen 5 with dot thousand-separator & preserved caret */
+    function onS5PriceInput(inputEl) {
+      const raw = inputEl.value;
+      const selStart = inputEl.selectionStart ?? raw.length;
+      const digitsBeforeCaret = raw.slice(0, selStart).replace(/[^0-9]/g, '').length;
+
+      let digits = raw.replace(/[^0-9]/g, '').replace(/^0+/, '').slice(0, 15);
       const val = digits ? parseInt(digits, 10) : 0;
+      const formatted = val > 0 ? formatNumberDots(val) : '';
+
+      inputEl.value = formatted;
+
+      // Restore caret to the corresponding digit position
+      let seenDigits = 0;
+      let newCaret = 0;
+      for (let i = 0; i < formatted.length; i++) {
+        if (seenDigits >= digitsBeforeCaret) break;
+        if (/\d/.test(formatted[i])) seenDigits++;
+        newCaret = i + 1;
+      }
+      if (document.activeElement === inputEl && inputEl.setSelectionRange) {
+        inputEl.setSelectionRange(newCaret, newCaret);
+      }
+
       state.s5Price = val;
       updateS5LiveSummary();
-    }
-
-    function setS5Price(val) {
-      state.s5Price = val;
-      render();
     }
 
     function setS5Payment(method) {
@@ -3862,8 +3872,6 @@
       if (sumPrice) sumPrice.textContent = valid ? formatVnd(state.s5Price) : 'Chưa nhập';
       if (sumTotal) sumTotal.textContent = valid ? formatVnd(total) : '—';
       if (barTotal) barTotal.textContent = valid ? formatVnd(total) : '—';
-
-      document.querySelectorAll('.quick-chip').forEach(ch => ch.classList.remove('active'));
     }
 
     function submitS5Form() {
@@ -3879,7 +3887,7 @@
         : 'Thanh toán khi nhận hàng (COD)';
       const msg =
         `Giá đề xuất: ${formatVnd(state.s5Price)}\n` +
-        `Phí giao hàng: ${formatVnd(quote.fee)} (${quote.routeLabel})\n` +
+        `Phí giao hàng: ${formatVnd(quote.fee)}\n` +
         `Tổng thanh toán: ${formatVnd(total)}\n` +
         `Phương thức: ${methodTxt}`;
       openConfirmDialog('Gửi yêu cầu mua?', msg, 'Gửi yêu cầu', false);
