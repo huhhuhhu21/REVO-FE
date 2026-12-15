@@ -4,6 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../services/transaction_service.dart';
 
@@ -71,7 +76,6 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
 
         if (size <= 0 || size > 3 * 1024 * 1024) {
           _notify('Ảnh không hợp lệ hoặc vượt quá 3 MB.');
-
           continue;
         }
 
@@ -141,7 +145,6 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
         });
 
         final token = await _service.uploadReturnEvidence(_images[i]);
-
         tokens.add(token);
       }
 
@@ -188,43 +191,47 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
     }
   }
 
-  Widget _imageTile(int index) {
-    return SizedBox(
-      width: 100,
-      height: 100,
+  Widget _imageSlot(int index, bool disabled) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.innerBorder,
+        border: Border.all(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              File(_images[index].path),
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) {
-                return const Center(child: Icon(Icons.broken_image));
-              },
+          Image.file(
+            File(_images[index].path),
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => const Center(
+              child: Icon(
+                Icons.broken_image_outlined,
+                color: AppColors.textMuted,
+              ),
             ),
           ),
-
           Positioned(
-            right: 2,
-            top: 2,
-            child: IconButton(
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.black54,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(30, 30),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            right: 3,
+            top: 3,
+            child: Material(
+              color: AppColors.textPrimary.withValues(alpha: 0.7),
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: disabled
+                    ? null
+                    : () {
+                        setState(() {
+                          _images.removeAt(index);
+                        });
+                      },
+                child: const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: Icon(Icons.close, size: 14, color: Colors.white),
+                ),
               ),
-              onPressed: _busy || _uncertain
-                  ? null
-                  : () {
-                      setState(() {
-                        _images.removeAt(index);
-                      });
-                    },
-              icon: const Icon(Icons.close, size: 18),
             ),
           ),
         ],
@@ -232,9 +239,43 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
     );
   }
 
+  Widget _addPhotoSlot(bool disabled) {
+    return Material(
+      color: AppColors.background,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.innerBorder,
+        side: const BorderSide(color: AppColors.borderStrong, width: 1.2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: disabled ? null : _pickImages,
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.add_photo_alternate_outlined,
+              size: 22,
+              color: AppColors.primary,
+            ),
+            SizedBox(height: 3),
+            Text(
+              'Thêm ảnh',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final disabled = _busy || _uncertain;
+    final slotCount = _images.length + (_images.length < 5 ? 1 : 0);
 
     return PopScope(
       canPop: !_busy,
@@ -242,142 +283,243 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
         appBar: AppBar(title: const Text('Yêu cầu trả hàng')),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Card(
-                    color: Colors.white,
-                    child: ListTile(
-                      leading: const Icon(Icons.inventory_2_outlined),
-                      title: Text('Đơn hàng #${widget.orderId}'),
-                      subtitle: const Text('Yêu cầu trả lại sản phẩm'),
+                  // Thẻ tóm tắt đơn hàng
+                  RevoSectionCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: AppColors.warningBg,
+                            borderRadius: AppRadius.innerBorder,
+                          ),
+                          child: const Icon(
+                            Icons.assignment_return_outlined,
+                            color: AppColors.warningText,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Đơn hàng #${widget.orderId}',
+                                style: AppTheme.tabularStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              const Text(
+                                'Yêu cầu trả lại sản phẩm & hoàn tiền',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const StatusBadge(
+                          label: 'Trả hàng',
+                          tone: StatusTone.warning,
+                          showDot: false,
+                        ),
+                      ],
                     ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  const Text(
-                    'Lý do trả hàng',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
                   ),
 
                   const SizedBox(height: 12),
 
-                  TextFormField(
-                    controller: _reason,
-                    enabled: !disabled,
-                    maxLength: 2000,
-                    maxLines: 5,
-                    decoration: const InputDecoration(
-                      hintText: 'Mô tả vấn đề của sản phẩm...',
-                      alignLabelWithHint: true,
-                    ),
-                    validator: (value) {
-                      if (value?.trim().isEmpty ?? true) {
-                        return 'Vui lòng nhập lý do.';
-                      }
-
-                      return null;
-                    },
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  Text(
-                    'Ảnh bằng chứng (${_images.length}/5)',
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
+                  // Lý do trả hàng
+                  RevoSectionCard(
+                    title: 'Lý do trả hàng',
+                    icon: Icons.edit_note_outlined,
+                    child: TextFormField(
+                      controller: _reason,
+                      enabled: !disabled,
+                      maxLength: 2000,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        hintText: 'Mô tả vấn đề của sản phẩm...',
+                        alignLabelWithHint: true,
+                      ),
+                      validator: (value) {
+                        if (value?.trim().isEmpty ?? true) {
+                          return 'Vui lòng nhập lý do.';
+                        }
+                        return null;
+                      },
                     ),
                   ),
 
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
 
-                  const Text('Từ 1–5 ảnh, tối đa 3 MB mỗi ảnh.'),
-
-                  const SizedBox(height: 16),
-
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (int i = 0; i < _images.length; i++) _imageTile(i),
-
-                      if (_images.length < 5)
-                        SizedBox(
-                          width: 100,
-                          height: 100,
-                          child: OutlinedButton(
-                            onPressed: disabled ? null : _pickImages,
-                            style: OutlinedButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                  // Ảnh bằng chứng 1–5 ảnh, tối đa 3 MB/ảnh
+                  RevoSectionCard(
+                    title: 'Ảnh bằng chứng (${_images.length}/5)',
+                    icon: Icons.photo_library_outlined,
+                    trailing: const Text(
+                      'Tối đa 3 MB/ảnh',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Từ 1–5 ảnh chụp rõ tình trạng sản phẩm nhận được.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: slotCount,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 4,
+                                crossAxisSpacing: 8,
+                                mainAxisSpacing: 8,
+                                childAspectRatio: 1,
                               ),
-                            ),
-                            child: const Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.add_photo_alternate_outlined),
+                          itemBuilder: (_, index) {
+                            if (index < _images.length) {
+                              return _imageSlot(index, disabled);
+                            }
+                            return _addPhotoSlot(disabled);
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
 
-                                SizedBox(height: 8),
+                  const SizedBox(height: 12),
 
-                                Text('Thêm ảnh'),
-                              ],
+                  // Quy trình xử lý trả hàng
+                  Container(
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: AppRadius.innerBorder,
+                      border: Border.all(color: AppColors.successBorder),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                        SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            'Yêu cầu sẽ được ADMIN xem xét. '
+                            'Nếu được chấp nhận, bạn cần bàn giao '
+                            'hàng trả trong vòng 48 giờ. '
+                            'COD chỉ được hoàn khi người bán '
+                            'đã nhận lại hàng thành công.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textPrimary,
+                              height: 1.45,
                             ),
                           ),
                         ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE9F2E9),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Text(
-                      'Yêu cầu sẽ được ADMIN xem xét. '
-                      'Nếu được chấp nhận, bạn cần bàn giao '
-                      'hàng trả trong vòng 48 giờ. '
-                      'COD chỉ được hoàn khi người bán '
-                      'đã nhận lại hàng thành công.',
+                      ],
                     ),
                   ),
 
                   if (_error != null) ...[
-                    const SizedBox(height: 16),
-
-                    Text(_error!, style: const TextStyle(color: Colors.red)),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.dangerBg,
+                        borderRadius: AppRadius.innerBorder,
+                        border: Border.all(color: AppColors.dangerBorder),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.error_outline,
+                            size: 18,
+                            color: AppColors.dangerText,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _error!,
+                              style: const TextStyle(
+                                color: AppColors.dangerText,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
 
                   if (_busy) ...[
-                    const SizedBox(height: 20),
-
-                    const LinearProgressIndicator(),
-
-                    const SizedBox(height: 8),
-
-                    Text(_progress, textAlign: TextAlign.center),
-                  ],
-
-                  const SizedBox(height: 24),
-
-                  SizedBox(
-                    height: 54,
-                    child: FilledButton(
-                      onPressed: disabled ? null : _submit,
-                      child: const Text('Gửi yêu cầu trả hàng'),
+                    const SizedBox(height: 12),
+                    RevoSectionCard(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        children: [
+                          const LinearProgressIndicator(),
+                          const SizedBox(height: 8),
+                          Text(
+                            _progress,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
+          ),
+        ),
+        bottomNavigationBar: StickyBottomBar(
+          primary: FilledButton.icon(
+            onPressed: disabled ? null : _submit,
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.send_outlined, size: 18),
+            label: const Text('Gửi yêu cầu trả hàng'),
           ),
         ),
       ),

@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/receipt_row.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../listing/models/listing_models.dart';
+import '../../listing/widgets/listing_card.dart';
 import '../models/transaction_models.dart';
 import '../services/transaction_service.dart';
 import 'transaction_detail_screen.dart';
@@ -15,6 +21,7 @@ class TransactionScreen extends StatefulWidget {
 
 class _TransactionScreenState extends State<TransactionScreen> {
   final _service = TransactionService();
+  final _scrollController = ScrollController();
 
   final List<TransactionRecord> _items = [];
 
@@ -34,7 +41,24 @@ class _TransactionScreenState extends State<TransactionScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_loading || !_hasNext || _error != null) return;
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 220) {
+      _load(reset: false);
+    }
   }
 
   Future<void> _load({required bool reset}) async {
@@ -102,114 +126,254 @@ class _TransactionScreenState extends State<TransactionScreen> {
     }
   }
 
-  Widget _mainTabs() {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: SizedBox(
-        width: double.infinity,
-        child: SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: false, label: Text('Yêu cầu mua')),
-            ButtonSegment(value: true, label: Text('Đơn hàng')),
-          ],
-          selected: {_orders},
-          showSelectedIcon: false,
-          onSelectionChanged: _loading
-              ? null
-              : (values) {
-                  setState(() {
-                    _orders = values.first;
-                    _status = 'ALL';
-                  });
+  // Tầng 1: Tab Yêu cầu mua / Đơn hàng
+  Widget _tierOneTabs() {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
+      ),
+      child: Row(
+        children: [
+          _tabItem(
+            label: 'Yêu cầu mua',
+            active: !_orders,
+            onTap: _loading || !_orders
+                ? null
+                : () {
+                    setState(() {
+                      _orders = false;
+                      _status = 'ALL';
+                    });
+                    _load(reset: true);
+                  },
+          ),
+          _tabItem(
+            label: 'Đơn hàng',
+            active: _orders,
+            onTap: _loading || _orders
+                ? null
+                : () {
+                    setState(() {
+                      _orders = true;
+                      _status = 'ALL';
+                    });
+                    _load(reset: true);
+                  },
+          ),
+        ],
+      ),
+    );
+  }
 
-                  _load(reset: true);
-                },
+  Widget _tabItem({
+    required String label,
+    required bool active,
+    required VoidCallback? onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: active ? AppColors.primary : Colors.transparent,
+                width: 2.5,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                  color: active ? AppColors.primary : AppColors.textSecondary,
+                ),
+              ),
+              if (active && !_loading) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: AppRadius.pillBorder,
+                  ),
+                  child: Text(
+                    '$_total',
+                    style: AppTheme.tabularStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _roleTabs() {
-    final options = _orders
-        ? {'ALL': 'Tất cả', 'BUYER': 'Đơn mua', 'SELLER': 'Đơn bán'}
-        : {'SENT': 'Đã gửi', 'RECEIVED': 'Đã nhận'};
+  // Tầng 2: Hàng chip vai trò + chip trạng thái trượt ngang
+  Widget _tierTwoChipStrip() {
+    final roleOptions = _orders
+        ? const [
+            ('ALL', 'Tất cả'),
+            ('BUYER', 'Đơn mua'),
+            ('SELLER', 'Đơn bán'),
+          ]
+        : const [('SENT', 'Đã gửi'), ('RECEIVED', 'Đã nhận')];
 
-    final selected = _orders
-        ? _role
-        : _received
-        ? 'RECEIVED'
-        : 'SENT';
+    final activeRole = _orders ? _role : (_received ? 'RECEIVED' : 'SENT');
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Wrap(
-        spacing: 8,
-        children: [
-          for (final option in options.entries)
-            ChoiceChip(
-              label: Text(option.value),
-              selected: selected == option.key,
-              onSelected: _loading
-                  ? null
-                  : (_) {
-                      setState(() {
-                        _status = 'ALL';
+    final statuses = _orders
+        ? const ['ALL', 'PROCESSING', 'COMPLETED', 'CANCELED', 'RETURNED']
+        : const ['ALL', 'PENDING', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'ENDED'];
 
-                        if (_orders) {
-                          _role = option.key;
-                        } else {
-                          _received = option.key == 'RECEIVED';
-                        }
-                      });
-
-                      _load(reset: true);
-                    },
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            for (int i = 0; i < roleOptions.length; i++) ...[
+              if (i > 0) const SizedBox(width: 7),
+              _filterChip(
+                label: roleOptions[i].$2,
+                selected: activeRole == roleOptions[i].$1,
+                isRole: true,
+                onTap: _loading
+                    ? null
+                    : () {
+                        final key = roleOptions[i].$1;
+                        if (activeRole == key) return;
+                        setState(() {
+                          _status = 'ALL';
+                          if (_orders) {
+                            _role = key;
+                          } else {
+                            _received = key == 'RECEIVED';
+                          }
+                        });
+                        _load(reset: true);
+                      },
+              ),
+            ],
+            Container(
+              width: 1,
+              height: 20,
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              color: AppColors.borderStrong,
             ),
-        ],
+            for (int i = 0; i < statuses.length; i++) ...[
+              if (i > 0) const SizedBox(width: 7),
+              _filterChip(
+                label: statuses[i] == 'ALL'
+                    ? 'Mọi trạng thái'
+                    : transactionStatusLabel(statuses[i]),
+                selected: _status == statuses[i],
+                isRole: false,
+                onTap: _loading
+                    ? null
+                    : () {
+                        if (_status == statuses[i]) return;
+                        setState(() {
+                          _status = statuses[i];
+                        });
+                        _load(reset: true);
+                      },
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _statusFilter() {
-    final statuses = _orders
-        ? ['ALL', 'PROCESSING', 'COMPLETED', 'CANCELED', 'RETURNED']
-        : ['ALL', 'PENDING', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'ENDED'];
+  Widget _filterChip({
+    required String label,
+    required bool selected,
+    required bool isRole,
+    required VoidCallback? onTap,
+  }) {
+    final bg = selected
+        ? (isRole ? AppColors.primarySoft : AppColors.primary)
+        : AppColors.surface;
+    final fg = selected
+        ? (isRole ? AppColors.primary : Colors.white)
+        : AppColors.textSecondary;
+    final border = selected ? AppColors.primary : AppColors.border;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DropdownButtonFormField<String>(
-            key: ValueKey('$_orders-$_status'),
-            initialValue: _status,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Trạng thái'),
-            items: [
-              for (final status in statuses)
-                DropdownMenuItem(
-                  value: status,
-                  child: Text(transactionStatusLabel(status)),
-                ),
-            ],
-            onChanged: _loading
-                ? null
-                : (value) {
-                    if (value == null) return;
-
-                    setState(() {
-                      _status = value;
-                    });
-
-                    _load(reset: true);
-                  },
+    return Material(
+      color: bg,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.pillBorder,
+        side: BorderSide(color: border, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: fg,
+            ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '$_total ${_orders ? 'đơn hàng' : 'yêu cầu'}',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  bool _isMutedStatus(String status) {
+    return status == 'CANCELED' ||
+        status == 'REJECTED' ||
+        status == 'EXPIRED' ||
+        status == 'ENDED';
+  }
+
+  Widget _thumbnail(TransactionRecord item) {
+    final thumbUrl = item.object('listing')['thumbnailUrl'] as String?;
+    final muted = _isMutedStatus(item.status);
+
+    if (thumbUrl != null && thumbUrl.trim().isNotEmpty) {
+      return ClipRRect(
+        borderRadius: AppRadius.innerBorder,
+        child: SizedBox(
+          width: 50,
+          height: 50,
+          child: ListingPhoto(url: thumbUrl),
+        ),
+      );
+    }
+
+    return Container(
+      width: 50,
+      height: 50,
+      decoration: BoxDecoration(
+        color: muted ? AppColors.neutralBg : AppColors.primarySoft,
+        borderRadius: AppRadius.innerBorder,
+      ),
+      child: Icon(
+        _orders ? Icons.shopping_bag_outlined : Icons.receipt_long_outlined,
+        size: 24,
+        color: muted ? AppColors.textMuted : AppColors.primary,
       ),
     );
   }
@@ -217,134 +381,305 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Widget _card(TransactionRecord item) {
     final price = item.number(_orders ? 'transactionPrice' : 'offeredPrice');
     final shippingFee = item.number('shippingFee');
-    final total = item.number(_orders ? 'codAmount' : 'totalAmount');
+    final total = item.number(_orders ? 'codAmount' : 'totalAmount') ?? price;
+    final sellerPayout = item.number('sellerPayoutAmount');
     final method = item.text('paymentMethod');
     final isOnline = method == 'ONLINE';
-
     final role = item.text('roleInOrder');
+    final isPendingPayment = _orders && item.status == 'PENDING_PAYMENT';
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      color: Colors.white,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _openDetail(item),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+    final roleBadge = _orders && role != null
+        ? StatusBadge(
+            label: role == 'BUYER' ? 'Đơn mua' : 'Đơn bán',
+            tone: role == 'BUYER' ? StatusTone.success : StatusTone.info,
+            showDot: false,
+            fontSize: 10.5,
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          )
+        : !_orders
+        ? StatusBadge(
+            label: _received ? 'Đã nhận' : 'Đã gửi',
+            tone: _received ? StatusTone.info : StatusTone.success,
+            showDot: false,
+            fontSize: 10.5,
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          )
+        : null;
+
+    final String? paymentExpiresAt = item.text('paymentExpiresAt');
+    final String? expiresAt = item.text('expiresAt');
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Material(
+        color: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.cardBorder,
+          side: const BorderSide(color: AppColors.border, width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openDetail(item),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${_orders ? 'Đơn hàng' : 'Yêu cầu'} '
-                      '#${item.id}',
-                      style: const TextStyle(color: Colors.grey),
+              // Đầu thẻ: Mã + vai trò + trạng thái ngữ nghĩa
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                child: Row(
+                  children: [
+                    Text(
+                      '${_orders ? '#ĐH' : '#YC'}-${item.id}',
+                      style: AppTheme.tabularStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
-                  ),
-
-                  if (_orders && role != null)
-                    Text(role == 'BUYER' ? 'Đơn mua' : 'Đơn bán'),
-                ],
+                    if (roleBadge != null) ...[
+                      const SizedBox(width: 6),
+                      roleBadge,
+                    ],
+                    const Spacer(),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: StatusBadge.fromStatus(
+                        item.status,
+                        label: item.statusLabel,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const Divider(height: 1, color: AppColors.dividerSoft),
 
-              const SizedBox(height: 12),
-
-              Text(
-                item.listingTitle,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
+              // Thân thẻ: Ảnh/Icon + Tên SP + Phương thức + Giá/Ship/Tổng
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _thumbnail(item),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.listingTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                              height: 1.35,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              StatusBadge(
+                                label: paymentMethodShortLabel(method),
+                                tone: isOnline
+                                    ? StatusTone.info
+                                    : StatusTone.neutral,
+                                showDot: false,
+                                fontSize: 10.5,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                              ),
+                              if (_orders && item.codLabel.isNotEmpty)
+                                Text(
+                                  '· ${item.codLabel}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                )
+                              else if (!_orders && item.buyerName.isNotEmpty)
+                                Text(
+                                  '· ${item.buyerName}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const ReceiptDivider(
+                            color: AppColors.border,
+                            verticalPadding: 8,
+                          ),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  price != null && shippingFee != null
+                                      ? '${_orders ? 'SP' : 'Đề xuất'} ${formatPrice(price)} + Ship ${formatPrice(shippingFee)}'
+                                      : price != null
+                                      ? '${_orders ? 'Giá SP' : 'Đề xuất'} ${formatPrice(price)}'
+                                      : '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTheme.tabularStyle(
+                                    fontSize: 11,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              if (total != null) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  formatPrice(total),
+                                  style: AppTheme.tabularStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
-              const SizedBox(height: 8),
-
-              if (total != null)
-                Text(
-                  formatPrice(total),
-                  style: const TextStyle(
-                    color: Color(0xFF17664E),
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                )
-              else if (price != null)
-                Text(
-                  formatPrice(price),
-                  style: const TextStyle(
-                    color: Color(0xFF17664E),
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+              // Chân thẻ: Gợi ý hành động / Hạn thanh toán / Thời gian
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
+                decoration: const BoxDecoration(
+                  color: AppColors.surfaceAlt,
+                  border: Border(
+                    top: BorderSide(color: AppColors.dividerSoft, width: 1),
                   ),
                 ),
-
-              if (price != null && shippingFee != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Giá SP: ${formatPrice(price)} · Phí giao: ${formatPrice(shippingFee)}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF66756B),
-                  ),
+                child: Row(
+                  children: [
+                    if (isPendingPayment) ...[
+                      const Icon(
+                        Icons.timer_outlined,
+                        size: 15,
+                        color: AppColors.warningText,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          paymentExpiresAt != null
+                              ? 'Hạn TT: ${formatTransactionDate(paymentExpiresAt)}'
+                              : 'Chờ thanh toán VNPay',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.tabularStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.warningText,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.warningBanner,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'Thanh toán',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ] else if (_orders &&
+                        role == 'SELLER' &&
+                        sellerPayout != null) ...[
+                      Expanded(
+                        child: Text(
+                          'Thực nhận ${formatPrice(sellerPayout)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.tabularStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'Đối soát ›',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ] else if (!_orders &&
+                        item.status == 'PENDING' &&
+                        expiresAt != null) ...[
+                      Expanded(
+                        child: Text(
+                          'Hạn phản hồi: ${formatTransactionDate(expiresAt)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.tabularStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        _received ? 'Phản hồi ›' : 'Chi tiết ›',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ] else ...[
+                      Expanded(
+                        child: Text(
+                          formatTransactionDate(item.text('createdAt')),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.tabularStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        !_orders && item.orderId != null
+                            ? 'Xem #ĐH-${item.orderId} ›'
+                            : 'Chi tiết ›',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-
-              const SizedBox(height: 8),
-
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  Chip(
-                    label: Text(item.statusLabel),
-                    backgroundColor: const Color(0xFFE9F2E9),
-                  ),
-                  Chip(
-                    label: Text(paymentMethodShortLabel(method)),
-                    backgroundColor: isOnline
-                        ? const Color(0xFFE3F2FD)
-                        : const Color(0xFFF3F4F6),
-                  ),
-                ],
-              ),
-
-              if (_orders) ...[
-                const SizedBox(height: 4),
-                Text('Thanh toán: ${item.codLabel}'),
-              ],
-
-              if (!_orders && item.buyerName.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text('Người mua: ${item.buyerName}'),
-              ],
-
-              const SizedBox(height: 12),
-
-              const Divider(height: 1),
-
-              const SizedBox(height: 12),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      formatTransactionDate(item.text('createdAt')),
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                  ),
-
-                  const Text(
-                    'Chi tiết',
-                    style: TextStyle(
-                      color: Color(0xFF17664E),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-
-                  const Icon(Icons.chevron_right, color: Color(0xFF17664E)),
-                ],
               ),
             ],
           ),
@@ -363,37 +698,58 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
     if (_error != null) {
       return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            Text(
-              _error!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.red),
-            ),
-
-            const SizedBox(height: 12),
-
-            OutlinedButton(
-              onPressed: () => _load(reset: _items.isEmpty),
-              child: const Text('Thử lại'),
-            ),
-          ],
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: RevoSectionCard(
+          child: Column(
+            children: [
+              const Icon(
+                Icons.error_outline,
+                size: 34,
+                color: AppColors.dangerText,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.dangerText,
+                  fontSize: 13.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => _load(reset: _items.isEmpty),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     if (_items.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(36),
-        child: Column(
-          children: [
-            Icon(Icons.inventory_2_outlined, size: 60, color: Colors.grey),
-
-            SizedBox(height: 16),
-
-            Text('Chưa có giao dịch phù hợp.'),
-          ],
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: RevoSectionCard(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+          child: const Column(
+            children: [
+              Icon(
+                Icons.inventory_2_outlined,
+                size: 46,
+                color: AppColors.textMuted,
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Chưa có giao dịch phù hợp.',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -401,9 +757,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
     if (_hasNext) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        child: OutlinedButton(
-          onPressed: () => _load(reset: false),
-          child: const Text('Xem thêm'),
+        child: Center(
+          child: OutlinedButton(
+            onPressed: () => _load(reset: false),
+            child: const Text('Xem thêm'),
+          ),
         ),
       );
     }
@@ -415,15 +773,30 @@ class _TransactionScreenState extends State<TransactionScreen> {
     return RefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        controller: _scrollController,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _items.length + 1,
+        itemCount: _items.length + 2,
         itemBuilder: (context, index) {
-          if (index == _items.length) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                '$_total ${_orders ? 'đơn hàng' : 'yêu cầu mua'}',
+                style: AppTheme.tabularStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            );
+          }
+
+          if (index == _items.length + 1) {
             return _footer();
           }
 
-          return _card(_items[index]);
+          return _card(_items[index - 1]);
         },
       ),
     );
@@ -434,8 +807,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Giao dịch'),
+        shape: const Border(),
         actions: [
           IconButton(
+            tooltip: 'Làm mới',
             onPressed: _loading ? null : () => _load(reset: true),
             icon: const Icon(Icons.refresh),
           ),
@@ -444,10 +819,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _mainTabs(),
-            _roleTabs(),
-            _statusFilter(),
-            const Divider(height: 1),
+            _tierOneTabs(),
+            _tierTwoChipStrip(),
             Expanded(child: _content()),
           ],
         ),
