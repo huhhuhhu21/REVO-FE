@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../transaction/models/transaction_models.dart';
@@ -17,8 +21,6 @@ class AdminModerationView extends StatefulWidget {
 }
 
 class AdminModerationViewState extends State<AdminModerationView> {
-  static const _primaryColor = Color(0xFF17664E);
-
   final _service = AdminService();
   final _sellerIdController = TextEditingController();
 
@@ -180,7 +182,10 @@ class AdminModerationViewState extends State<AdminModerationView> {
             FilledButton(
               onPressed: () {
                 if (formKey.currentState!.validate()) {
-                  Navigator.pop(dialogContext, int.parse(controller.text.trim()));
+                  Navigator.pop(
+                    dialogContext,
+                    int.parse(controller.text.trim()),
+                  );
                 }
               },
               child: const Text('Xem chi tiết'),
@@ -209,248 +214,351 @@ class AdminModerationViewState extends State<AdminModerationView> {
     }
   }
 
+  Widget _chip({
+    required String label,
+    required bool selected,
+    bool soft = false,
+    required VoidCallback? onTap,
+  }) {
+    final bg = selected
+        ? (soft ? AppColors.primarySoft : AppColors.primary)
+        : AppColors.surface;
+    final fg = selected
+        ? (soft ? AppColors.primary : Colors.white)
+        : AppColors.textSecondary;
+    final border = selected ? AppColors.primary : AppColors.border;
+
+    return Material(
+      color: bg,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.pillBorder,
+        side: BorderSide(color: border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: fg,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _filters() {
     const statuses = ['ALL', 'AVAILABLE', 'IN_TRANSACTION', 'HIDDEN', 'SOLD'];
+    const hiddenOpts = [
+      ('ALL', 'Tất cả kiểm duyệt'),
+      ('TRUE', 'ADMIN đã ẩn'),
+      ('FALSE', 'Chưa bị ẩn'),
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFB3261E),
-                ),
-                onPressed: _loading ? null : _openQuickHideById,
-                icon: const Icon(Icons.visibility_off_outlined, size: 18),
-                label: const Text('Ẩn theo ID'),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _loading ? null : _openDetailByIdDialog,
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: const Text('Xem theo ID'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _sellerIdController,
-          enabled: !_loading,
-          keyboardType: TextInputType.number,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _applySellerSearch(),
-          decoration: InputDecoration(
-            labelText: 'Lọc theo ID người bán',
-            prefixIcon: const Icon(Icons.person_search_outlined),
-            suffixIcon: IconButton(
-              onPressed: _loading ? null : _applySellerSearch,
-              icon: const Icon(Icons.arrow_forward),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          key: ValueKey('mod-status-$_status'),
-          initialValue: _status,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Trạng thái bài đăng'),
-          items: [
-            for (final status in statuses)
-              DropdownMenuItem(
-                value: status,
-                child: Text(adminListingStatusLabel(status)),
-              ),
-          ],
-          onChanged: _loading
-              ? null
-              : (value) {
-                  if (value == null) return;
-                  setState(() {
-                    _status = value;
-                  });
-                  _load(reset: true);
-                },
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          key: ValueKey('mod-hidden-$_adminHiddenFilter'),
-          initialValue: _adminHiddenFilter,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'Kiểm duyệt ADMIN'),
-          items: const [
-            DropdownMenuItem(value: 'ALL', child: Text('Tất cả')),
-            DropdownMenuItem(value: 'TRUE', child: Text('Đang bị ADMIN ẩn')),
-            DropdownMenuItem(value: 'FALSE', child: Text('Chưa bị ADMIN ẩn')),
-          ],
-          onChanged: _loading
-              ? null
-              : (value) {
-                  if (value == null) return;
-                  setState(() {
-                    _adminHiddenFilter = value;
-                  });
-                  _load(reset: true);
-                },
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Bao gồm bài đã xóa mềm'),
-          value: _includeDeleted,
-          onChanged: _loading
-              ? null
-              : (value) {
-                  setState(() {
-                    _includeDeleted = value;
-                  });
-                  _load(reset: true);
-                },
-        ),
-        Text(
-          '$_total bài đăng',
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 12),
-      ],
-    );
-  }
-
-  Widget _listingCard(AdminListingItem item) {
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _openDetail(item.id),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
+        Container(
+          color: AppColors.surface,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 78,
-                    height: 78,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: ListingPhoto(url: item.thumbnailUrl),
+                  Expanded(
+                    child: SizedBox(
+                      height: 40,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.dangerText,
+                          side: const BorderSide(color: AppColors.dangerBorder),
+                        ),
+                        onPressed: _loading ? null : _openQuickHideById,
+                        icon: const Icon(
+                          Icons.visibility_off_outlined,
+                          size: 17,
+                        ),
+                        label: const Text('Ẩn theo ID'),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '#${item.id} · ${item.category.name}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF66756B),
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          formatPrice(item.listedPrice),
-                          style: const TextStyle(
-                            color: _primaryColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ],
+                    child: SizedBox(
+                      height: 40,
+                      child: OutlinedButton.icon(
+                        onPressed: _loading ? null : _openDetailByIdDialog,
+                        icon: const Icon(Icons.open_in_new, size: 17),
+                        label: const Text('Xem theo ID'),
+                      ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 10),
-              Text(
-                'Người bán: ${item.sellerName} (#${item.sellerId})',
-                style: const TextStyle(fontSize: 13, color: Color(0xFF66756B)),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                item.location,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF66756B)),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  Chip(
-                    label: Text(item.statusLabel),
-                    backgroundColor: const Color(0xFFE9F2E9),
-                    visualDensity: VisualDensity.compact,
+              TextField(
+                controller: _sellerIdController,
+                enabled: !_loading,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _applySellerSearch(),
+                style: AppTheme.tabularStyle(fontSize: 13.5),
+                decoration: InputDecoration(
+                  hintText: 'Lọc theo ID người bán...',
+                  prefixIcon: const Icon(Icons.person_search_outlined, size: 20),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
                   ),
-                  if (item.isAdminHidden)
-                    const Chip(
-                      label: Text(
-                        'ADMIN đã ẩn',
-                        style: TextStyle(color: Color(0xFFB3261E)),
-                      ),
-                      backgroundColor: Color(0xFFFFE8E8),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                  if (item.isDeleted)
-                    const Chip(
-                      label: Text('Đã xóa mềm'),
-                      backgroundColor: Color(0xFFEEEEEE),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                ],
+                  suffixIcon: IconButton(
+                    onPressed: _loading ? null : _applySellerSearch,
+                    icon: const Icon(Icons.arrow_forward, size: 19),
+                  ),
+                ),
               ),
-              if (item.currentModeration != null) ...[
-                const SizedBox(height: 6),
-                Text(
+            ],
+          ),
+        ),
+        Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(
+              bottom: BorderSide(color: AppColors.border, width: 1),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    for (int i = 0; i < statuses.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      _chip(
+                        label: adminListingStatusLabel(statuses[i]),
+                        selected: _status == statuses[i],
+                        onTap: _loading
+                            ? null
+                            : () {
+                                if (_status == statuses[i]) return;
+                                setState(() {
+                                  _status = statuses[i];
+                                });
+                                _load(reset: true);
+                              },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Row(
+                  children: [
+                    for (int i = 0; i < hiddenOpts.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      _chip(
+                        label: hiddenOpts[i].$2,
+                        selected: _adminHiddenFilter == hiddenOpts[i].$1,
+                        soft: true,
+                        onTap: _loading
+                            ? null
+                            : () {
+                                if (_adminHiddenFilter == hiddenOpts[i].$1) {
+                                  return;
+                                }
+                                setState(() {
+                                  _adminHiddenFilter = hiddenOpts[i].$1;
+                                });
+                                _load(reset: true);
+                              },
+                      ),
+                    ],
+                    const SizedBox(width: 6),
+                    _chip(
+                      label: _includeDeleted
+                          ? '✓ Gồm bài đã xóa'
+                          : 'Gồm bài đã xóa',
+                      selected: _includeDeleted,
+                      soft: true,
+                      onTap: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _includeDeleted = !_includeDeleted;
+                              });
+                              _load(reset: true);
+                            },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Text(
+            '$_total bài đăng',
+            style: AppTheme.tabularStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _listingCard(AdminListingItem item) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: RevoSectionCard(
+        padding: const EdgeInsets.all(14),
+        onTap: () => _openDetail(item.id),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: AppRadius.innerBorder,
+                  child: SizedBox(
+                    width: 68,
+                    height: 68,
+                    child: ListingPhoto(url: item.thumbnailUrl),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '#${item.id} · ${item.category.name}',
+                        style: AppTheme.tabularStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        formatPrice(item.listedPrice),
+                        style: AppTheme.tabularStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            Text(
+              'Người bán: ${item.sellerName} (#${item.sellerId}) · ${item.location}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                StatusBadge.fromStatus(item.status, label: item.statusLabel),
+                if (item.isAdminHidden)
+                  StatusBadge.fromStatus(
+                    'ADMIN_HIDDEN',
+                    label: 'ADMIN đã ẩn',
+                    showDot: false,
+                  ),
+                if (item.isDeleted)
+                  const StatusBadge(
+                    label: 'Đã xóa mềm',
+                    tone: StatusTone.neutral,
+                    showDot: false,
+                  ),
+              ],
+            ),
+            if (item.currentModeration != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: item.currentModeration!.isHide
+                      ? AppColors.dangerBg
+                      : AppColors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
                   '${item.currentModeration!.actionLabel}: '
                   '${item.currentModeration!.reason}',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF66756B),
+                    color: item.currentModeration!.isHide
+                        ? AppColors.dangerText
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    formatTransactionDate(item.createdAt),
+                    style: AppTheme.tabularStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+                const Text(
+                  'Chi tiết & kiểm duyệt ›',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12.5,
                   ),
                 ),
               ],
-              const Divider(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      formatTransactionDate(item.createdAt),
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                  ),
-                  const Text(
-                    'Chi tiết & kiểm duyệt',
-                    style: TextStyle(
-                      color: _primaryColor,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right, color: _primaryColor),
-                ],
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -465,43 +573,54 @@ class AdminModerationViewState extends State<AdminModerationView> {
     }
 
     if (_error != null) {
-      return Column(
-        children: [
-          Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.red),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () => _load(reset: _items.isEmpty),
-            child: const Text('Thử lại'),
-          ),
-        ],
+      return RevoSectionCard(
+        child: Column(
+          children: [
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.dangerText),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () => _load(reset: _items.isEmpty),
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
       );
     }
 
     if (_items.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
+      return const RevoSectionCard(
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 32),
         child: Column(
           children: [
-            Icon(Icons.shield_outlined, size: 56, color: Colors.grey),
-            SizedBox(height: 12),
-            Text('Không có bài đăng phù hợp.'),
+            Icon(Icons.shield_outlined, size: 44, color: AppColors.textMuted),
+            SizedBox(height: 10),
+            Text(
+              'Không có bài đăng phù hợp.',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
           ],
         ),
       );
     }
 
     if (_hasNext) {
-      return OutlinedButton(
-        onPressed: () => _load(reset: false),
-        child: const Text('Xem thêm'),
+      return Center(
+        child: OutlinedButton(
+          onPressed: () => _load(reset: false),
+          child: const Text('Xem thêm'),
+        ),
       );
     }
 
-    return const SizedBox(height: 24);
+    return const SizedBox(height: 20);
   }
 
   @override
@@ -511,10 +630,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            sliver: SliverToBoxAdapter(child: _filters()),
-          ),
+          SliverToBoxAdapter(child: _filters()),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverList(
@@ -525,7 +641,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
             sliver: SliverToBoxAdapter(child: _footer()),
           ),
         ],

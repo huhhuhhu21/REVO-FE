@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../transaction/models/transaction_models.dart';
 import '../models/admin_models.dart';
@@ -14,7 +18,6 @@ class AdminCategoryView extends StatefulWidget {
 }
 
 class AdminCategoryViewState extends State<AdminCategoryView> {
-  static const _primaryColor = Color(0xFF17664E);
   static const _maxNameLength = 120;
 
   final _service = AdminService();
@@ -203,7 +206,7 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
                           Text(
                             dialogError!,
                             style: const TextStyle(
-                              color: Color(0xFFB3261E),
+                              color: AppColors.dangerText,
                               fontSize: 13,
                             ),
                           ),
@@ -286,6 +289,37 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
     }
   }
 
+  Widget _chip({
+    required String label,
+    required bool selected,
+    required VoidCallback? onTap,
+  }) {
+    return Material(
+      color: selected ? AppColors.primary : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.pillBorder,
+        side: BorderSide(
+          color: selected ? AppColors.primary : AppColors.border,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? Colors.white : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _filters() {
     const statuses = <String, String>{
       'ALL': 'Tất cả',
@@ -296,53 +330,94 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
-          onPressed: _loading || _busy ? null : () => _openNameDialog(),
-          icon: const Icon(Icons.add),
-          label: const Text('Thêm danh mục'),
+        Container(
+          color: AppColors.surface,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  enabled: !_loading && !_busy,
+                  maxLength: _maxNameLength,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _applySearch(),
+                  style: const TextStyle(fontSize: 13.5),
+                  decoration: InputDecoration(
+                    hintText: 'Tìm kiếm danh mục...',
+                    counterText: '',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    suffixIcon: IconButton(
+                      onPressed: _loading || _busy ? null : _applySearch,
+                      icon: const Icon(Icons.arrow_forward, size: 19),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 44,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  onPressed: _loading || _busy
+                      ? null
+                      : () => _openNameDialog(),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Thêm'),
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _searchController,
-          enabled: !_loading && !_busy,
-          maxLength: _maxNameLength,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _applySearch(),
-          decoration: InputDecoration(
-            labelText: 'Tìm kiếm danh mục',
-            counterText: '',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: IconButton(
-              onPressed: _loading || _busy ? null : _applySearch,
-              icon: const Icon(Icons.arrow_forward),
+        Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(
+              bottom: BorderSide(color: AppColors.border, width: 1),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final entry in statuses.entries) ...[
+                  _chip(
+                    label: entry.value,
+                    selected: _status == entry.key,
+                    onTap: _loading || _busy
+                        ? null
+                        : () {
+                            if (_status == entry.key) return;
+                            setState(() {
+                              _status = entry.key;
+                            });
+                            _load(reset: true);
+                          },
+                  ),
+                  const SizedBox(width: 7),
+                ],
+              ],
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final entry in statuses.entries)
-              ChoiceChip(
-                label: Text(entry.value),
-                selected: _status == entry.key,
-                onSelected: _loading || _busy
-                    ? null
-                    : (_) {
-                        setState(() {
-                          _status = entry.key;
-                        });
-                        _load(reset: true);
-                      },
-              ),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Text(
+            '$_total danh mục',
+            style: AppTheme.tabularStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          '$_total danh mục',
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 12),
       ],
     );
   }
@@ -350,12 +425,10 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
   Widget _categoryCard(AdminCategory category) {
     final disabled = _loading || _busy;
 
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: RevoSectionCard(
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -367,81 +440,87 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '#${category.id}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF66756B),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
                         category.name,
                         style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        category.updatedAt != null
+                            ? 'ID #${category.id} · Cập nhật ${formatTransactionDate(category.updatedAt)}'
+                            : 'ID #${category.id}',
+                        style: AppTheme.tabularStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                Chip(
-                  label: Text(
-                    category.statusLabel,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: category.isActive
-                          ? _primaryColor
-                          : const Color(0xFF66756B),
-                    ),
-                  ),
-                  backgroundColor: category.isActive
-                      ? const Color(0xFFE9F2E9)
-                      : const Color(0xFFEEEEEE),
-                  visualDensity: VisualDensity.compact,
+                StatusBadge(
+                  label: category.statusLabel,
+                  tone: category.isActive
+                      ? StatusTone.success
+                      : StatusTone.neutral,
+                  showDot: false,
                 ),
               ],
             ),
-            if (category.updatedAt != null) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Cập nhật: ${formatTransactionDate(category.updatedAt)}',
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-            ],
-            const SizedBox(height: 12),
+            const SizedBox(height: 11),
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: disabled
-                        ? null
-                        : () => _openNameDialog(existing: category),
-                    icon: const Icon(Icons.edit_outlined, size: 18),
-                    label: const Text('Sửa tên'),
+                  child: SizedBox(
+                    height: 38,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.textPrimary,
+                        side: const BorderSide(color: AppColors.borderStrong),
+                      ),
+                      onPressed: disabled
+                          ? null
+                          : () => _openNameDialog(existing: category),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Sửa tên'),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: category.isActive
-                      ? OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFFB3261E),
+                  child: SizedBox(
+                    height: 38,
+                    child: category.isActive
+                        ? OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.dangerText,
+                              side: const BorderSide(
+                                color: AppColors.dangerBorder,
+                              ),
+                            ),
+                            onPressed: disabled
+                                ? null
+                                : () => _toggleStatus(category),
+                            icon: const Icon(
+                              Icons.pause_circle_outline,
+                              size: 16,
+                            ),
+                            label: const Text('Ngừng dùng'),
+                          )
+                        : OutlinedButton.icon(
+                            onPressed: disabled
+                                ? null
+                                : () => _toggleStatus(category),
+                            icon: const Icon(
+                              Icons.play_circle_outline,
+                              size: 16,
+                            ),
+                            label: const Text('Kích hoạt'),
                           ),
-                          onPressed: disabled
-                              ? null
-                              : () => _toggleStatus(category),
-                          icon: const Icon(Icons.pause_circle_outline, size: 18),
-                          label: const Text('Ngừng dùng'),
-                        )
-                      : FilledButton.tonalIcon(
-                          onPressed: disabled
-                              ? null
-                              : () => _toggleStatus(category),
-                          icon: const Icon(Icons.play_circle_outline, size: 18),
-                          label: const Text('Kích hoạt'),
-                        ),
+                  ),
                 ),
               ],
             ),
@@ -460,43 +539,54 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
     }
 
     if (_error != null) {
-      return Column(
-        children: [
-          Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.red),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton(
-            onPressed: () => _load(reset: _items.isEmpty),
-            child: const Text('Thử lại'),
-          ),
-        ],
+      return RevoSectionCard(
+        child: Column(
+          children: [
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.dangerText),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton(
+              onPressed: () => _load(reset: _items.isEmpty),
+              child: const Text('Thử lại'),
+            ),
+          ],
+        ),
       );
     }
 
     if (_items.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
+      return const RevoSectionCard(
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 32),
         child: Column(
           children: [
-            Icon(Icons.category_outlined, size: 56, color: Colors.grey),
-            SizedBox(height: 12),
-            Text('Không có danh mục phù hợp.'),
+            Icon(Icons.category_outlined, size: 44, color: AppColors.textMuted),
+            SizedBox(height: 10),
+            Text(
+              'Không có danh mục phù hợp.',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
           ],
         ),
       );
     }
 
     if (_hasNext) {
-      return OutlinedButton(
-        onPressed: () => _load(reset: false),
-        child: const Text('Xem thêm'),
+      return Center(
+        child: OutlinedButton(
+          onPressed: () => _load(reset: false),
+          child: const Text('Xem thêm'),
+        ),
       );
     }
 
-    return const SizedBox(height: 24);
+    return const SizedBox(height: 20);
   }
 
   @override
@@ -506,10 +596,7 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            sliver: SliverToBoxAdapter(child: _filters()),
-          ),
+          SliverToBoxAdapter(child: _filters()),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverList(
@@ -520,7 +607,7 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
             sliver: SliverToBoxAdapter(child: _footer()),
           ),
         ],

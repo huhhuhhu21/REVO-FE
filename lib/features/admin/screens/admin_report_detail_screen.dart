@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../report/models/report_models.dart';
@@ -20,7 +24,6 @@ class AdminReportDetailScreen extends StatefulWidget {
 }
 
 class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
-  static const _primaryColor = Color(0xFF17664E);
   static const _maxReasonLength = 5000;
 
   final _service = ReportService();
@@ -221,10 +224,10 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
     }
   }
 
-  Widget _line(String label, String? value) {
+  Widget _line(String label, String? value, {bool tabular = false}) {
     if (value == null || value.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -232,29 +235,32 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
             flex: 2,
             child: Text(
               label,
-              style: const TextStyle(color: Color(0xFF66756B)),
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             flex: 3,
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: tabular
+                  ? AppTheme.tabularStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    )
+                  : const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _heading(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 10),
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
       ),
     );
   }
@@ -263,140 +269,150 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
     final disabled = _busy || _uncertain;
     final isRestrict = _resolutionAction == 'RESTRICT_USER';
 
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Chọn quyết định',
-                style: TextStyle(fontWeight: FontWeight.w600),
+    return RevoSectionCard(
+      title: 'Xử lý phản ánh',
+      icon: Icons.gavel_outlined,
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Chọn quyết định',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
               ),
-              const SizedBox(height: 10),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(
-                    value: 'IGNORE',
-                    icon: Icon(Icons.check_circle_outline),
-                    label: Text('Bỏ qua'),
-                  ),
-                  ButtonSegment(
-                    value: 'RESTRICT_USER',
-                    icon: Icon(Icons.person_off_outlined),
-                    label: Text('Hạn chế TK'),
-                  ),
-                ],
-                selected: {_resolutionAction},
-                showSelectedIcon: false,
-                onSelectionChanged: disabled
-                    ? null
-                    : (values) {
-                        setState(() {
-                          _resolutionAction = values.first;
-                          _submitError = null;
-                        });
-                      },
-              ),
-              if (isRestrict) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF3E0),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Text(
-                    'Hạn chế tài khoản sẽ áp dụng đồng thời các tác động giao dịch '
-                    'theo quy tắc hệ thống (kết thúc yêu cầu mua chờ, hủy đơn chưa lấy '
-                    'và chuyển hoàn đơn đang giao).',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF946200)),
-                  ),
+            ),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(
+                  value: 'IGNORE',
+                  icon: Icon(Icons.check_circle_outline, size: 18),
+                  label: Text('Bỏ qua'),
                 ),
-                if (report.reportedUserId == null) ...[
-                  const SizedBox(height: 14),
-                  TextFormField(
-                    controller: _targetUserIdController,
-                    enabled: !disabled,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'ID tài khoản bị hạn chế (bên còn lại của đơn)',
-                      prefixIcon: Icon(Icons.person_outline),
-                    ),
-                    validator: (value) {
-                      if (!isRestrict) return null;
-                      final id = int.tryParse(value?.trim() ?? '');
-                      if (id == null || id <= 0) {
-                        return 'Vui lòng nhập ID người dùng hợp lệ.';
-                      }
-                      return null;
+                ButtonSegment(
+                  value: 'RESTRICT_USER',
+                  icon: Icon(Icons.person_off_outlined, size: 18),
+                  label: Text('Hạn chế TK'),
+                ),
+              ],
+              selected: {_resolutionAction},
+              showSelectedIcon: false,
+              onSelectionChanged: disabled
+                  ? null
+                  : (values) {
+                      setState(() {
+                        _resolutionAction = values.first;
+                        _submitError = null;
+                      });
                     },
-                  ),
-                ],
-              ],
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _reasonController,
-                enabled: !disabled,
-                maxLines: 4,
-                maxLength: _maxReasonLength,
-                decoration: const InputDecoration(
-                  labelText: 'Lý do / ghi chú xử lý',
-                  alignLabelWithHint: true,
+            ),
+            if (isRestrict) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.warningBg,
+                  borderRadius: AppRadius.innerBorder,
+                  border: Border.all(color: AppColors.warningBorder),
                 ),
-                validator: (value) {
-                  final text = value?.trim() ?? '';
-                  if (text.isEmpty) {
-                    return 'Vui lòng nhập lý do xử lý.';
-                  }
-                  if (text.length > _maxReasonLength) {
-                    return 'Lý do tối đa $_maxReasonLength ký tự.';
-                  }
-                  return null;
-                },
+                child: const Text(
+                  'Hạn chế tài khoản sẽ áp dụng đồng thời các tác động giao dịch '
+                  'theo quy tắc hệ thống (kết thúc yêu cầu mua chờ, hủy đơn chưa lấy '
+                  'và chuyển hoàn đơn đang giao).',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.warningText,
+                    height: 1.4,
+                  ),
+                ),
               ),
-              if (_submitError != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFE8E8),
-                    borderRadius: BorderRadius.circular(10),
+              if (report.reportedUserId == null) ...[
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _targetUserIdController,
+                  enabled: !disabled,
+                  keyboardType: TextInputType.number,
+                  style: AppTheme.tabularStyle(fontSize: 14),
+                  decoration: const InputDecoration(
+                    labelText: 'ID tài khoản bị hạn chế (bên còn lại của đơn)',
+                    prefixIcon: Icon(Icons.person_outline),
                   ),
-                  child: Text(
-                    _submitError!,
-                    style: const TextStyle(color: Color(0xFFB3261E)),
-                  ),
+                  validator: (value) {
+                    if (!isRestrict) return null;
+                    final id = int.tryParse(value?.trim() ?? '');
+                    if (id == null || id <= 0) {
+                      return 'Vui lòng nhập ID người dùng hợp lệ.';
+                    }
+                    return null;
+                  },
                 ),
               ],
-              if (_busy) ...[
-                const SizedBox(height: 14),
-                const LinearProgressIndicator(),
-              ],
-              const SizedBox(height: 18),
-              SizedBox(
-                height: 50,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: isRestrict
-                        ? const Color(0xFFB3261E)
-                        : null,
-                  ),
-                  onPressed: disabled ? null : _resolve,
-                  child: Text(
-                    isRestrict
-                        ? 'Hạn chế tài khoản & đóng phản ánh'
-                        : 'Xác nhận bỏ qua phản ánh',
+            ],
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _reasonController,
+              enabled: !disabled,
+              maxLines: 4,
+              maxLength: _maxReasonLength,
+              decoration: const InputDecoration(
+                labelText: 'Lý do / ghi chú xử lý',
+                alignLabelWithHint: true,
+              ),
+              validator: (value) {
+                final text = value?.trim() ?? '';
+                if (text.isEmpty) {
+                  return 'Vui lòng nhập lý do xử lý.';
+                }
+                if (text.length > _maxReasonLength) {
+                  return 'Lý do tối đa $_maxReasonLength ký tự.';
+                }
+                return null;
+              },
+            ),
+            if (_submitError != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerBg,
+                  borderRadius: AppRadius.innerBorder,
+                  border: Border.all(color: AppColors.dangerBorder),
+                ),
+                child: Text(
+                  _submitError!,
+                  style: const TextStyle(
+                    color: AppColors.dangerText,
+                    fontSize: 13,
                   ),
                 ),
               ),
             ],
-          ),
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+            ],
+            const SizedBox(height: 16),
+            SizedBox(
+              height: AppSpacing.buttonHeight,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: isRestrict
+                      ? AppColors.dangerText
+                      : AppColors.primary,
+                ),
+                onPressed: disabled ? null : _resolve,
+                child: Text(
+                  isRestrict
+                      ? 'Hạn chế tài khoản & đóng phản ánh'
+                      : 'Xác nhận bỏ qua phản ánh',
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -406,148 +422,196 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
     return RefreshIndicator(
       onRefresh: _busy ? () async {} : _load,
       child: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: _primaryColor,
-              borderRadius: BorderRadius.circular(18),
+              color: report.isPending
+                  ? AppColors.warningBanner
+                  : AppColors.primary,
+              borderRadius: AppRadius.cardBorder,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  report.typeLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        report.typeLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: AppRadius.pillBorder,
+                      ),
+                      child: Text(
+                        report.statusLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 Text(
-                  'Phản ánh #${report.id} · ${report.statusLabel}',
-                  style: const TextStyle(color: Color(0xFFDCEDE1)),
+                  'Phản ánh #${report.id}',
+                  style: AppTheme.tabularStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontSize: 12.5,
+                  ),
                 ),
               ],
             ),
           ),
-          _heading('Thông tin chung'),
-          Card(
-            color: Colors.white,
-            elevation: 0,
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _line('Trạng thái', report.statusLabel),
-                  _line('Người gửi', 'ID #${report.reporterId}'),
-                  if (report.reportedUserId != null)
-                    _line('Người bị phản ánh', 'ID #${report.reportedUserId}'),
-                  if (report.orderId != null)
-                    _line('Đơn hàng liên quan', '#${report.orderId}'),
-                  _line('Ngày gửi', formatTransactionDate(report.createdAt)),
-                  if (report.orderId != null) ...[
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => TransactionDetailScreen(
-                                    id: report.orderId!,
-                                    isOrder: true,
-                                  ),
+
+          const SizedBox(height: 12),
+
+          RevoSectionCard(
+            title: 'Thông tin chung',
+            icon: Icons.info_outline,
+            trailing: StatusBadge(
+              label: report.statusLabel,
+              tone: report.isPending ? StatusTone.warning : StatusTone.success,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _line('Người gửi', 'ID #${report.reporterId}', tabular: true),
+                if (report.reportedUserId != null)
+                  _line(
+                    'Người bị phản ánh',
+                    'ID #${report.reportedUserId}',
+                    tabular: true,
+                  ),
+                if (report.orderId != null)
+                  _line('Đơn hàng liên quan', '#${report.orderId}', tabular: true),
+                _line(
+                  'Ngày gửi',
+                  formatTransactionDate(report.createdAt),
+                  tabular: true,
+                ),
+                if (report.orderId != null) ...[
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => TransactionDetailScreen(
+                                  id: report.orderId!,
+                                  isOrder: true,
                                 ),
-                              );
-                            },
-                      icon: const Icon(Icons.receipt_long_outlined),
-                      label: Text('Xem chi tiết đơn #${report.orderId}'),
-                    ),
-                  ],
+                              ),
+                            );
+                          },
+                    icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                    label: Text('Xem chi tiết đơn #${report.orderId}'),
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-          _heading('Nội dung & bằng chứng'),
-          Card(
-            color: Colors.white,
-            elevation: 0,
-            margin: EdgeInsets.zero,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    report.content != null && report.content!.isNotEmpty
-                        ? report.content!
-                        : 'Không có mô tả văn bản.',
-                    style: const TextStyle(height: 1.5),
+
+          const SizedBox(height: 12),
+
+          RevoSectionCard(
+            title: 'Nội dung & bằng chứng',
+            icon: Icons.description_outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  report.content != null && report.content!.isNotEmpty
+                      ? report.content!
+                      : 'Không có mô tả văn bản.',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: AppColors.textPrimary,
+                    height: 1.5,
                   ),
-                  if (report.evidenceImages.isNotEmpty) ...[
-                    const Divider(height: 20),
-                    const Text(
-                      'Ảnh bằng chứng',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                if (report.evidenceImages.isNotEmpty) ...[
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(height: 1),
+                  ),
+                  const Text(
+                    'Ảnh bằng chứng',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
                     ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final url in report.evidenceImages)
-                          InkWell(
-                            onTap: () => _viewEvidence(url),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final url in report.evidenceImages)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => _viewEvidence(url),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
                             child: SizedBox(
-                              width: 90,
-                              height: 90,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: ListingPhoto(url: url),
-                              ),
+                              width: 82,
+                              height: 82,
+                              child: ListingPhoto(url: url),
                             ),
                           ),
-                      ],
-                    ),
-                  ],
+                        ),
+                    ],
+                  ),
                 ],
-              ),
+              ],
             ),
           ),
-          if (report.isResolved) ...[
-            _heading('Kết quả đã xử lý'),
-            Card(
-              color: Colors.white,
-              elevation: 0,
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _line('Quyết định', report.resolutionActionLabel),
-                    _line('Lý do xử lý', report.resolutionReason),
-                    if (report.resolvedBy != null)
-                      _line('ADMIN xử lý', 'ID #${report.resolvedBy}'),
+
+          const SizedBox(height: 12),
+
+          if (report.isResolved)
+            RevoSectionCard(
+              title: 'Kết quả đã xử lý',
+              icon: Icons.verified_outlined,
+              accentTop: true,
+              child: Column(
+                children: [
+                  _line('Quyết định', report.resolutionActionLabel),
+                  _line('Lý do xử lý', report.resolutionReason),
+                  if (report.resolvedBy != null)
                     _line(
-                      'Thời điểm xử lý',
-                      formatTransactionDate(report.resolvedAt),
+                      'ADMIN xử lý',
+                      'ID #${report.resolvedBy}',
+                      tabular: true,
                     ),
-                  ],
-                ),
+                  _line(
+                    'Thời điểm xử lý',
+                    formatTransactionDate(report.resolvedAt),
+                    tabular: true,
+                  ),
+                ],
               ),
-            ),
-          ] else ...[
-            _heading('Xử lý phản ánh'),
+            )
+          else
             _resolutionForm(report),
-          ],
-          const SizedBox(height: 24),
         ],
       ),
     );
@@ -583,6 +647,9 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                         Text(
                           _loadError ?? 'Không tìm thấy phản ánh.',
                           textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         OutlinedButton(

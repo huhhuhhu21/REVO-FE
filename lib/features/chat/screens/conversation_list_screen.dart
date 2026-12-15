@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../transaction/models/transaction_models.dart';
 import '../models/chat_models.dart';
@@ -15,7 +18,6 @@ class ConversationListScreen extends StatefulWidget {
 }
 
 class _ConversationListScreenState extends State<ConversationListScreen> {
-  static const _primaryColor = Color(0xFF17664E);
   static const double _loadMoreThresholdPx = 250;
 
   final _scrollController = ScrollController();
@@ -52,28 +54,45 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
     }
   }
 
-  String _initialLetter(String name) {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty) return '?';
-    return trimmed.substring(0, 1).toUpperCase();
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
   Widget _avatar(ChatParticipant user) {
-    final url = user.avatarUrl;
-    if (url != null && url.trim().isNotEmpty) {
-      return CircleAvatar(
-        backgroundColor: const Color(0xFFE9F2E9),
-        backgroundImage: NetworkImage(url),
-        onBackgroundImageError: (_, _) {},
-      );
-    }
-    return CircleAvatar(
-      backgroundColor: const Color(0xFFE9F2E9),
-      foregroundColor: _primaryColor,
+    final fallback = Center(
       child: Text(
-        _initialLetter(user.fullName),
-        style: const TextStyle(fontWeight: FontWeight.bold),
+        _initials(user.fullName),
+        style: const TextStyle(
+          color: AppColors.primary,
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
       ),
+    );
+
+    final url = user.avatarUrl;
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: const BoxDecoration(
+        color: AppColors.primarySoft,
+        shape: BoxShape.circle,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: url != null && url.trim().isNotEmpty
+          ? Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => fallback,
+            )
+          : fallback,
     );
   }
 
@@ -87,35 +106,53 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
 
     return Container(
       width: double.infinity,
-      color: const Color(0xFFFFF8E1),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: const BoxDecoration(
+        color: AppColors.warningBg,
+        border: Border(
+          bottom: BorderSide(color: AppColors.warningBorder, width: 1),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       child: Row(
         children: [
           if (isConnecting)
             const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              width: 13,
+              height: 13,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: AppColors.warningText,
+              ),
             )
           else
-            const Icon(Icons.wifi_off, size: 16, color: Color(0xFF946200)),
-          const SizedBox(width: 10),
+            const Icon(Icons.wifi_off, size: 15, color: AppColors.warningText),
+          const SizedBox(width: 9),
           Expanded(
             child: Text(
               isConnecting
                   ? 'Đang kết nối realtime...'
                   : 'Mất kết nối realtime. Kéo xuống để đồng bộ.',
-              style: const TextStyle(fontSize: 12, color: Color(0xFF946200)),
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppColors.warningText,
+              ),
             ),
           ),
           if (!isConnecting)
             TextButton(
               style: TextButton.styleFrom(
+                foregroundColor: AppColors.warningText,
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               onPressed: () => chat.onAppResumed(),
-              child: const Text('Kết nối lại'),
+              child: const Text(
+                'Kết nối lại',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
             ),
         ],
       ),
@@ -137,106 +174,122 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
 
     final timeText = formatTransactionDate(last?.sentAt ?? conv.updatedAt);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      elevation: 0,
-      color: hasUnread ? const Color(0xFFEEF6F2) : Colors.white,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ChatRoomScreen(
-                conversationId: conv.id,
-                recipientId: conv.otherUser.id,
-                recipientName: conv.otherUser.fullName,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Material(
+        color: hasUnread ? const Color(0xFFF4FAF7) : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: hasUnread ? AppColors.successBorder : AppColors.border,
+            width: 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ChatRoomScreen(
+                  conversationId: conv.id,
+                  recipientId: conv.otherUser.id,
+                  recipientName: conv.otherUser.fullName,
+                ),
               ),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              _avatar(conv.otherUser),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            conv.otherUser.fullName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: hasUnread
-                                  ? FontWeight.bold
-                                  : FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          timeText,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            previewText,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: hasUnread
-                                  ? Colors.black87
-                                  : const Color(0xFF66756B),
-                              fontWeight: hasUnread
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                        if (hasUnread) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _primaryColor,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                _avatar(conv.otherUser),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
                             child: Text(
-                              conv.unreadCount > 99
-                                  ? '99+'
-                                  : '${conv.unreadCount}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
+                              conv.otherUser.fullName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: hasUnread
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: AppColors.textPrimary,
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          Text(
+                            timeText,
+                            style: AppTheme.tabularStyle(
+                              fontSize: 11,
+                              color: hasUnread
+                                  ? AppColors.primary
+                                  : AppColors.textMuted,
+                              fontWeight: hasUnread
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
                         ],
-                      ],
-                    ),
-                  ],
+                      ),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              previewText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: hasUnread
+                                    ? AppColors.textPrimary
+                                    : AppColors.textSecondary,
+                                fontWeight: hasUnread
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                          if (hasUnread) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              constraints: const BoxConstraints(minWidth: 20),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6.5,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: AppRadius.pillBorder,
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                conv.unreadCount > 99
+                                    ? '99+'
+                                    : '${conv.unreadCount}',
+                                style: AppTheme.tabularStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -246,40 +299,65 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
   Widget _footer(ChatProvider chat) {
     if (chat.loadingConversations && chat.conversations.isEmpty) {
       return const Padding(
-        padding: EdgeInsets.all(24),
+        padding: EdgeInsets.all(28),
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
     if (chat.conversationsError != null && chat.conversations.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Text(
-              chat.conversationsError!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.red),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: () => chat.loadConversations(reset: true),
-              child: const Text('Thử lại'),
-            ),
-          ],
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: RevoSectionCard(
+          child: Column(
+            children: [
+              const Icon(
+                Icons.error_outline,
+                size: 34,
+                color: AppColors.dangerText,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                chat.conversationsError!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.dangerText,
+                  fontSize: 13.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => chat.loadConversations(reset: true),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     if (chat.conversations.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(40),
-        child: Column(
-          children: [
-            Icon(Icons.chat_bubble_outline, size: 56, color: Colors.grey),
-            SizedBox(height: 12),
-            Text('Chưa có cuộc trò chuyện nào.'),
-          ],
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: RevoSectionCard(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+          child: const Column(
+            children: [
+              Icon(
+                Icons.chat_bubble_outline,
+                size: 46,
+                color: AppColors.textMuted,
+              ),
+              SizedBox(height: 12),
+              Text(
+                'Chưa có cuộc trò chuyện nào.',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -289,8 +367,8 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
         padding: EdgeInsets.symmetric(vertical: 16),
         child: Center(
           child: SizedBox(
-            width: 24,
-            height: 24,
+            width: 22,
+            height: 22,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
         ),
@@ -305,7 +383,7 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
             Text(
               chat.loadMoreConversationsError!,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: Color(0xFFB3261E)),
+              style: const TextStyle(fontSize: 12.5, color: AppColors.dangerText),
             ),
             const SizedBox(height: 6),
             TextButton(
@@ -317,7 +395,7 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
       );
     }
 
-    return const SizedBox(height: 24);
+    return const SizedBox(height: 20);
   }
 
   @override
@@ -348,7 +426,7 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
                 onRefresh: () => chat.loadConversations(reset: true),
                 child: ListView.builder(
                   controller: _scrollController,
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: conversations.length + 1,
                   itemBuilder: (context, index) {

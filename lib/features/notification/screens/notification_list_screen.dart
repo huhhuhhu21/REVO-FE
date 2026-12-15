@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
 import '../../admin/screens/admin_listing_detail_screen.dart';
 import '../../admin/screens/admin_report_detail_screen.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -20,7 +23,6 @@ class NotificationListScreen extends StatefulWidget {
 }
 
 class _NotificationListScreenState extends State<NotificationListScreen> {
-  static const _primaryColor = Color(0xFF17664E);
   static const double _loadMoreThresholdPx = 250;
 
   final _service = NotificationService();
@@ -179,74 +181,154 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
     }
   }
 
+  StatusTone _toneForType(String type) {
+    final upper = type.toUpperCase();
+    if (upper.contains('FAILED') ||
+        upper.contains('CANCELED') ||
+        upper.contains('REJECTED') ||
+        upper.contains('HIDDEN') ||
+        upper.contains('RESTRICTED') ||
+        upper.contains('EXPIRED') ||
+        upper.contains('REPORT')) {
+      return StatusTone.danger;
+    }
+    if (upper.contains('SETTLED') ||
+        upper.contains('COMPLETED') ||
+        upper.contains('DELIVERED') ||
+        upper.contains('ACCEPTED') ||
+        upper.contains('APPROVED') ||
+        upper.contains('UNHIDDEN') ||
+        upper.contains('RESTORED') ||
+        upper.contains('REFUNDED')) {
+      return StatusTone.success;
+    }
+    if (upper.contains('PAYMENT') ||
+        upper.contains('PICKED_UP') ||
+        upper.contains('TRANSIT') ||
+        upper.contains('RETURNING')) {
+      return StatusTone.info;
+    }
+    return StatusTone.warning;
+  }
+
+  Widget _filterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback? onTap,
+  }) {
+    return Material(
+      color: selected ? AppColors.primary : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.pillBorder,
+        side: BorderSide(
+          color: selected ? AppColors.primary : AppColors.border,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? Colors.white : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _tile(int index) {
     final item = _items[index];
     final unread = !item.isRead;
+    final palette = AppColors.paletteFor(_toneForType(item.type));
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      elevation: 0,
-      color: unread ? const Color(0xFFEEF6F2) : Colors.white,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => _onTapNotification(index),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                backgroundColor: unread
-                    ? _primaryColor
-                    : const Color(0xFFE9F2E9),
-                foregroundColor: unread ? Colors.white : _primaryColor,
-                child: Icon(item.icon, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.typeLabel,
-                            style: TextStyle(
-                              fontWeight: unread
-                                  ? FontWeight.bold
-                                  : FontWeight.w600,
-                              fontSize: 14,
-                              color: unread ? _primaryColor : null,
-                            ),
-                          ),
-                        ),
-                        if (unread)
-                          Container(
-                            width: 9,
-                            height: 9,
-                            margin: const EdgeInsets.only(left: 8),
-                            decoration: const BoxDecoration(
-                              color: _primaryColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.content,
-                      style: const TextStyle(height: 1.4, fontSize: 14),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      formatTransactionDate(item.createdAt),
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                  ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Material(
+        color: unread ? const Color(0xFFF4FAF7) : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: unread ? AppColors.successBorder : AppColors.border,
+            width: 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _onTapNotification(index),
+          child: Padding(
+            padding: const EdgeInsets.all(13),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: palette.background,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(item.icon, size: 20, color: palette.foreground),
                 ),
-              ),
-            ],
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item.typeLabel,
+                              style: TextStyle(
+                                fontWeight: unread
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                fontSize: 13.5,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          if (unread)
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(left: 8, top: 5),
+                              decoration: const BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.content,
+                        style: const TextStyle(
+                          height: 1.4,
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        formatTransactionDate(item.createdAt),
+                        style: AppTheme.tabularStyle(
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -256,48 +338,67 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
   Widget _footer() {
     if (_loading && _items.isEmpty) {
       return const Padding(
-        padding: EdgeInsets.all(24),
+        padding: EdgeInsets.all(28),
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
     if (_error != null && _items.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Text(
-              _error!,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.red),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: () => _load(reset: true),
-              child: const Text('Thử lại'),
-            ),
-          ],
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: RevoSectionCard(
+          child: Column(
+            children: [
+              const Icon(
+                Icons.error_outline,
+                size: 34,
+                color: AppColors.dangerText,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.dangerText,
+                  fontSize: 13.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => _load(reset: true),
+                child: const Text('Thử lại'),
+              ),
+            ],
+          ),
         ),
       );
     }
 
     if (_items.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.all(40),
-        child: Column(
-          children: [
-            const Icon(
-              Icons.notifications_none_outlined,
-              size: 56,
-              color: Colors.grey,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _unreadOnly
-                  ? 'Bạn không có thông báo chưa đọc.'
-                  : 'Chưa có thông báo nào.',
-            ),
-          ],
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: RevoSectionCard(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
+          child: Column(
+            children: [
+              const Icon(
+                Icons.notifications_none_outlined,
+                size: 46,
+                color: AppColors.textMuted,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _unreadOnly
+                    ? 'Bạn không có thông báo chưa đọc.'
+                    : 'Chưa có thông báo nào.',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -307,8 +408,8 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
         padding: EdgeInsets.symmetric(vertical: 16),
         child: Center(
           child: SizedBox(
-            width: 24,
-            height: 24,
+            width: 22,
+            height: 22,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
         ),
@@ -323,7 +424,10 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
             Text(
               _loadMoreError!,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: Color(0xFFB3261E)),
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.dangerText,
+              ),
             ),
             const SizedBox(height: 6),
             TextButton(
@@ -335,7 +439,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
       );
     }
 
-    return const SizedBox(height: 24);
+    return const SizedBox(height: 20);
   }
 
   @override
@@ -343,6 +447,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Thông báo'),
+        shape: const Border(),
         actions: [
           IconButton(
             tooltip: 'Làm mới',
@@ -354,42 +459,60 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                color: AppColors.surface,
+                border: Border(
+                  bottom: BorderSide(color: AppColors.border, width: 1),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: Row(
                 children: [
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(value: false, label: Text('Tất cả')),
-                      ButtonSegment(value: true, label: Text('Chưa đọc')),
-                    ],
-                    selected: {_unreadOnly},
-                    showSelectedIcon: false,
-                    onSelectionChanged: _loading
+                  _filterChip(
+                    label: 'Tất cả',
+                    selected: !_unreadOnly,
+                    onTap: _loading || !_unreadOnly
                         ? null
-                        : (values) {
+                        : () {
                             setState(() {
-                              _unreadOnly = values.first;
+                              _unreadOnly = false;
                             });
                             _load(reset: true);
                           },
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(width: 8),
+                  _filterChip(
+                    label: 'Chưa đọc',
+                    selected: _unreadOnly,
+                    onTap: _loading || _unreadOnly
+                        ? null
+                        : () {
+                            setState(() {
+                              _unreadOnly = true;
+                            });
+                            _load(reset: true);
+                          },
+                  ),
+                  const Spacer(),
                   Text(
                     '$_total thông báo',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: AppTheme.tabularStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: () => _load(reset: true),
                 child: ListView.builder(
                   controller: _scrollController,
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                   physics: const AlwaysScrollableScrollPhysics(),
                   itemCount: _items.length + 1,
                   itemBuilder: (context, index) {

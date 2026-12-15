@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../transaction/models/transaction_models.dart';
 import '../models/report_models.dart';
@@ -14,8 +18,6 @@ class MyReportsScreen extends StatefulWidget {
 }
 
 class _MyReportsScreenState extends State<MyReportsScreen> {
-  static const _primaryColor = Color(0xFF17664E);
-
   final _service = ReportService();
   final List<UserReportRecord> _items = [];
 
@@ -109,10 +111,10 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     );
   }
 
-  Widget _line(String label, String? value) {
+  Widget _line(String label, String? value, {bool tabular = false}) {
     if (value == null || value.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 3.5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -120,19 +122,70 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
             flex: 2,
             child: Text(
               label,
-              style: const TextStyle(color: Color(0xFF66756B), fontSize: 13),
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12.5,
+              ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             flex: 3,
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+              style: tabular
+                  ? AppTheme.tabularStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    )
+                  : const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _chip({
+    required String label,
+    required bool selected,
+    required bool isType,
+    required VoidCallback? onTap,
+  }) {
+    final bg = selected
+        ? (isType ? AppColors.primarySoft : AppColors.primary)
+        : AppColors.surface;
+    final fg = selected
+        ? (isType ? AppColors.primary : Colors.white)
+        : AppColors.textSecondary;
+    final border = selected ? AppColors.primary : AppColors.border;
+
+    return Material(
+      color: bg,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.pillBorder,
+        side: BorderSide(color: border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: fg,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -141,69 +194,67 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     const types = ['ALL', 'USER_REPORT', 'ORDER_COMPLAINT'];
     const statuses = ['ALL', 'PENDING', 'RESOLVED'];
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DropdownButtonFormField<String>(
-            key: ValueKey('my-report-type-$_type'),
-            initialValue: _type,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Loại phản ánh'),
-            items: [
-              for (final value in types)
-                DropdownMenuItem(
-                  value: value,
-                  child: Text(reportTypeLabel(value)),
-                ),
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            for (int i = 0; i < types.length; i++) ...[
+              if (i > 0) const SizedBox(width: 7),
+              _chip(
+                label: reportTypeLabel(types[i]),
+                selected: _type == types[i],
+                isType: true,
+                onTap: _loading
+                    ? null
+                    : () {
+                        if (_type == types[i]) return;
+                        setState(() {
+                          _type = types[i];
+                        });
+                        _load(reset: true);
+                      },
+              ),
             ],
-            onChanged: _loading
-                ? null
-                : (value) {
-                    if (value == null) return;
-                    setState(() {
-                      _type = value;
-                    });
-                    _load(reset: true);
-                  },
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final value in statuses)
-                ChoiceChip(
-                  label: Text(reportStatusLabel(value)),
-                  selected: _status == value,
-                  onSelected: _loading
-                      ? null
-                      : (_) {
-                          setState(() {
-                            _status = value;
-                          });
-                          _load(reset: true);
-                        },
-                ),
+            Container(
+              width: 1,
+              height: 20,
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              color: AppColors.borderStrong,
+            ),
+            for (int i = 0; i < statuses.length; i++) ...[
+              if (i > 0) const SizedBox(width: 7),
+              _chip(
+                label: reportStatusLabel(statuses[i]),
+                selected: _status == statuses[i],
+                isType: false,
+                onTap: _loading
+                    ? null
+                    : () {
+                        if (_status == statuses[i]) return;
+                        setState(() {
+                          _status = statuses[i];
+                        });
+                        _load(reset: true);
+                      },
+              ),
             ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '$_total phản ánh',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _card(UserReportRecord report) {
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: RevoSectionCard(
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -211,68 +262,85 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               children: [
                 Text(
                   'Phản ánh #${report.id}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                  style: AppTheme.tabularStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
                   ),
                 ),
                 const Spacer(),
-                Chip(
-                  label: Text(
-                    report.statusLabel,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: report.isPending
-                          ? const Color(0xFF946200)
-                          : _primaryColor,
-                    ),
-                  ),
-                  backgroundColor: report.isPending
-                      ? const Color(0xFFFFF3E0)
-                      : const Color(0xFFE9F2E9),
-                  visualDensity: VisualDensity.compact,
+                StatusBadge(
+                  label: report.statusLabel,
+                  tone: report.isPending
+                      ? StatusTone.warning
+                      : StatusTone.success,
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              report.typeLabel,
-              style: const TextStyle(
-                fontSize: 13,
-                color: _primaryColor,
-                fontWeight: FontWeight.w600,
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: StatusBadge(
+                label: report.typeLabel,
+                tone: report.type == 'ORDER_COMPLAINT'
+                    ? StatusTone.info
+                    : StatusTone.neutral,
+                showDot: false,
+                fontSize: 11,
               ),
             ),
-            const Divider(height: 18),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1),
+            ),
             if (report.orderId != null)
-              _line('Đơn hàng liên quan', '#${report.orderId}'),
+              _line('Đơn hàng liên quan', '#${report.orderId}', tabular: true),
             if (report.reportedUserId != null)
-              _line('Người dùng bị phản ánh', 'ID #${report.reportedUserId}'),
-            _line('Ngày gửi', formatTransactionDate(report.createdAt)),
+              _line(
+                'Người dùng bị phản ánh',
+                'ID #${report.reportedUserId}',
+                tabular: true,
+              ),
+            _line(
+              'Ngày gửi',
+              formatTransactionDate(report.createdAt),
+              tabular: true,
+            ),
             if (report.content != null && report.content!.isNotEmpty) ...[
               const SizedBox(height: 8),
               const Text(
                 'Nội dung:',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                ),
               ),
-              const SizedBox(height: 4),
-              Text(report.content!, style: const TextStyle(height: 1.4)),
+              const SizedBox(height: 3),
+              Text(
+                report.content!,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: AppColors.textPrimary,
+                  height: 1.45,
+                ),
+              ),
             ],
             if (report.evidenceImages.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
                   for (final url in report.evidenceImages)
                     InkWell(
+                      borderRadius: BorderRadius.circular(10),
                       onTap: () => _viewEvidence(url),
-                      child: SizedBox(
-                        width: 72,
-                        height: 72,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          width: 72,
+                          height: 72,
                           child: ListingPhoto(url: url),
                         ),
                       ),
@@ -281,12 +349,13 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               ),
             ],
             if (report.isResolved) ...[
-              const Divider(height: 20),
+              const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF5F8F6),
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.primarySoft,
+                  borderRadius: AppRadius.innerBorder,
+                  border: Border.all(color: AppColors.successBorder),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -294,8 +363,9 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                     const Text(
                       'Kết quả xử lý từ ADMIN',
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: _primaryColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -306,6 +376,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                     _line(
                       'Thời điểm xử lý',
                       formatTransactionDate(report.resolvedAt),
+                      tabular: true,
                     ),
                   ],
                 ),
@@ -326,14 +397,19 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     }
 
     if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
+      return RevoSectionCard(
         child: Column(
           children: [
+            const Icon(
+              Icons.error_outline,
+              size: 34,
+              color: AppColors.dangerText,
+            ),
+            const SizedBox(height: 8),
             Text(
               _error!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.red),
+              style: const TextStyle(color: AppColors.dangerText),
             ),
             const SizedBox(height: 12),
             OutlinedButton(
@@ -346,26 +422,36 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     }
 
     if (_items.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(36),
+      return const RevoSectionCard(
+        padding: EdgeInsets.symmetric(horizontal: 20, vertical: 34),
         child: Column(
           children: [
-            Icon(Icons.flag_outlined, size: 56, color: Colors.grey),
+            Icon(Icons.flag_outlined, size: 46, color: AppColors.textMuted),
             SizedBox(height: 12),
-            Text('Bạn chưa có báo cáo hoặc khiếu nại nào.'),
+            Text(
+              'Bạn chưa có báo cáo hoặc khiếu nại nào.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
           ],
         ),
       );
     }
 
     if (_hasNext) {
-      return OutlinedButton(
-        onPressed: () => _load(reset: false),
-        child: const Text('Xem thêm'),
+      return Center(
+        child: OutlinedButton(
+          onPressed: () => _load(reset: false),
+          child: const Text('Xem thêm'),
+        ),
       );
     }
 
-    return const SizedBox(height: 24);
+    return const SizedBox(height: 16);
   }
 
   @override
@@ -373,6 +459,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Báo cáo & khiếu nại của tôi'),
+        shape: const Border(),
         actions: [
           IconButton(
             tooltip: 'Làm mới',
@@ -382,27 +469,39 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
         ],
       ),
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => _load(reset: true),
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              SliverToBoxAdapter(child: _filters()),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => _card(_items[index]),
-                    childCount: _items.length,
-                  ),
+        child: Column(
+          children: [
+            _filters(),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () => _load(reset: true),
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  itemCount: _items.length + 2,
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          '$_total phản ánh',
+                          style: AppTheme.tabularStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      );
+                    }
+                    if (index == _items.length + 1) {
+                      return _footer();
+                    }
+                    return _card(_items[index - 1]);
+                  },
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.all(16),
-                sliver: SliverToBoxAdapter(child: _footer()),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

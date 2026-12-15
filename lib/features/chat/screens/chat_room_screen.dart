@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/screens/listing_detail_screen.dart';
@@ -33,8 +35,6 @@ class ChatRoomScreen extends StatefulWidget {
 }
 
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
-  static const _primaryColor = Color(0xFF17664E);
-
   final _scrollController = ScrollController();
   final _textController = TextEditingController();
   final _picker = ImagePicker();
@@ -107,6 +107,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
   Future<void> _pickImages() async {
@@ -272,63 +283,82 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Widget _sharedListingCard(ChatSharedListing listing, bool isMine) {
-    return InkWell(
-      onTap: !listing.isAccessible
-          ? null
-          : () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ListingDetailScreen(listingId: listing.id),
-                ),
-              );
-            },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: isMine ? Colors.white.withValues(alpha: 0.16) : const Color(0xFFF5F8F6),
-          borderRadius: BorderRadius.circular(10),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 7),
+      child: Material(
+        color: isMine
+            ? Colors.white.withValues(alpha: 0.14)
+            : AppColors.surfaceAlt,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
+          side: BorderSide(
+            color: isMine
+                ? Colors.white.withValues(alpha: 0.22)
+                : AppColors.border,
+          ),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 48,
-              height: 48,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: ListingPhoto(url: listing.thumbnailUrl),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    listing.displayTitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                      color: isMine ? Colors.white : Colors.black87,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: !listing.isAccessible
+              ? null
+              : () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          ListingDetailScreen(listingId: listing.id),
                     ),
+                  );
+                },
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: ListingPhoto(url: listing.thumbnailUrl),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    listing.isAccessible
-                        ? 'Xem sản phẩm'
-                        : 'Sản phẩm không còn khả dụng',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isMine ? const Color(0xFFDCEDE1) : const Color(0xFF66756B),
-                    ),
+                ),
+                const SizedBox(width: 9),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        listing.displayTitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                          height: 1.3,
+                          color: isMine ? Colors.white : AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        listing.isAccessible
+                            ? 'Xem sản phẩm ›'
+                            : 'Sản phẩm không còn khả dụng',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: isMine
+                              ? AppColors.logoAccent
+                              : listing.isAccessible
+                              ? AppColors.primary
+                              : AppColors.textMuted,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -336,141 +366,182 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Widget _messageBubble(ChatMessage msg, int? currentUserId) {
     final isMine = currentUserId != null && msg.senderId == currentUserId;
-    final bubbleColor = isMine ? _primaryColor : Colors.white;
-    final textColor = isMine ? Colors.white : Colors.black87;
-    final metaColor = isMine ? const Color(0xFFDCEDE1) : Colors.grey;
+    final bubbleColor = isMine ? AppColors.primary : AppColors.surface;
+    final textColor = isMine ? Colors.white : AppColors.textPrimary;
 
     final hasRemoteImages = msg.imageUrls.isNotEmpty;
     final hasLocalImages = !hasRemoteImages && msg.localImagePaths.isNotEmpty;
 
-    return Align(
-      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.78,
-        ),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: bubbleColor,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(16),
-              topRight: const Radius.circular(16),
-              bottomLeft: Radius.circular(isMine ? 16 : 4),
-              bottomRight: Radius.circular(isMine ? 4 : 16),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: isMine
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.80,
             ),
-            border: isMine
-                ? null
-                : Border.all(color: const Color(0xFFDDE3DE)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (msg.listing != null) _sharedListingCard(msg.listing!, isMine),
-              if (hasRemoteImages) ...[
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final url in msg.imageUrls)
-                      InkWell(
-                        onTap: () => _viewImage(url),
-                        child: SizedBox(
-                          width: 110,
-                          height: 110,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: ListingPhoto(url: url),
-                          ),
-                        ),
-                      ),
-                  ],
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              decoration: BoxDecoration(
+                color: bubbleColor,
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(16),
+                  topRight: const Radius.circular(16),
+                  bottomLeft: Radius.circular(isMine ? 16 : 4),
+                  bottomRight: Radius.circular(isMine ? 4 : 16),
                 ),
-                if (msg.textContent != null && msg.textContent!.isNotEmpty)
-                  const SizedBox(height: 8),
-              ] else if (hasLocalImages) ...[
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final path in msg.localImagePaths)
-                      SizedBox(
-                        width: 110,
-                        height: 110,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Image.file(
-                            File(path),
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                const Center(child: Icon(Icons.broken_image)),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                if (msg.textContent != null && msg.textContent!.isNotEmpty)
-                  const SizedBox(height: 8),
-              ],
-              if (msg.textContent != null && msg.textContent!.isNotEmpty)
-                Text(
-                  msg.textContent!,
-                  style: TextStyle(color: textColor, fontSize: 15, height: 1.4),
-                ),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+                border: isMine
+                    ? null
+                    : Border.all(color: AppColors.border, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    formatTransactionDate(msg.sentAt),
-                    style: TextStyle(fontSize: 11, color: metaColor),
-                  ),
-                  if (isMine) ...[
-                    const SizedBox(width: 6),
-                    if (msg.deliveryState == ChatDeliveryState.sending)
-                      Text(
-                        '· Đang gửi...',
-                        style: TextStyle(fontSize: 11, color: metaColor),
-                      )
-                    else if (msg.deliveryState == ChatDeliveryState.failed)
-                      const Icon(
-                        Icons.error_outline,
-                        size: 14,
-                        color: Color(0xFFFFCDD2),
-                      )
-                    else
-                      Text(
-                        msg.isSeen ? '· Đã xem' : '· Đã gửi',
-                        style: TextStyle(fontSize: 11, color: metaColor),
+                  if (msg.listing != null)
+                    _sharedListingCard(msg.listing!, isMine),
+                  if (hasRemoteImages) ...[
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final url in msg.imageUrls)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => _viewImage(url),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                width: 108,
+                                height: 108,
+                                child: ListingPhoto(url: url),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (msg.textContent != null && msg.textContent!.isNotEmpty)
+                      const SizedBox(height: 8),
+                  ] else if (hasLocalImages) ...[
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final path in msg.localImagePaths)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              width: 108,
+                              height: 108,
+                              child: Image.file(
+                                File(path),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const Center(
+                                  child: Icon(Icons.broken_image_outlined),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (msg.textContent != null && msg.textContent!.isNotEmpty)
+                      const SizedBox(height: 8),
+                  ],
+                  if (msg.textContent != null && msg.textContent!.isNotEmpty)
+                    Text(
+                      msg.textContent!,
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 13.5,
+                        height: 1.45,
                       ),
+                    ),
+                  if (msg.deliveryState == ChatDeliveryState.failed) ...[
+                    const SizedBox(height: 6),
+                    if (msg.errorMessage != null)
+                      Text(
+                        msg.errorMessage!,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFFFFD8D6),
+                        ),
+                      ),
+                    const SizedBox(height: 2),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        backgroundColor: Colors.white.withValues(alpha: 0.16),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: _sending ? null : () => _retry(msg),
+                      icon: const Icon(Icons.refresh, size: 15),
+                      label: const Text(
+                        'Thử lại',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ],
                 ],
               ),
-              if (msg.deliveryState == ChatDeliveryState.failed) ...[
-                const SizedBox(height: 6),
-                if (msg.errorMessage != null)
-                  Text(
-                    msg.errorMessage!,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFFFFCDD2),
-                    ),
-                  ),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    padding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: _sending ? null : () => _retry(msg),
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('Thử lại'),
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
+          const SizedBox(height: 3),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  formatTransactionDate(msg.sentAt),
+                  style: AppTheme.tabularStyle(
+                    fontSize: 10.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                if (isMine) ...[
+                  const SizedBox(width: 4),
+                  if (msg.deliveryState == ChatDeliveryState.sending)
+                    const Text(
+                      '· Đang gửi...',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.textMuted,
+                      ),
+                    )
+                  else if (msg.deliveryState == ChatDeliveryState.failed)
+                    const Text(
+                      '· Gửi thất bại',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.dangerText,
+                      ),
+                    )
+                  else
+                    Text(
+                      msg.isSeen ? '· Đã xem' : '· Đã gửi',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: msg.isSeen
+                            ? AppColors.primary
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -479,13 +550,29 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (isRestrictedUser) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        color: const Color(0xFFFFF3E0),
-        child: const Text(
-          'Tài khoản của bạn đang bị hạn chế nên không thể gửi tin nhắn mới. '
-          'Bạn vẫn có thể xem lịch sử hội thoại.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13, color: Color(0xFF946200)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: const BoxDecoration(
+          color: AppColors.warningBg,
+          border: Border(
+            top: BorderSide(color: AppColors.warningBorder, width: 1),
+          ),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.lock_outline, size: 19, color: AppColors.warningText),
+            SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                'Tài khoản đang bị hạn chế nên không thể gửi tin nhắn mới. Bạn vẫn có thể xem lịch sử hội thoại.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.warningText,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -493,19 +580,35 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (conversation != null && !conversation.otherUser.canMessage) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        color: const Color(0xFFF3F4F6),
-        child: const Text(
-          'Hiện không thể gửi tin nhắn mới trong hội thoại này.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13, color: Color(0xFF66756B)),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: const BoxDecoration(
+          color: AppColors.neutralBg,
+          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.block, size: 18, color: AppColors.neutralText),
+            SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                'Hiện không thể gửi tin nhắn mới trong hội thoại này.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.neutralText,
+                ),
+              ),
+            ),
+          ],
         ),
       );
     }
 
     return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -515,17 +618,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFF5F8F6),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFD8DFD9)),
+                color: AppColors.surfaceAlt,
+                borderRadius: AppRadius.innerBorder,
+                border: Border.all(color: AppColors.border),
               ),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 42,
+                      height: 42,
                       child: ListingPhoto(url: _attachedListing!.coverUrl),
                     ),
                   ),
@@ -538,14 +641,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           _attachedListing!.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           formatPrice(_attachedListing!.listedPrice),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: _primaryColor,
-                            fontWeight: FontWeight.bold,
+                          style: AppTheme.tabularStyle(
+                            fontSize: 12.5,
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
@@ -561,13 +669,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                             });
                           },
                     icon: const Icon(Icons.close, size: 18),
+                    visualDensity: VisualDensity.compact,
                   ),
                 ],
               ),
             ),
           if (_pickedImages.isNotEmpty)
             Container(
-              height: 74,
+              height: 70,
               margin: const EdgeInsets.only(bottom: 8),
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
@@ -575,8 +684,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   return SizedBox(
-                    width: 74,
-                    height: 74,
+                    width: 70,
+                    height: 70,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -588,8 +697,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           ),
                         ),
                         Positioned(
-                          right: 2,
-                          top: 2,
+                          right: 3,
+                          top: 3,
                           child: InkWell(
                             onTap: _sending
                                 ? null
@@ -599,14 +708,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                     });
                                   },
                             child: Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: const BoxDecoration(
-                                color: Colors.black54,
+                              padding: const EdgeInsets.all(2.5),
+                              decoration: BoxDecoration(
+                                color: AppColors.textPrimary.withValues(
+                                  alpha: 0.72,
+                                ),
                                 shape: BoxShape.circle,
                               ),
                               child: const Icon(
                                 Icons.close,
-                                size: 14,
+                                size: 13,
                                 color: Colors.white,
                               ),
                             ),
@@ -622,11 +733,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               IconButton(
-                tooltip: 'Chọn ảnh (tối đa 5 ảnh, <= 3 MB)',
+                tooltip: 'Chọn ảnh (tối đa 5 ảnh, ≤ 3 MB)',
                 onPressed: _sending ? null : _pickImages,
                 icon: const Icon(
                   Icons.add_photo_alternate_outlined,
-                  color: _primaryColor,
+                  color: AppColors.primary,
                 ),
               ),
               Expanded(
@@ -637,31 +748,56 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   maxLines: 4,
                   maxLength: ChatService.maxTextLength,
                   textInputAction: TextInputAction.newline,
-                  decoration: const InputDecoration(
+                  style: const TextStyle(fontSize: 13.5),
+                  decoration: InputDecoration(
                     hintText: 'Nhập tin nhắn...',
                     counterText: '',
-                    contentPadding: EdgeInsets.symmetric(
+                    filled: true,
+                    fillColor: AppColors.background,
+                    contentPadding: const EdgeInsets.symmetric(
                       horizontal: 14,
-                      vertical: 12,
+                      vertical: 10,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: const BorderSide(
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 6),
-              IconButton.filled(
-                tooltip: 'Gửi tin nhắn',
-                style: IconButton.styleFrom(backgroundColor: _primaryColor),
-                onPressed: _sending ? null : _send,
-                icon: _sending
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.send, color: Colors.white),
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: IconButton.filled(
+                  tooltip: 'Gửi tin nhắn',
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: _sending ? null : _send,
+                  icon: _sending
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.send, size: 18),
+                ),
               ),
             ],
           ),
@@ -692,9 +828,69 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final hasMoreOlder = convId != null && chat.hasMoreOlderMessages(convId);
     final isRestricted = currentUser?.isRestricted == true;
 
+    final connLabel = switch (chat.connectionStatus) {
+      ChatConnectionStatus.connected => 'Đang kết nối · WebSocket',
+      ChatConnectionStatus.connecting => 'Đang kết nối lại...',
+      ChatConnectionStatus.disconnected => 'Mất kết nối realtime',
+    };
+    final connColor = switch (chat.connectionStatus) {
+      ChatConnectionStatus.connected => AppColors.primary,
+      ChatConnectionStatus.connecting => AppColors.warningText,
+      ChatConnectionStatus.disconnected => AppColors.textMuted,
+    };
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(title, overflow: TextOverflow.ellipsis),
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: const BoxDecoration(
+                color: AppColors.primarySoft,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                _initials(title),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    connLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: connColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
         actions: [
           if (convId != null)
             IconButton(
@@ -721,7 +917,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(error, textAlign: TextAlign.center),
+                            Text(
+                              error,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
                             const SizedBox(height: 12),
                             if (convId != null)
                               OutlinedButton(
@@ -738,7 +940,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         padding: EdgeInsets.all(24),
                         child: Text(
                           'Hãy gửi tin nhắn để bắt đầu cuộc trò chuyện.',
-                          style: TextStyle(color: Color(0xFF66756B)),
+                          style: TextStyle(color: AppColors.textSecondary),
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -746,7 +948,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   : ListView.builder(
                       controller: _scrollController,
                       reverse: true,
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
                       itemCount:
                           messages.length + (hasMoreOlder || loading ? 1 : 0),
                       itemBuilder: (context, index) {
@@ -755,8 +957,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                               ? const Padding(
                                   padding: EdgeInsets.all(12),
                                   child: Center(
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
+                                    child: SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
                                     ),
                                   ),
                                 )
@@ -778,7 +984,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       },
                     ),
             ),
-            const Divider(height: 1),
             _composer(conversation, isRestricted),
           ],
         ),

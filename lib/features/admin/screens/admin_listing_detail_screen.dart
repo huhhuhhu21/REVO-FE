@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../transaction/models/transaction_models.dart';
@@ -19,8 +24,6 @@ class AdminListingDetailScreen extends StatefulWidget {
 }
 
 class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
-  static const _primaryColor = Color(0xFF17664E);
-
   final _service = AdminService();
 
   AdminListingDetail? _detail;
@@ -82,20 +85,10 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
     }
   }
 
-  Widget _heading(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 10),
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-      ),
-    );
-  }
-
-  Widget _line(String label, String? value) {
+  Widget _line(String label, String? value, {bool tabular = false}) {
     if (value == null || value.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -103,16 +96,29 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
             flex: 2,
             child: Text(
               label,
-              style: const TextStyle(color: Color(0xFF66756B)),
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             flex: 3,
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: tabular
+                  ? AppTheme.tabularStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    )
+                  : const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
             ),
           ),
         ],
@@ -121,100 +127,107 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
   }
 
   Widget _gallery(AdminListingDetail detail) {
-    if (detail.images.isEmpty) {
-      return const SizedBox(height: 220, child: ListingPhoto(url: null));
-    }
-
-    return SizedBox(
-      height: 280,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          PageView.builder(
-            key: ValueKey(detail.images.map((e) => e.url).join()),
-            itemCount: detail.images.length,
-            onPageChanged: (index) {
-              setState(() {
-                _imageIndex = index;
-              });
-            },
-            itemBuilder: (_, index) {
-              return ListingPhoto(
-                url: detail.images[index].url,
-                fit: BoxFit.contain,
-              );
-            },
-          ),
-          Positioned(
-            right: 16,
-            bottom: 16,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                '${_imageIndex + 1}/${detail.images.length}',
-                style: const TextStyle(color: Colors.white),
-              ),
-            ),
-          ),
-        ],
+    final total = detail.images.length;
+    return Container(
+      height: 256,
+      decoration: const BoxDecoration(
+        color: AppColors.primarySoft,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
+      child: total == 0
+          ? const ListingPhoto(url: null)
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                PageView.builder(
+                  key: ValueKey(detail.images.map((e) => e.url).join()),
+                  itemCount: total,
+                  onPageChanged: (index) {
+                    setState(() {
+                      _imageIndex = index;
+                    });
+                  },
+                  itemBuilder: (_, index) {
+                    return ListingPhoto(
+                      url: detail.images[index].url,
+                      fit: BoxFit.contain,
+                    );
+                  },
+                ),
+                Positioned(
+                  right: 14,
+                  bottom: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.textPrimary.withValues(alpha: 0.72),
+                      borderRadius: AppRadius.pillBorder,
+                    ),
+                    child: Text(
+                      '${_imageIndex + 1}/$total',
+                      style: AppTheme.tabularStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 
   Widget _historyCard(ModerationRecord record) {
-    return Card(
-      color: Colors.white,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceAlt,
+          borderRadius: AppRadius.innerBorder,
+          border: Border.all(color: AppColors.border),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: record.isHide
-                        ? const Color(0xFFFFE8E8)
-                        : const Color(0xFFE9F2E9),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    record.actionLabel,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: record.isHide
-                          ? const Color(0xFFB3261E)
-                          : _primaryColor,
-                    ),
-                  ),
+                StatusBadge(
+                  label: record.actionLabel,
+                  tone: record.isHide ? StatusTone.danger : StatusTone.success,
+                  showDot: false,
                 ),
                 const Spacer(),
                 Text(
                   'ADMIN #${record.adminId}',
-                  style: const TextStyle(
+                  style: AppTheme.tabularStyle(
                     fontSize: 12,
-                    color: Color(0xFF66756B),
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            Text(record.reason),
-            const SizedBox(height: 6),
+            Text(
+              record.reason,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textPrimary,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 5),
             Text(
               formatTransactionDate(record.createdAt),
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              style: AppTheme.tabularStyle(
+                fontSize: 11.5,
+                color: AppColors.textMuted,
+              ),
             ),
           ],
         ),
@@ -232,161 +245,210 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
         children: [
           _gallery(detail),
           Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Bài đăng #${detail.id}',
-                  style: const TextStyle(color: Color(0xFF66756B)),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  detail.title,
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  formatPrice(detail.listedPrice),
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: _primaryColor,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    Chip(label: Text(detail.statusLabel)),
-                    Chip(label: Text(detail.conditionLabel)),
-                    if (detail.isAdminHidden)
-                      const Chip(
-                        label: Text(
-                          'ADMIN đã ẩn',
-                          style: TextStyle(color: Color(0xFFB3261E)),
-                        ),
-                        backgroundColor: Color(0xFFFFE8E8),
-                      ),
-                    if (detail.isDeleted)
-                      const Chip(
-                        label: Text('Đã xóa mềm'),
-                        backgroundColor: Color(0xFFEEEEEE),
-                      ),
-                  ],
-                ),
-                _heading('Thông tin bài đăng'),
-                Card(
-                  color: Colors.white,
-                  elevation: 0,
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _line('Danh mục', detail.category.name),
-                        _line('Địa điểm', detail.location),
-                        if (hiddenReason.isNotEmpty)
-                          _line('Nguồn ẩn bài', hiddenReason),
-                        _line(
-                          'Ngày tạo',
-                          formatTransactionDate(detail.createdAt),
-                        ),
-                        _line(
-                          'Cập nhật',
-                          formatTransactionDate(detail.updatedAt),
-                        ),
-                        if (detail.description != null &&
-                            detail.description!.trim().isNotEmpty) ...[
-                          const Divider(height: 20),
-                          const Text(
-                            'Mô tả sản phẩm',
-                            style: TextStyle(fontWeight: FontWeight.w600),
+                RevoSectionCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          StatusBadge.fromStatus(
+                            detail.status,
+                            label: detail.statusLabel,
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            detail.description!,
-                            style: const TextStyle(height: 1.5),
+                          StatusBadge(
+                            label: detail.conditionLabel,
+                            tone: StatusTone.neutral,
+                            showDot: false,
                           ),
+                          if (detail.isAdminHidden)
+                            StatusBadge.fromStatus(
+                              'ADMIN_HIDDEN',
+                              label: 'ADMIN đã ẩn',
+                              showDot: false,
+                            ),
+                          if (detail.isDeleted)
+                            const StatusBadge(
+                              label: 'Đã xóa mềm',
+                              tone: StatusTone.neutral,
+                              showDot: false,
+                            ),
                         ],
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Bài đăng #${detail.id}',
+                        style: AppTheme.tabularStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        detail.title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        formatPrice(detail.listedPrice),
+                        style: AppTheme.tabularStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                _heading('Người bán'),
-                Card(
-                  color: Colors.white,
-                  elevation: 0,
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _line('ID người bán', '#${detail.seller.id}'),
-                        _line('Họ tên', detail.seller.fullName),
-                        _line('Trạng thái tài khoản', detail.seller.status),
+
+                const SizedBox(height: 12),
+
+                RevoSectionCard(
+                  title: 'Thông tin bài đăng',
+                  icon: Icons.inventory_2_outlined,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _line('Danh mục', detail.category.name),
+                      _line('Địa điểm', detail.location),
+                      if (hiddenReason.isNotEmpty)
+                        _line('Nguồn ẩn bài', hiddenReason),
+                      _line(
+                        'Ngày tạo',
+                        formatTransactionDate(detail.createdAt),
+                        tabular: true,
+                      ),
+                      _line(
+                        'Cập nhật',
+                        formatTransactionDate(detail.updatedAt),
+                        tabular: true,
+                      ),
+                      if (detail.description != null &&
+                          detail.description!.trim().isNotEmpty) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Divider(height: 1),
+                        ),
+                        const Text(
+                          'Mô tả sản phẩm',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          detail.description!,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            color: AppColors.textPrimary,
+                            height: 1.5,
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
-                _heading('Lịch sử kiểm duyệt'),
-                if (detail.moderationHistory.isEmpty)
-                  const Card(
-                    color: Colors.white,
-                    elevation: 0,
-                    margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text(
-                        'Bài đăng chưa có lịch sử ẩn / bỏ ẩn.',
-                        style: TextStyle(color: Color(0xFF66756B)),
+
+                const SizedBox(height: 12),
+
+                RevoSectionCard(
+                  title: 'Người bán',
+                  icon: Icons.person_outline,
+                  trailing: StatusBadge.fromStatus(detail.seller.status),
+                  child: Column(
+                    children: [
+                      _line(
+                        'ID người bán',
+                        '#${detail.seller.id}',
+                        tabular: true,
+                      ),
+                      _line('Họ tên', detail.seller.fullName),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                RevoSectionCard(
+                  title: 'Lịch sử kiểm duyệt',
+                  icon: Icons.history_outlined,
+                  child: detail.moderationHistory.isEmpty
+                      ? const Text(
+                          'Bài đăng chưa có lịch sử ẩn / bỏ ẩn.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (final record in detail.moderationHistory)
+                              _historyCard(record),
+                          ],
+                        ),
+                ),
+
+                if (!detail.canHide && !detail.canUnhide && detail.isDeleted) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.neutralBg,
+                      borderRadius: AppRadius.innerBorder,
+                      border: Border.all(color: AppColors.neutralBorder),
+                    ),
+                    child: const Text(
+                      'Bài đăng đã xóa mềm nên không thể thực hiện ẩn hoặc bỏ ẩn.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.neutralText,
                       ),
                     ),
-                  )
-                else
-                  for (final record in detail.moderationHistory)
-                    _historyCard(record),
-                const SizedBox(height: 20),
-                if (detail.canHide)
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFB3261E),
-                      ),
-                      onPressed: () => _runModeration(AdminAction.hideListing),
-                      icon: const Icon(Icons.visibility_off_outlined),
-                      label: const Text('Ẩn bài đăng'),
-                    ),
                   ),
-                if (detail.canUnhide)
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton.icon(
-                      onPressed: () =>
-                          _runModeration(AdminAction.unhideListing),
-                      icon: const Icon(Icons.visibility_outlined),
-                      label: const Text('Bỏ ẩn bài đăng'),
-                    ),
-                  ),
-                if (!detail.canHide && !detail.canUnhide && detail.isDeleted)
-                  const Text(
-                    'Bài đăng đã xóa mềm nên không thể thực hiện ẩn hoặc bỏ ẩn.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Color(0xFF66756B)),
-                  ),
-                const SizedBox(height: 24),
+                ],
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget? _buildBottomBar(AdminListingDetail? detail) {
+    if (detail == null || _loading) return null;
+    if (!detail.canHide && !detail.canUnhide) return null;
+
+    return StickyBottomBar(
+      primary: detail.canHide
+          ? FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.dangerText,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => _runModeration(AdminAction.hideListing),
+              icon: const Icon(Icons.visibility_off_outlined, size: 18),
+              label: const Text('Ẩn bài đăng'),
+            )
+          : FilledButton.icon(
+              onPressed: () => _runModeration(AdminAction.unhideListing),
+              icon: const Icon(Icons.visibility_outlined, size: 18),
+              label: const Text('Bỏ ẩn bài đăng'),
+            ),
     );
   }
 
@@ -429,6 +491,9 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
                         Text(
                           _error ?? 'Không tìm thấy bài đăng.',
                           textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         OutlinedButton(
@@ -441,6 +506,7 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
                 )
               : _content(detail),
         ),
+        bottomNavigationBar: _buildBottomBar(detail),
       ),
     );
   }

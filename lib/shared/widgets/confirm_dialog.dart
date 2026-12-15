@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_colors.dart';
+
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
@@ -14,31 +16,47 @@ Future<bool> showConfirmDialog(
     barrierDismissible: false,
     builder: (dialogContext) {
       return Dialog(
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: AppColors.surface,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.dialog),
+          side: const BorderSide(color: AppColors.border, width: 1),
+        ),
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 title,
-                style: Theme.of(dialogContext).textTheme.headlineSmall,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
               ),
-
-              const SizedBox(height: 16),
-
-              Flexible(child: SingleChildScrollView(child: Text(message))),
-
-              const SizedBox(height: 28),
-
+              const SizedBox(height: 10),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Text(
+                    message,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: AppColors.textSecondary,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 48),
+                        minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                       ),
                       onPressed: () {
@@ -50,17 +68,15 @@ Future<bool> showConfirmDialog(
                       ),
                     ),
                   ),
-
-                  const SizedBox(width: 12),
-
+                  const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 48),
+                        minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         backgroundColor: destructive
-                            ? const Color(0xFFB3261E)
-                            : null,
+                            ? AppColors.dangerText
+                            : AppColors.primary,
                       ),
                       onPressed: () {
                         Navigator.pop(dialogContext, true);
