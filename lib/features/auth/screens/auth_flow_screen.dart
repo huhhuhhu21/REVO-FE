@@ -6,6 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
 import '../models/registration_verification.dart';
 import '../providers/auth_provider.dart';
 import '../services/auth_service.dart';
@@ -14,7 +17,6 @@ enum AuthMode { register, verify, forgot, reset, change }
 
 class AuthFlowScreen extends StatefulWidget {
   final AuthMode mode;
-
   final void Function(String? message) onBack;
 
   const AuthFlowScreen({super.key, required this.mode, required this.onBack});
@@ -48,8 +50,6 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
 
   String? _error;
   String? _info;
-
-  static const primaryColor = Color(0xFF17664E);
 
   @override
   void initState() {
@@ -89,18 +89,29 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     switch (_mode) {
       case AuthMode.register:
         return 'Tạo tài khoản';
-
       case AuthMode.verify:
         return 'Xác minh OTP';
-
       case AuthMode.forgot:
         return 'Quên mật khẩu';
-
       case AuthMode.reset:
         return 'Đặt lại mật khẩu';
-
       case AuthMode.change:
         return 'Đổi mật khẩu';
+    }
+  }
+
+  String get _cardHeading {
+    switch (_mode) {
+      case AuthMode.register:
+        return 'Đăng ký tài khoản';
+      case AuthMode.verify:
+        return 'Nhập mã xác minh';
+      case AuthMode.forgot:
+        return 'Khôi phục mật khẩu';
+      case AuthMode.reset:
+        return 'Đặt lại mật khẩu mới';
+      case AuthMode.change:
+        return 'Cập nhật mật khẩu';
     }
   }
 
@@ -108,16 +119,12 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     switch (_mode) {
       case AuthMode.register:
         return 'Đăng ký';
-
       case AuthMode.verify:
         return 'Xác minh';
-
       case AuthMode.forgot:
         return 'Gửi mã xác minh';
-
       case AuthMode.reset:
         return 'Đặt lại mật khẩu';
-
       case AuthMode.change:
         return 'Đổi mật khẩu';
     }
@@ -135,15 +142,12 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
 
   String _formatTime(int seconds) {
     final minutes = seconds ~/ 60;
-
     final remainder = (seconds % 60).toString().padLeft(2, '0');
-
     return '$minutes:$remainder';
   }
 
   String? _validateEmail(String? value) {
     final email = value?.trim() ?? '';
-
     final pattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
     if (!pattern.hasMatch(email) || email.length > 254) {
@@ -275,11 +279,8 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
 
           setState(() {
             _info = message;
-
             _resendAt = DateTime.now().add(const Duration(seconds: 60));
-
             _expiresAt = DateTime.now().add(const Duration(minutes: 5));
-
             _mode = AuthMode.reset;
           });
 
@@ -310,8 +311,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
             });
           }
 
-          // AuthGate tự chuyển về màn hình đăng nhập
-          // khi đổi mật khẩu thành công.
+          // AuthGate tự chuyển về màn hình đăng nhập khi đổi mật khẩu thành công.
           break;
       }
     });
@@ -337,9 +337,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
             _verification = result;
             _resendAt = result.resendAt;
             _expiresAt = result.expiresAt;
-
             _otp.clear();
-
             _info = 'Đã gửi lại mã xác minh.';
           });
         }
@@ -352,11 +350,8 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
 
         setState(() {
           _info = message;
-
           _resendAt = DateTime.now().add(const Duration(seconds: 60));
-
           _expiresAt = DateTime.now().add(const Duration(minutes: 5));
-
           _otp.clear();
         });
       }
@@ -365,6 +360,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
 
   Widget _field({
     required String label,
+    required String hint,
     required TextEditingController controller,
     required IconData icon,
     String? Function(String?)? validator,
@@ -374,43 +370,74 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     TextInputType? keyboardType,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: TextFormField(
-        key: ValueKey(label),
-        controller: controller,
-        enabled: !_busy,
-        readOnly: readOnly,
-        obscureText: password && !_showPassword,
-        keyboardType: keyboardType,
-        autocorrect: false,
-        enableSuggestions: !password,
-        validator: validator,
-        inputFormatters: otp
-            ? [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ]
-            : null,
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Icon(icon),
-          suffixIcon: password
-              ? IconButton(
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          setState(() {
-                            _showPassword = !_showPassword;
-                          });
-                        },
-                  icon: Icon(
-                    _showPassword
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          TextFormField(
+            key: ValueKey(label),
+            controller: controller,
+            enabled: !_busy,
+            readOnly: readOnly,
+            obscureText: password && !_showPassword,
+            keyboardType: keyboardType,
+            autocorrect: false,
+            enableSuggestions: !password,
+            validator: validator,
+            style: otp
+                ? AppTheme.tabularStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ).copyWith(letterSpacing: 4)
+                : TextStyle(
+                    fontSize: 14,
+                    color: readOnly
+                        ? AppColors.textSecondary
+                        : AppColors.textPrimary,
                   ),
-                )
-              : null,
-        ),
+            inputFormatters: otp
+                ? [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ]
+                : null,
+            decoration: InputDecoration(
+              hintText: hint,
+              fillColor: readOnly ? AppColors.lockedFill : AppColors.surface,
+              prefixIcon: Icon(icon),
+              suffixIcon: password
+                  ? IconButton(
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              setState(() {
+                                _showPassword = !_showPassword;
+                              });
+                            },
+                      icon: Icon(
+                        _showPassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    )
+                  : readOnly
+                  ? const Icon(Icons.lock_outline, size: 18)
+                  : null,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -419,23 +446,25 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     return Column(
       children: [
         _field(
-          label: _mode == AuthMode.register ? 'Mật khẩu' : 'Mật khẩu mới',
+          label: _mode == AuthMode.register
+              ? 'Mật khẩu (tối thiểu 8 ký tự)'
+              : 'Mật khẩu mới (tối thiểu 8 ký tự)',
+          hint: 'Nhập mật khẩu',
           controller: _password,
           icon: Icons.lock_outline,
           password: true,
           validator: _validatePassword,
         ),
-
         _field(
-          label: 'Nhập lại mật khẩu',
+          label: 'Xác nhận mật khẩu',
+          hint: 'Nhập lại mật khẩu',
           controller: _confirmPassword,
-          icon: Icons.lock_outline,
+          icon: Icons.lock_reset_outlined,
           password: true,
           validator: (value) {
             if (value != _password.text) {
               return 'Mật khẩu nhập lại không khớp.';
             }
-
             return null;
           },
         ),
@@ -446,6 +475,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
   Widget _otpField() {
     return _field(
       label: 'Mã OTP gồm 6 chữ số',
+      hint: '000000',
       controller: _otp,
       icon: Icons.pin_outlined,
       otp: true,
@@ -454,19 +484,45 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     );
   }
 
-  Widget _messageBox(String message, {bool isError = false}) {
+  Widget _messageBox(
+    String message, {
+    StatusTone tone = StatusTone.success,
+    IconData? icon,
+  }) {
+    final palette = AppColors.paletteFor(tone);
+    final resolvedIcon =
+        icon ??
+        switch (tone) {
+          StatusTone.danger => Icons.error_outline,
+          StatusTone.warning => Icons.info_outline,
+          _ => Icons.check_circle_outline,
+        };
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: isError ? const Color(0xFFFFE8E8) : const Color(0xFFE9F2E9),
-        borderRadius: BorderRadius.circular(12),
+        color: palette.background,
+        borderRadius: AppRadius.innerBorder,
+        border: Border.all(color: palette.border),
       ),
-      child: Text(
-        message,
-        style: TextStyle(
-          color: isError ? const Color(0xFFB3261E) : primaryColor,
-        ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(resolvedIcon, size: 18, color: palette.foreground),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: palette.foreground,
+                fontSize: 13,
+                height: 1.4,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -485,152 +541,261 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
           icon: const Icon(Icons.arrow_back),
         ),
         title: Text(_title),
-        backgroundColor: Colors.transparent,
       ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(
-                      Icons.verified_user_outlined,
-                      size: 64,
-                      color: primaryColor,
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    Text(
-                      _title,
-                      style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    if (_mode == AuthMode.register)
-                      _field(
-                        label: 'Họ và tên',
-                        controller: _name,
-                        icon: Icons.person_outline,
-                        validator: (value) {
-                          final name = value?.trim() ?? '';
-
-                          if (name.isEmpty || name.length > 120) {
-                            return 'Họ tên không hợp lệ.';
-                          }
-
-                          return null;
-                        },
-                      ),
-
-                    if (_mode == AuthMode.register ||
-                        _mode == AuthMode.forgot ||
-                        _mode == AuthMode.reset)
-                      _field(
-                        label: 'Địa chỉ email',
-                        controller: _email,
-                        icon: Icons.email_outlined,
-                        keyboardType: TextInputType.emailAddress,
-                        readOnly: _mode == AuthMode.reset,
-                        validator: _validateEmail,
-                      ),
-
-                    if (_mode == AuthMode.verify)
-                      _messageBox(
-                        'Nhập mã xác minh gửi tới '
-                        '${_verification?.maskedTarget ?? 'email đăng ký'}.',
-                      ),
-
-                    if (_info != null) _messageBox(_info!),
-
-                    if (hasOtp) ...[
-                      _otpField(),
-
-                      Text(
-                        expiresSeconds > 0
-                            ? 'Thời gian dự kiến còn lại: '
-                                  '${_formatTime(expiresSeconds)}'
-                            : 'Mã có thể đã hết hạn. '
-                                  'Vui lòng yêu cầu mã mới.',
+                    if (_mode != AuthMode.change) ...[
+                      const Text.rich(
+                        TextSpan(
+                          text: 'revo',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 32,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.8,
+                            height: 1.05,
+                          ),
+                          children: [
+                            TextSpan(
+                              text: '.',
+                              style: TextStyle(color: Color(0xFF2D9C78)),
+                            ),
+                          ],
+                        ),
                         textAlign: TextAlign.center,
                       ),
-
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Mua bán đồ dùng cá nhân tại TP.HCM',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
                       const SizedBox(height: 18),
                     ],
 
-                    if (_mode == AuthMode.change)
-                      _field(
-                        label: 'Mật khẩu hiện tại',
-                        controller: _currentPassword,
-                        icon: Icons.lock_outline,
-                        password: true,
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Vui lòng nhập mật khẩu hiện tại.';
-                          }
+                    RevoSectionCard(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            _cardHeading,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
 
-                          return null;
-                        },
-                      ),
+                          if (_mode == AuthMode.register)
+                            _field(
+                              label: 'Họ và tên',
+                              hint: 'Nhập họ và tên',
+                              controller: _name,
+                              icon: Icons.badge_outlined,
+                              validator: (value) {
+                                final name = value?.trim() ?? '';
+                                if (name.isEmpty || name.length > 120) {
+                                  return 'Họ tên không hợp lệ.';
+                                }
+                                return null;
+                              },
+                            ),
 
-                    if (_mode == AuthMode.register ||
-                        _mode == AuthMode.reset ||
-                        _mode == AuthMode.change)
-                      _passwordFields(),
+                          if (_mode == AuthMode.register ||
+                              _mode == AuthMode.forgot ||
+                              _mode == AuthMode.reset)
+                            _field(
+                              label: 'Email',
+                              hint: 'Nhập địa chỉ email',
+                              controller: _email,
+                              icon: Icons.email_outlined,
+                              keyboardType: TextInputType.emailAddress,
+                              readOnly: _mode == AuthMode.reset,
+                              validator: _validateEmail,
+                            ),
 
-                    if (_mode == AuthMode.change)
-                      _messageBox(
-                        'Sau khi đổi mật khẩu, bạn sẽ '
-                        'phải đăng nhập lại trên các thiết bị.',
-                      ),
+                          if (_mode == AuthMode.verify)
+                            _messageBox(
+                              'Nhập mã xác minh 6 chữ số gửi tới '
+                              '${_verification?.maskedTarget ?? 'email đăng ký'}.',
+                              tone: StatusTone.info,
+                              icon: Icons.mark_email_unread_outlined,
+                            ),
 
-                    if (_error != null) _messageBox(_error!, isError: true),
+                          if (_info != null) _messageBox(_info!),
 
-                    SizedBox(
-                      height: 54,
-                      child: FilledButton(
-                        onPressed: _busy ? null : _submit,
-                        child: _busy
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                          if (hasOtp) ...[
+                            _otpField(),
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 16),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: expiresSeconds > 0
+                                    ? AppColors.background
+                                    : AppColors.warningBg,
+                                borderRadius: AppRadius.innerBorder,
+                                border: Border.all(
+                                  color: expiresSeconds > 0
+                                      ? AppColors.border
+                                      : AppColors.warningBorder,
                                 ),
-                              )
-                            : Text(_buttonTitle),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.timer_outlined,
+                                    size: 16,
+                                    color: expiresSeconds > 0
+                                        ? AppColors.primary
+                                        : AppColors.warningText,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      expiresSeconds > 0
+                                          ? 'Thời gian còn lại: ${_formatTime(expiresSeconds)}'
+                                          : 'Mã có thể đã hết hạn. Vui lòng yêu cầu mã mới.',
+                                      textAlign: TextAlign.center,
+                                      style: AppTheme.tabularStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: expiresSeconds > 0
+                                            ? AppColors.textPrimary
+                                            : AppColors.warningText,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+
+                          if (_mode == AuthMode.change)
+                            _field(
+                              label: 'Mật khẩu hiện tại',
+                              hint: 'Nhập mật khẩu hiện tại',
+                              controller: _currentPassword,
+                              icon: Icons.lock_outline,
+                              password: true,
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return 'Vui lòng nhập mật khẩu hiện tại.';
+                                }
+                                return null;
+                              },
+                            ),
+
+                          if (_mode == AuthMode.register ||
+                              _mode == AuthMode.reset ||
+                              _mode == AuthMode.change)
+                            _passwordFields(),
+
+                          if (_mode == AuthMode.change)
+                            _messageBox(
+                              'Sau khi đổi mật khẩu, bạn sẽ phải đăng nhập lại trên các thiết bị.',
+                              tone: StatusTone.warning,
+                            ),
+
+                          if (_error != null)
+                            _messageBox(_error!, tone: StatusTone.danger),
+
+                          const SizedBox(height: 4),
+
+                          SizedBox(
+                            height: AppSpacing.buttonHeight,
+                            child: FilledButton(
+                              onPressed: _busy ? null : _submit,
+                              child: _busy
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(_buttonTitle),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
 
+                    if (_mode == AuthMode.register) ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text(
+                            'Đã có tài khoản?',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _busy ? null : () => widget.onBack(null),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text(
+                              'Đăng nhập',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+
                     if (hasOtp) ...[
                       const SizedBox(height: 12),
-
                       TextButton(
                         onPressed: _busy || resendSeconds > 0
                             ? null
                             : _resendOtp,
                         child: Text(
                           resendSeconds > 0
-                              ? 'Gửi lại mã sau '
-                                    '${resendSeconds}s'
+                              ? 'Gửi lại mã sau ${resendSeconds}s'
                               : 'Gửi lại mã xác minh',
+                          style: AppTheme.tabularStyle(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-
                       const Text(
-                        'Nếu chưa nhận được mã, hãy kiểm tra '
-                        'hộp thư và thư rác.',
+                        'Nếu chưa nhận được mã, hãy kiểm tra hộp thư và thư rác.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textMuted,
+                        ),
                       ),
                     ],
                   ],

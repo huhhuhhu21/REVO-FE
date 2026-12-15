@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../models/location_models.dart';
 import '../services/location_service.dart';
 
@@ -41,6 +43,12 @@ class WardPickerField extends StatelessWidget {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
+      ),
       builder: (_) =>
           _WardPickerSheet(selectedWard: value, initialWards: wards),
     );
@@ -63,7 +71,7 @@ class WardPickerField extends StatelessWidget {
       builder: (field) {
         return InkWell(
           onTap: enabled ? () => _openSheet(context, field) : null,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppRadius.inputBorder,
           child: InputDecorator(
             isEmpty: !hasValue,
             decoration: InputDecoration(
@@ -72,6 +80,7 @@ class WardPickerField extends StatelessWidget {
               prefixIcon: Icon(icon),
               errorText: field.errorText,
               enabled: enabled,
+              fillColor: enabled ? AppColors.surface : AppColors.lockedFill,
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -82,11 +91,14 @@ class WardPickerField extends StatelessWidget {
                         field.didChange(null);
                         onChanged(null);
                       },
-                      icon: const Icon(Icons.close, size: 20),
+                      icon: const Icon(Icons.close, size: 19),
                     ),
                   const Padding(
                     padding: EdgeInsets.only(right: 12),
-                    child: Icon(Icons.arrow_drop_down),
+                    child: Icon(
+                      Icons.expand_more,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -96,7 +108,9 @@ class WardPickerField extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: enabled ? null : Theme.of(context).disabledColor,
+                fontSize: 14,
+                fontWeight: hasValue ? FontWeight.w600 : FontWeight.w400,
+                color: enabled ? AppColors.textPrimary : AppColors.textMuted,
               ),
             ),
           ),
@@ -192,13 +206,25 @@ class _WardPickerSheetState extends State<_WardPickerSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
                     'Chọn Phường / Xã (TP.HCM)',
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Phạm vi phục vụ 102 phường/xã thuộc TP.HCM',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -221,7 +247,7 @@ class _WardPickerSheetState extends State<_WardPickerSheet> {
                                   _query = '';
                                 });
                               },
-                              icon: const Icon(Icons.close),
+                              icon: const Icon(Icons.close, size: 19),
                             ),
                     ),
                   ),
@@ -242,7 +268,10 @@ class _WardPickerSheetState extends State<_WardPickerSheet> {
                             Text(
                               _error!,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: Color(0xFFB3261E)),
+                              style: const TextStyle(
+                                color: AppColors.dangerText,
+                                fontSize: 13.5,
+                              ),
                             ),
                             const SizedBox(height: 12),
                             OutlinedButton(
@@ -257,53 +286,77 @@ class _WardPickerSheetState extends State<_WardPickerSheet> {
                   ? const Center(
                       child: Padding(
                         padding: EdgeInsets.all(24),
-                        child: Text('Không tìm thấy phường / xã phù hợp.'),
+                        child: Text(
+                          'Không tìm thấy phường / xã phù hợp.',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
                       ),
                     )
                   : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
                       itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (context, index) {
                         final ward = filtered[index];
                         final selected = ward.name == widget.selectedWard;
 
-                        return ListTile(
-                          title: Text(ward.name),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: ward.isInner
-                                      ? const Color(0xFFE9F2E9)
-                                      : const Color(0xFFFFF3E0),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  ward.zoneLabel,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: ward.isInner
-                                        ? const Color(0xFF17664E)
-                                        : const Color(0xFF946200),
-                                  ),
-                                ),
-                              ),
-                              if (selected) ...[
-                                const SizedBox(width: 8),
-                                const Icon(
-                                  Icons.check,
-                                  color: Color(0xFF17664E),
-                                ),
-                              ],
-                            ],
+                        return Material(
+                          color: selected
+                              ? AppColors.primarySoft
+                              : AppColors.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                            side: BorderSide(
+                              color: selected
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                              width: selected ? 1.5 : 1,
+                            ),
                           ),
-                          onTap: () => Navigator.pop(context, ward.name),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => Navigator.pop(context, ward.name),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 11,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      ward.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: selected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  StatusBadge(
+                                    label: ward.zoneLabel,
+                                    tone: ward.isInner
+                                        ? StatusTone.success
+                                        : StatusTone.warning,
+                                    showDot: false,
+                                  ),
+                                  if (selected) ...[
+                                    const SizedBox(width: 8),
+                                    const Icon(
+                                      Icons.check_circle,
+                                      size: 19,
+                                      color: AppColors.primary,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
                         );
                       },
                     ),

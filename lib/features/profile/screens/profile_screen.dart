@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../shared/widgets/confirm_dialog.dart';
+
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
+import '../../../shared/widgets/confirm_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../report/screens/my_reports_screen.dart';
 import '../models/user_profile.dart';
@@ -27,12 +32,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   String? _errorMessage;
 
-  static const primaryColor = Color(0xFF17664E);
-
   @override
   void initState() {
     super.initState();
-
     _loadProfile();
   }
 
@@ -95,80 +97,114 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await auth.logout();
   }
 
+  String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'R';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
   Widget _avatar(UserProfile profile) {
-    const placeholder = Icon(
-      Icons.person_outline,
-      size: 48,
-      color: primaryColor,
+    final fallback = Center(
+      child: Text(
+        _initials(profile.fullName),
+        style: const TextStyle(
+          color: AppColors.primary,
+          fontSize: 20,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
     );
 
     return Container(
-      width: 82,
-      height: 82,
+      width: 58,
+      height: 58,
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
         color: Colors.white,
       ),
-      child: ClipOval(
-        child: profile.avatarUrl != null && profile.avatarUrl!.isNotEmpty
-            ? Image.network(
-                profile.avatarUrl!,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return placeholder;
-                },
-              )
-            : placeholder,
-      ),
+      clipBehavior: Clip.antiAlias,
+      child: profile.avatarUrl != null && profile.avatarUrl!.isNotEmpty
+          ? Image.network(
+              profile.avatarUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => fallback,
+            )
+          : fallback,
     );
   }
 
   Widget _header(UserProfile profile) {
+    final statusLabel = profile.isRestricted
+        ? 'Tài khoản đang bị hạn chế'
+        : profile.status == 'ACTIVE'
+        ? 'Tài khoản đang hoạt động'
+        : profile.status;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: primaryColor,
-        borderRadius: BorderRadius.circular(24),
+        color: AppColors.primary,
+        borderRadius: AppRadius.cardBorder,
       ),
-      child: Column(
+      child: Row(
         children: [
           _avatar(profile),
-
-          const SizedBox(height: 16),
-
-          Text(
-            profile.fullName,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-
-          const SizedBox(height: 6),
-
-          Text(
-            profile.isAdmin ? 'Quản trị viên' : 'Thành viên Revo',
-            style: const TextStyle(color: Color(0xFFDCEDE1)),
-          ),
-
-          const SizedBox(height: 16),
-
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              profile.isRestricted
-                  ? 'Tài khoản đang bị hạn chế'
-                  : profile.status == 'ACTIVE'
-                  ? 'Tài khoản đang hoạt động'
-                  : profile.status,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.fullName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    height: 1.25,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  profile.isAdmin
+                      ? 'Quản trị viên Revo'
+                      : 'Thành viên Revo · TP.HCM',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: profile.isRestricted
+                        ? AppColors.warningBg
+                        : Colors.white.withValues(alpha: 0.2),
+                    borderRadius: AppRadius.pillBorder,
+                  ),
+                  child: Text(
+                    statusLabel,
+                    style: TextStyle(
+                      color: profile.isRestricted
+                          ? AppColors.warningText
+                          : Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -176,155 +212,174 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _contactTile({
+  Widget _sectionLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 8, left: 2),
+      child: Text(
+        text.toUpperCase(),
+        style: const TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+          color: AppColors.textSecondary,
+        ),
+      ),
+    );
+  }
+
+  Widget _infoRow({
     required IconData icon,
-    required String title,
-    required String? value,
-    required bool verified,
-    bool showVerification = true,
+    required String label,
+    required String value,
+    Widget? trailing,
+    bool tabular = false,
+    bool muted = false,
   }) {
-    return ListTile(
-      leading: Icon(icon, color: primaryColor),
-      title: Text(title),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          const SizedBox(height: 4),
-
-          Text(value ?? 'Chưa cập nhật'),
-
-          if (value != null && showVerification) ...[
-            const SizedBox(height: 4),
-
-            Text(
-              verified ? 'Đã xác minh' : 'Chưa xác minh',
-              style: TextStyle(
-                fontSize: 12,
-                color: verified ? primaryColor : Colors.grey,
-              ),
+          Icon(icon, size: 22, color: AppColors.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: tabular
+                      ? AppTheme.tabularStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: muted
+                              ? AppColors.textMuted
+                              : AppColors.textPrimary,
+                        )
+                      : TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: muted ? FontWeight.w400 : FontWeight.w600,
+                          color: muted
+                              ? AppColors.textMuted
+                              : AppColors.textPrimary,
+                          height: 1.35,
+                        ),
+                ),
+              ],
             ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing,
           ],
         ],
       ),
     );
   }
 
-  Widget _sectionTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 12),
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+  Widget _actionRow({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          children: [
+            Icon(icon, size: 21, color: AppColors.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.chevron_right,
+              size: 20,
+              color: AppColors.textMuted,
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _messageBox(String message) {
+  Widget _messageBox(String message, {StatusTone tone = StatusTone.warning}) {
+    final palette = AppColors.paletteFor(tone);
     return Container(
-      padding: const EdgeInsets.all(14),
-      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(top: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF1D6),
-        borderRadius: BorderRadius.circular(12),
+        color: palette.background,
+        borderRadius: AppRadius.innerBorder,
+        border: Border.all(color: palette.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.info_outline, color: Color(0xFF946200)),
-
+          Icon(
+            tone == StatusTone.danger
+                ? Icons.error_outline
+                : Icons.info_outline,
+            size: 18,
+            color: palette.foreground,
+          ),
           const SizedBox(width: 10),
-
-          Expanded(child: Text(message)),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: palette.foreground,
+                fontSize: 13,
+                height: 1.4,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _accountActions(UserProfile profile, AuthProvider auth) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _sectionTitle('Quản lý tài khoản'),
-
-        Card(
-          margin: EdgeInsets.zero,
-          color: Colors.white,
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.edit_outlined, color: primaryColor),
-                title: const Text('Chỉnh sửa hồ sơ'),
-                trailing: const Icon(Icons.chevron_right),
-                enabled: !auth.isLoading,
-                onTap: auth.isLoading
-                    ? null
-                    : () {
-                        setState(() {
-                          _isEditing = true;
-                        });
-                      },
-              ),
-
-              if (!profile.isAdmin) ...[
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.flag_outlined, color: primaryColor),
-                  title: const Text('Báo cáo & khiếu nại của tôi'),
-                  trailing: const Icon(Icons.chevron_right),
-                  enabled: !auth.isLoading,
-                  onTap: auth.isLoading
-                      ? null
-                      : () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const MyReportsScreen(),
-                            ),
-                          );
-                        },
-                ),
-              ],
-
-              const Divider(height: 1),
-
-              ListTile(
-                leading: const Icon(Icons.lock_outline, color: primaryColor),
-                title: const Text('Đổi mật khẩu'),
-                trailing: const Icon(Icons.chevron_right),
-                enabled: !auth.isLoading,
-                onTap: auth.isLoading ? null : widget.onChangePassword,
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 24),
-
-        _logoutButton(auth),
-
-        if (auth.errorMessage != null) _messageBox(auth.errorMessage!),
-      ],
-    );
-  }
-
   Widget _logoutButton(AuthProvider auth) {
-    return OutlinedButton.icon(
-      onPressed: auth.isLoading ? null : _logout,
-      style: OutlinedButton.styleFrom(
-        foregroundColor: const Color(0xFFB3261E),
-        side: const BorderSide(color: Color(0xFFB3261E)),
-        minimumSize: const Size.fromHeight(50),
+    return SizedBox(
+      height: AppSpacing.buttonHeight,
+      child: OutlinedButton.icon(
+        onPressed: auth.isLoading ? null : _logout,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: AppColors.surface,
+          foregroundColor: AppColors.dangerText,
+          side: const BorderSide(color: AppColors.dangerBorder),
+        ),
+        icon: const Icon(Icons.logout, size: 19),
+        label: Text(auth.isLoading ? 'Đang xử lý...' : 'Đăng xuất'),
       ),
-      icon: const Icon(Icons.logout),
-      label: Text(auth.isLoading ? 'Đang xử lý...' : 'Đăng xuất'),
     );
   }
 
   Widget _buildProfile(UserProfile profile, AuthProvider auth) {
+    final address = profile.fullAddress;
+
     return RefreshIndicator(
       onRefresh: _loadProfile,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
         children: [
           _header(profile),
 
@@ -340,54 +395,97 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'sử dụng các chức năng giao dịch.',
             ),
 
-          _sectionTitle('Thông tin liên hệ'),
+          _sectionLabel('Thông tin liên hệ & Địa chỉ TP.HCM'),
 
-          Card(
-            margin: EdgeInsets.zero,
-            color: Colors.white,
+          RevoSectionCard(
+            padding: EdgeInsets.zero,
             child: Column(
               children: [
-                _contactTile(
+                _infoRow(
                   icon: Icons.email_outlined,
-                  title: 'Email',
-                  value: profile.email,
-                  verified: profile.emailVerified,
+                  label: 'Email',
+                  value: profile.email ?? 'Chưa cập nhật',
+                  muted: profile.email == null,
+                  trailing: profile.email != null
+                      ? StatusBadge(
+                          label: profile.emailVerified
+                              ? 'Đã xác minh'
+                              : 'Chưa xác minh',
+                          tone: profile.emailVerified
+                              ? StatusTone.success
+                              : StatusTone.neutral,
+                          showDot: false,
+                        )
+                      : null,
                 ),
-
                 const Divider(height: 1),
-
-                _contactTile(
+                _infoRow(
                   icon: Icons.phone_outlined,
-                  title: 'Số điện thoại',
-                  value: profile.phone,
-                  verified: profile.phoneVerified,
-                  showVerification: false,
+                  label: 'Số điện thoại',
+                  value: profile.phone ?? 'Chưa cập nhật',
+                  tabular: profile.phone != null,
+                  muted: profile.phone == null,
+                ),
+                const Divider(height: 1),
+                _infoRow(
+                  icon: Icons.location_on_outlined,
+                  label: 'Địa chỉ nhận hàng',
+                  value: address.isEmpty ? 'Chưa cập nhật địa chỉ' : address,
+                  muted: address.isEmpty,
                 ),
               ],
             ),
           ),
 
-          _sectionTitle('Địa chỉ nhận hàng'),
+          _sectionLabel('Quản lý tài khoản'),
 
-          Card(
-            margin: EdgeInsets.zero,
-            color: Colors.white,
-            child: ListTile(
-              leading: const Icon(
-                Icons.location_on_outlined,
-                color: primaryColor,
-              ),
-              title: Text(
-                profile.fullAddress.isEmpty
-                    ? 'Chưa cập nhật địa chỉ'
-                    : profile.fullAddress,
-              ),
+          RevoSectionCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                _actionRow(
+                  icon: Icons.edit_outlined,
+                  label: 'Chỉnh sửa hồ sơ',
+                  onTap: auth.isLoading
+                      ? null
+                      : () {
+                          setState(() {
+                            _isEditing = true;
+                          });
+                        },
+                ),
+                if (!profile.isAdmin) ...[
+                  const Divider(height: 1),
+                  _actionRow(
+                    icon: Icons.flag_outlined,
+                    label: 'Báo cáo & khiếu nại của tôi',
+                    onTap: auth.isLoading
+                        ? null
+                        : () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const MyReportsScreen(),
+                              ),
+                            );
+                          },
+                  ),
+                ],
+                const Divider(height: 1),
+                _actionRow(
+                  icon: Icons.lock_outline,
+                  label: 'Đổi mật khẩu',
+                  onTap: auth.isLoading ? null : widget.onChangePassword,
+                ),
+              ],
             ),
           ),
 
-          _accountActions(profile, auth),
+          const SizedBox(height: 18),
 
-          const SizedBox(height: 24),
+          _logoutButton(auth),
+
+          if (auth.errorMessage != null)
+            _messageBox(auth.errorMessage!, tone: StatusTone.danger),
         ],
       ),
     );
@@ -427,7 +525,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-
       body: SafeArea(
         child: _isLoading
             ? const Center(child: CircularProgressIndicator())
@@ -438,25 +535,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.cloud_off_outlined, size: 56),
-
-                      const SizedBox(height: 16),
-
-                      Text(_errorMessage!, textAlign: TextAlign.center),
-
-                      const SizedBox(height: 20),
-
+                      const Icon(
+                        Icons.cloud_off_outlined,
+                        size: 52,
+                        color: AppColors.textMuted,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        _errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 18),
                       FilledButton(
                         onPressed: _loadProfile,
                         child: const Text('Thử lại'),
                       ),
-
-                      const SizedBox(height: 20),
-
+                      const SizedBox(height: 16),
                       _logoutButton(auth),
-
                       if (auth.errorMessage != null)
-                        _messageBox(auth.errorMessage!),
+                        _messageBox(
+                          auth.errorMessage!,
+                          tone: StatusTone.danger,
+                        ),
                     ],
                   ),
                 ),

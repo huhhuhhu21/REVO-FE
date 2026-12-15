@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../location/models/location_models.dart';
 import '../../location/services/location_service.dart';
@@ -353,7 +357,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
           'imageId': image.existing!.id
         else
           'uploadToken': image.ticket!.uploadToken,
-
         'sortOrder': index + 1,
       };
     });
@@ -431,9 +434,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
           );
 
       final suggestedPrice = result.listedPrice;
-
       final validPrice = suggestedPrice != null && suggestedPrice > 0;
-
       final validCondition =
           result.itemCondition == 'NEW' || result.itemCondition == 'USED';
 
@@ -586,430 +587,595 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     }
   }
 
-  Widget _field({
-    required String label,
-    required TextEditingController controller,
-    required int maxLength,
-    bool price = false,
-    int lines = 1,
-  }) {
+  Widget _fieldLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: TextFormField(
-        controller: controller,
-        enabled: !_busy && !_saveUncertain,
-        maxLength: maxLength,
-        maxLines: lines,
-        keyboardType: price ? TextInputType.number : TextInputType.text,
-        decoration: InputDecoration(
-          labelText: label,
-          suffixText: price ? 'đ' : null,
-          alignLabelWithHint: lines > 1,
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textSecondary,
         ),
-        validator: (value) {
-          final text = value?.trim() ?? '';
-
-          if (text.isEmpty) {
-            return 'Vui lòng nhập $label.';
-          }
-
-          if (price) {
-            final amount = int.tryParse(text);
-
-            if (amount == null || amount <= 0) {
-              return 'Giá phải là số nguyên dương.';
-            }
-          }
-
-          return null;
-        },
       ),
     );
   }
 
-  Widget _imageTile(int index) {
-    final image = _images[index];
-
-    return SizedBox(
-      width: 110,
-      height: 110,
-      child: Stack(
-        fit: StackFit.expand,
+  Widget _field({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    required int maxLength,
+    bool price = false,
+    int lines = 1,
+    double bottomSpacing = 14,
+  }) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomSpacing),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: image.local != null
-                ? Image.file(
-                    File(image.local!.path),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) {
-                      return const Center(child: Icon(Icons.broken_image));
-                    },
+          _fieldLabel(label),
+          TextFormField(
+            controller: controller,
+            enabled: !_busy && !_saveUncertain,
+            maxLength: maxLength,
+            maxLines: lines,
+            keyboardType: price ? TextInputType.number : TextInputType.text,
+            style: price
+                ? AppTheme.tabularStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
                   )
-                : ListingPhoto(url: image.existing!.url),
+                : const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+            decoration: InputDecoration(
+              hintText: hint,
+              suffixText: price ? 'đ' : null,
+              suffixStyle: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary,
+              ),
+              counterText: lines > 1 ? null : '',
+              alignLabelWithHint: lines > 1,
+            ),
+            validator: (value) {
+              final text = value?.trim() ?? '';
+
+              if (text.isEmpty) {
+                return 'Vui lòng nhập $label.';
+              }
+
+              if (price) {
+                final amount = int.tryParse(text);
+                if (amount == null || amount <= 0) {
+                  return 'Giá phải là số nguyên dương.';
+                }
+              }
+
+              return null;
+            },
           ),
-
-          if (index == 0)
-            Positioned(
-              left: 5,
-              bottom: 5,
-              child: Container(
-                padding: const EdgeInsets.all(5),
-                color: const Color(0xFF17664E),
-                child: const Text(
-                  'Ảnh bìa',
-                  style: TextStyle(color: Colors.white, fontSize: 10),
-                ),
-              ),
-            ),
-
-          Positioned(
-            right: 2,
-            top: 2,
-            child: IconButton(
-              style: IconButton.styleFrom(
-                backgroundColor: Colors.black54,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(30, 30),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              onPressed: _busy || _saveUncertain
-                  ? null
-                  : () {
-                      setState(() {
-                        _images.removeAt(index);
-                      });
-                    },
-              icon: const Icon(Icons.close, size: 18),
-            ),
-          ),
-
-          if (index > 0)
-            Positioned(
-              right: 2,
-              bottom: 2,
-              child: IconButton(
-                tooltip: 'Đặt làm ảnh bìa',
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.black54,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(30, 30),
-                  padding: EdgeInsets.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: _busy || _saveUncertain
-                    ? null
-                    : () {
-                        setState(() {
-                          final item = _images.removeAt(index);
-                          _images.insert(0, item);
-                        });
-                      },
-                icon: const Icon(Icons.star_outline, size: 18),
-              ),
-            ),
         ],
       ),
     );
   }
 
-  Widget _imageSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Hình ảnh sản phẩm (${_images.length}/8)',
-          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+  Widget _imageSlot(int index, bool disabled) {
+    final image = _images[index];
+    final isCover = index == 0;
+
+    return GestureDetector(
+      onTap: disabled || isCover
+          ? null
+          : () {
+              setState(() {
+                final item = _images.removeAt(index);
+                _images.insert(0, item);
+              });
+              _showMessage('Đã đặt làm ảnh bìa.');
+            },
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.innerBorder,
+          border: Border.all(
+            color: isCover ? AppColors.primary : AppColors.border,
+            width: isCover ? 1.5 : 1,
+          ),
         ),
-
-        const SizedBox(height: 8),
-
-        const Text(
-          'Từ 1–8 ảnh, tối đa 3 MB mỗi ảnh. '
-          'Ảnh đầu tiên được sử dụng làm ảnh bìa.',
-        ),
-
-        const SizedBox(height: 16),
-
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            for (int i = 0; i < _images.length; i++) _imageTile(i),
-
-            if (_images.length < 8)
-              SizedBox(
-                width: 110,
-                height: 110,
-                child: OutlinedButton(
-                  onPressed: _busy || _saveUncertain ? null : _pickImages,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.all(8),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+            image.local != null
+                ? Image.file(
+                    File(image.local!.path),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Center(
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: AppColors.textMuted,
+                      ),
                     ),
+                  )
+                : ListingPhoto(url: image.existing!.url),
+            if (isCover)
+              Positioned(
+                left: 4,
+                right: 4,
+                bottom: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
                   ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add_photo_alternate_outlined),
-                      SizedBox(height: 8),
-                      Text('Thêm ảnh'),
-                    ],
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: const Text(
+                    'Ảnh bìa',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
+            Positioned(
+              right: 3,
+              top: 3,
+              child: Material(
+                color: AppColors.textPrimary.withValues(alpha: 0.7),
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: disabled
+                      ? null
+                      : () {
+                          setState(() {
+                            _images.removeAt(index);
+                          });
+                        },
+                  child: const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: Icon(Icons.close, size: 14, color: Colors.white),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
-      ],
+      ),
+    );
+  }
+
+  Widget _addPhotoSlot(bool disabled) {
+    return Material(
+      color: AppColors.background,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.innerBorder,
+        side: const BorderSide(color: AppColors.borderStrong, width: 1.2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: disabled ? null : _pickImages,
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.add_photo_alternate_outlined,
+              size: 22,
+              color: AppColors.primary,
+            ),
+            SizedBox(height: 3),
+            Text(
+              'Thêm ảnh',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _conditionButton({
+    required String value,
+    required String label,
+    required bool disabled,
+  }) {
+    final selected = _condition == value;
+
+    return Material(
+      color: selected ? AppColors.primary : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(
+          color: selected ? AppColors.primary : AppColors.border,
+          width: 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: disabled
+            ? null
+            : () {
+                setState(() {
+                  _condition = value;
+                });
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? Colors.white : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   Widget _editor() {
     final disabled = _busy || _saveUncertain;
+    final slotCount = _images.length + (_images.length < 8 ? 1 : 0);
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
       child: Form(
         key: _formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _imageSection(),
-
-            const SizedBox(height: 24),
-
-            _field(
-              label: 'Mô tả sản phẩm',
-              controller: _description,
-              maxLength: 2000,
-              lines: 5,
-            ),
-
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE9F2E9),
-                borderRadius: BorderRadius.circular(16),
+            // Khối chọn ảnh 1–8 ảnh
+            RevoSectionCard(
+              title: 'Hình ảnh (${_images.length}/8)',
+              icon: Icons.photo_library_outlined,
+              trailing: const Text(
+                'Tối đa 3 MB/ảnh',
+                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.auto_awesome, color: Color(0xFF17664E)),
-
-                      SizedBox(width: 8),
-
-                      Text(
-                        'Revo AI',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF17664E),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  const Text('Gợi ý thông tin sản phẩm từ ảnh và mô tả.'),
-
-                  const SizedBox(height: 12),
-
-                  OutlinedButton.icon(
-                    onPressed: disabled ? null : _suggest,
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Tạo gợi ý bằng AI'),
-                  ),
-
-                  if (_aiWarnings.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFF8E1),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFFFE082)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Lưu ý từ AI:',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF946200),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          for (final warning in _aiWarnings)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                '• $warning',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Color(0xFF795500),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                  const Text(
+                    'Ảnh đầu tiên là ảnh bìa. Chạm vào ảnh khác để đổi làm ảnh bìa.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 10),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: slotCount,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                          childAspectRatio: 1,
+                        ),
+                    itemBuilder: (_, index) {
+                      if (index < _images.length) {
+                        return _imageSlot(index, disabled);
+                      }
+                      return _addPhotoSlot(disabled);
+                    },
+                  ),
                 ],
               ),
             ),
 
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
 
-            _field(
-              label: 'Tiêu đề sản phẩm',
-              controller: _title,
-              maxLength: 100,
-            ),
-
-            DropdownButtonFormField<int>(
-              key: ValueKey('category-$_categoryId'),
-              initialValue: _categoryId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Danh mục'),
-              items: _categories.map((category) {
-                final inactive = category.status == 'INACTIVE';
-
-                return DropdownMenuItem(
-                  value: category.id,
-                  enabled: !inactive,
-                  child: Text(
-                    inactive
-                        ? '${category.name} (Ngừng sử dụng)'
-                        : category.name,
-                    overflow: TextOverflow.ellipsis,
+            // Mô tả + Hộp Revo AI
+            RevoSectionCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _field(
+                    label: 'Mô tả sản phẩm',
+                    hint: 'Mô tả tình trạng, phụ kiện đi kèm, thời gian sử dụng...',
+                    controller: _description,
+                    maxLength: 2000,
+                    lines: 4,
+                    bottomSpacing: 12,
                   ),
-                );
-              }).toList(),
-              onChanged: disabled
-                  ? null
-                  : (value) {
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.successBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome,
+                                  size: 19,
+                                  color: AppColors.primary,
+                                ),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Revo AI',
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            OutlinedButton(
+                              onPressed: disabled ? null : _suggest,
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: AppColors.surface,
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              child: const Text('Tạo gợi ý bằng AI'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Tự động gợi ý tiêu đề, danh mục, giá tham khảo và tình trạng từ ảnh & mô tả.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                        if (_aiWarnings.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: AppColors.warningBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppColors.warningBorder,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Lưu ý từ AI:',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.warningText,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                for (final warning in _aiWarnings)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      '• $warning',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: AppColors.warningText,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Thông tin chi tiết & Địa điểm TP.HCM
+            RevoSectionCard(
+              title: 'Thông tin sản phẩm',
+              icon: Icons.inventory_2_outlined,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _field(
+                    label: 'Tiêu đề sản phẩm',
+                    hint: 'VD: MacBook Air M1 8GB/256GB Xám',
+                    controller: _title,
+                    maxLength: 100,
+                  ),
+                  _fieldLabel('Danh mục'),
+                  DropdownButtonFormField<int>(
+                    key: ValueKey('category-$_categoryId'),
+                    initialValue: _categoryId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      hintText: 'Chọn danh mục sản phẩm',
+                    ),
+                    items: _categories.map((category) {
+                      final inactive = category.status == 'INACTIVE';
+
+                      return DropdownMenuItem(
+                        value: category.id,
+                        enabled: !inactive,
+                        child: Text(
+                          inactive
+                              ? '${category.name} (Ngừng sử dụng)'
+                              : category.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: disabled
+                        ? null
+                        : (value) {
+                            setState(() {
+                              _categoryId = value;
+                            });
+                          },
+                    validator: (value) {
+                      return value == null ? 'Vui lòng chọn danh mục.' : null;
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  _field(
+                    label: 'Giá niêm yết',
+                    hint: 'Nhập giá bán',
+                    controller: _price,
+                    maxLength: 19,
+                    price: true,
+                  ),
+                  _fieldLabel('Tình trạng sản phẩm'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _conditionButton(
+                          value: 'USED',
+                          label: 'Đã qua sử dụng',
+                          disabled: disabled,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _conditionButton(
+                          value: 'NEW',
+                          label: 'Mới',
+                          disabled: disabled,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  _fieldLabel('Tỉnh / Thành phố'),
+                  InputDecorator(
+                    decoration: const InputDecoration(
+                      fillColor: AppColors.lockedFill,
+                      prefixIcon: Icon(Icons.location_city_outlined),
+                      suffixIcon: Icon(Icons.lock_outline, size: 18),
+                    ),
+                    child: Text(
+                      _selectedProvince,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _fieldLabel('Phường / Xã bán hàng (TP.HCM)'),
+                  WardPickerField(
+                    value: _selectedWard,
+                    wards: _wards.isEmpty ? null : _wards,
+                    label: 'Phường / Xã',
+                    hintText: 'Chọn phường / xã tại TP.HCM',
+                    enabled: !disabled,
+                    onChanged: (ward) {
                       setState(() {
-                        _categoryId = value;
+                        _selectedWard = ward;
+                        if (ward != null && ward.trim().isNotEmpty) {
+                          _selectedProvince = kHcmProvince;
+                        }
                       });
                     },
-              validator: (value) {
-                return value == null ? 'Vui lòng chọn danh mục.' : null;
-              },
-            ),
-
-            const SizedBox(height: 20),
-
-            _field(
-              label: 'Giá niêm yết',
-              controller: _price,
-              maxLength: 19,
-              price: true,
-            ),
-
-            DropdownButtonFormField<String>(
-              key: ValueKey('condition-$_condition'),
-              initialValue: _condition,
-              decoration: const InputDecoration(
-                labelText: 'Tình trạng sản phẩm',
-              ),
-              items: const [
-                DropdownMenuItem(value: 'NEW', child: Text('Mới')),
-                DropdownMenuItem(value: 'USED', child: Text('Đã qua sử dụng')),
-              ],
-              onChanged: disabled
-                  ? null
-                  : (value) {
-                      setState(() {
-                        _condition = value!;
-                      });
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Vui lòng chọn Phường / Xã.';
+                      }
+                      return null;
                     },
-            ),
-
-            const SizedBox(height: 24),
-
-            const Text(
-              'Địa điểm sản phẩm',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-
-            const SizedBox(height: 16),
-
-            InputDecorator(
-              decoration: const InputDecoration(
-                labelText: 'Tỉnh / Thành phố',
-                prefixIcon: Icon(Icons.location_city_outlined),
-                suffixIcon: Icon(Icons.lock_outline),
-              ),
-              child: Text(_selectedProvince),
-            ),
-
-            const SizedBox(height: 18),
-
-            Padding(
-              padding: const EdgeInsets.only(bottom: 18),
-              child: WardPickerField(
-                value: _selectedWard,
-                wards: _wards.isEmpty ? null : _wards,
-                label: 'Phường / Xã',
-                hintText: 'Chọn phường / xã tại TP.HCM',
-                enabled: !disabled,
-                onChanged: (ward) {
-                  setState(() {
-                    _selectedWard = ward;
-                    if (ward != null && ward.trim().isNotEmpty) {
-                      _selectedProvince = kHcmProvince;
-                    }
-                  });
-                },
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Vui lòng chọn Phường / Xã.';
-                  }
-                  return null;
-                },
+                  ),
+                ],
               ),
             ),
 
-            if (_error != null)
+            if (_error != null) ...[
+              const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFE8E8),
-                  borderRadius: BorderRadius.circular(12),
+                  color: AppColors.dangerBg,
+                  borderRadius: AppRadius.innerBorder,
+                  border: Border.all(color: AppColors.dangerBorder),
                 ),
-                child: Text(
-                  _error!,
-                  style: const TextStyle(color: Color(0xFFB3261E)),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      size: 18,
+                      color: AppColors.dangerText,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: AppColors.dangerText,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-
-            if (_busy) ...[
-              const SizedBox(height: 18),
-
-              const LinearProgressIndicator(),
-
-              const SizedBox(height: 8),
-
-              Text(_progress, textAlign: TextAlign.center),
             ],
 
-            const SizedBox(height: 24),
-
-            SizedBox(
-              height: 54,
-              child: FilledButton(
-                onPressed: disabled ? null : _save,
-                child: Text(_isEditing ? 'Lưu thay đổi' : 'Đăng bán'),
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              RevoSectionCard(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  children: [
+                    const LinearProgressIndicator(),
+                    const SizedBox(height: 8),
+                    Text(
+                      _progress,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-
-            const SizedBox(height: 24),
+            ],
           ],
         ),
       ),
@@ -1018,6 +1184,8 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final disabled = _busy || _saveUncertain;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -1025,7 +1193,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
           _leave();
         }
       },
-
       child: Scaffold(
         appBar: AppBar(
           title: Text(_isEditing ? 'Chỉnh sửa bài đăng' : 'Đăng bán sản phẩm'),
@@ -1034,7 +1201,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
             icon: const Icon(Icons.arrow_back),
           ),
         ),
-
         body: SafeArea(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -1042,35 +1208,66 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.info_outline, size: 56),
-
-                        const SizedBox(height: 16),
-
-                        Text(
-                          _error ?? 'Không thể mở biểu mẫu.',
-                          textAlign: TextAlign.center,
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        OutlinedButton(
-                          onPressed: _initialize,
-                          child: const Text('Kiểm tra lại'),
-                        ),
-
-                        TextButton(
-                          onPressed: _leave,
-                          child: const Text('Quay lại'),
-                        ),
-                      ],
+                    child: RevoSectionCard(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.info_outline,
+                            size: 48,
+                            color: AppColors.warningText,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _error ?? 'Không thể mở biểu mẫu.',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textSecondary,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          OutlinedButton(
+                            onPressed: _initialize,
+                            child: const Text('Kiểm tra lại'),
+                          ),
+                          const SizedBox(height: 6),
+                          TextButton(
+                            onPressed: _leave,
+                            child: const Text('Quay lại'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 )
               : _editor(),
         ),
+        bottomNavigationBar: _ready
+            ? StickyBottomBar(
+                primary: FilledButton.icon(
+                  onPressed: disabled ? null : _save,
+                  icon: _busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          _isEditing
+                              ? Icons.save_outlined
+                              : Icons.publish_outlined,
+                          size: 19,
+                        ),
+                  label: Text(_isEditing ? 'Lưu thay đổi' : 'Đăng bán'),
+                ),
+              )
+            : null,
       ),
     );
   }

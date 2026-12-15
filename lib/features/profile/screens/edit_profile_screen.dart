@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../../shared/widgets/confirm_dialog.dart';
+
 import '../../../core/network/api_error.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
+import '../../../core/widgets/sticky_bottom_bar.dart';
+import '../../../shared/widgets/confirm_dialog.dart';
 import '../../location/models/location_models.dart';
 import '../../location/widgets/ward_picker_field.dart';
 import '../models/user_profile.dart';
@@ -44,7 +49,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final profile = widget.profile;
 
     _nameController = TextEditingController(text: profile.fullName);
-
     _phoneController = TextEditingController(text: profile.phone ?? '');
 
     _selectedProvince = profile.province;
@@ -58,14 +62,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _nameController.dispose();
     _phoneController.dispose();
     _addressController.dispose();
-
     super.dispose();
   }
 
   // Chuyển chuỗi rỗng thành null.
   String? _nullableText(String value) {
     final text = value.trim();
-
     return text.isEmpty ? null : text;
   }
 
@@ -119,7 +121,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Bạn chưa thay đổi thông tin.')),
       );
-
       return;
     }
 
@@ -177,29 +178,51 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
+  Widget _fieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textSecondary,
+        ),
+      ),
+    );
+  }
+
   Widget _field({
     required String label,
+    required String hint,
     required TextEditingController controller,
     required IconData icon,
     required int maxLength,
     TextInputType? keyboardType,
     String? Function(String?)? validator,
     int maxLines = 1,
+    double bottomSpacing = 14,
   }) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: TextFormField(
-        controller: controller,
-        enabled: !_isSaving,
-        keyboardType: keyboardType,
-        maxLength: maxLength,
-        maxLines: maxLines,
-        validator: validator,
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Icon(icon),
-          counterText: '',
-        ),
+      padding: EdgeInsets.only(bottom: bottomSpacing),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(label),
+          TextFormField(
+            controller: controller,
+            enabled: !_isSaving,
+            keyboardType: keyboardType,
+            maxLength: maxLength,
+            maxLines: maxLines,
+            validator: validator,
+            decoration: InputDecoration(
+              hintText: hint,
+              prefixIcon: Icon(icon),
+              counterText: '',
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -223,190 +246,216 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'Thông tin cá nhân',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  _field(
-                    label: 'Họ và tên',
-                    controller: _nameController,
+                  RevoSectionCard(
+                    title: 'Thông tin cá nhân',
                     icon: Icons.person_outline,
-                    maxLength: 120,
-                    validator: (value) {
-                      if (value == null || value.trim().isEmpty) {
-                        return 'Vui lòng nhập họ và tên.';
-                      }
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _field(
+                          label: 'Họ và tên',
+                          hint: 'Nhập họ và tên',
+                          controller: _nameController,
+                          icon: Icons.badge_outlined,
+                          maxLength: 120,
+                          validator: (value) {
+                            if (value == null || value.trim().isEmpty) {
+                              return 'Vui lòng nhập họ và tên.';
+                            }
+                            return null;
+                          },
+                        ),
 
-                      return null;
-                    },
-                  ),
+                        // Email chỉ được xem, không chỉnh sửa.
+                        _fieldLabel('Email'),
+                        InputDecorator(
+                          decoration: const InputDecoration(
+                            fillColor: AppColors.lockedFill,
+                            prefixIcon: Icon(Icons.email_outlined),
+                            suffixIcon: Icon(Icons.lock_outline, size: 18),
+                          ),
+                          child: Text(
+                            widget.profile.email ?? 'Chưa cập nhật email',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        const Text(
+                          'Hiện chưa hỗ trợ thay đổi email.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
 
-                  // Email chỉ được xem, không chỉnh sửa.
-                  InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined),
-                      suffixIcon: Icon(Icons.lock_outline),
-                    ),
-                    child: Text(widget.profile.email ?? 'Chưa cập nhật email'),
-                  ),
+                        _field(
+                          label: 'Số điện thoại',
+                          hint: 'VD: 0908456789',
+                          controller: _phoneController,
+                          icon: Icons.phone_outlined,
+                          maxLength: 20,
+                          keyboardType: TextInputType.phone,
+                          bottomSpacing: 0,
+                          validator: (value) {
+                            final phone = value?.trim() ?? '';
 
-                  const SizedBox(height: 8),
+                            if (phone.isEmpty) {
+                              if (widget.profile.email == null) {
+                                return 'Tài khoản cần ít nhất một liên hệ.';
+                              }
+                              return null;
+                            }
 
-                  const Text(
-                    'Hiện chưa hỗ trợ thay đổi email.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
+                            final pattern = RegExp(r'^(0\d{9}|\+84\d{9})$');
 
-                  const SizedBox(height: 24),
+                            if (!pattern.hasMatch(phone)) {
+                              return 'Số điện thoại không hợp lệ.';
+                            }
 
-                  _field(
-                    label: 'Số điện thoại',
-                    controller: _phoneController,
-                    icon: Icons.phone_outlined,
-                    maxLength: 20,
-                    keyboardType: TextInputType.phone,
-                    validator: (value) {
-                      final phone = value?.trim() ?? '';
-
-                      if (phone.isEmpty) {
-                        if (widget.profile.email == null) {
-                          return 'Tài khoản cần ít nhất một liên hệ.';
-                        }
-
-                        return null;
-                      }
-
-                      final pattern = RegExp(r'^(0\d{9}|\+84\d{9})$');
-
-                      if (!pattern.hasMatch(phone)) {
-                        return 'Số điện thoại không hợp lệ.';
-                      }
-
-                      return null;
-                    },
-                  ),
-
-                  const Divider(),
-
-                  const SizedBox(height: 20),
-
-                  const Text(
-                    'Địa chỉ nhận hàng',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                  ),
-
-                  const SizedBox(height: 8),
-
-                  const Text(
-                    'Thông tin này được sử dụng khi '
-                    'bạn gửi yêu cầu mua sản phẩm.',
-                    style: TextStyle(color: Color(0xFF66756B)),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  InputDecorator(
-                    decoration: const InputDecoration(
-                      labelText: 'Tỉnh / Thành phố',
-                      prefixIcon: Icon(Icons.location_city_outlined),
-                      suffixIcon: Icon(Icons.lock_outline),
-                    ),
-                    child: Text(
-                      _selectedWard != null
-                          ? (_selectedProvince ?? kHcmProvince)
-                          : 'Chưa chọn (chỉ hỗ trợ $kHcmProvince)',
-                      style: TextStyle(
-                        color: _selectedWard != null
-                            ? null
-                            : const Color(0xFF66756B),
-                      ),
+                            return null;
+                          },
+                        ),
+                      ],
                     ),
                   ),
 
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 12),
 
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 18),
-                    child: WardPickerField(
-                      value: _selectedWard,
-                      label: 'Phường / Xã',
-                      hintText: 'Chọn phường / xã tại TP.HCM',
-                      enabled: !_isSaving,
-                      allowClear: true,
-                      onChanged: (ward) {
-                        setState(() {
-                          if (ward == null || ward.trim().isEmpty) {
-                            _selectedWard = null;
-                            _selectedProvince = null;
-                          } else {
-                            _selectedWard = ward.trim();
-                            _selectedProvince = kHcmProvince;
-                          }
-                        });
-                      },
+                  RevoSectionCard(
+                    title: 'Địa chỉ nhận hàng',
+                    icon: Icons.location_on_outlined,
+                    trailing: const StatusBadge(
+                      label: 'TP.HCM',
+                      tone: StatusTone.success,
+                      showDot: false,
                     ),
-                  ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Text(
+                          'Thông tin này được sử dụng khi bạn gửi yêu cầu mua sản phẩm.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
 
-                  _field(
-                    label: 'Số nhà, tên đường',
-                    controller: _addressController,
-                    icon: Icons.home_outlined,
-                    maxLength: 255,
-                    maxLines: 2,
+                        _fieldLabel('Tỉnh / Thành phố'),
+                        InputDecorator(
+                          decoration: const InputDecoration(
+                            fillColor: AppColors.lockedFill,
+                            prefixIcon: Icon(Icons.location_city_outlined),
+                            suffixIcon: Icon(Icons.lock_outline, size: 18),
+                          ),
+                          child: Text(
+                            _selectedWard != null
+                                ? (_selectedProvince ?? kHcmProvince)
+                                : 'Chưa chọn (chỉ hỗ trợ $kHcmProvince)',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: _selectedWard != null
+                                  ? AppColors.textSecondary
+                                  : AppColors.textMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        _fieldLabel('Phường / Xã (TP.HCM)'),
+                        WardPickerField(
+                          value: _selectedWard,
+                          label: 'Phường / Xã',
+                          hintText: 'Chọn phường / xã tại TP.HCM',
+                          enabled: !_isSaving,
+                          allowClear: true,
+                          onChanged: (ward) {
+                            setState(() {
+                              if (ward == null || ward.trim().isEmpty) {
+                                _selectedWard = null;
+                                _selectedProvince = null;
+                              } else {
+                                _selectedWard = ward.trim();
+                                _selectedProvince = kHcmProvince;
+                              }
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 14),
+
+                        _field(
+                          label: 'Số nhà, tên đường',
+                          hint: 'Nhập số nhà, tên đường',
+                          controller: _addressController,
+                          icon: Icons.home_outlined,
+                          maxLength: 255,
+                          maxLines: 2,
+                          bottomSpacing: 0,
+                        ),
+                      ],
+                    ),
                   ),
 
                   if (_errorMessage != null) ...[
-                    const SizedBox(height: 8),
-
+                    const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFE8E8),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppColors.dangerBg,
+                        borderRadius: AppRadius.innerBorder,
+                        border: Border.all(color: AppColors.dangerBorder),
                       ),
-                      child: Text(
-                        _errorMessage!,
-                        style: const TextStyle(color: Color(0xFFB3261E)),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.error_outline,
+                            size: 18,
+                            color: AppColors.dangerText,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _errorMessage!,
+                              style: const TextStyle(
+                                color: AppColors.dangerText,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
-
-                  const SizedBox(height: 24),
-
-                  SizedBox(
-                    height: 54,
-                    child: FilledButton(
-                      onPressed: _isSaving ? null : _save,
-                      child: _isSaving
-                          ? const SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text(
-                              'Lưu thay đổi',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
                 ],
               ),
             ),
+          ),
+        ),
+        bottomNavigationBar: StickyBottomBar(
+          primary: FilledButton(
+            onPressed: _isSaving ? null : _save,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text('Lưu thay đổi'),
           ),
         ),
       ),

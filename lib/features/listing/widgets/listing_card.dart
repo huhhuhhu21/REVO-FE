@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../models/listing_models.dart';
 
 class ListingPhoto extends StatelessWidget {
@@ -11,9 +14,13 @@ class ListingPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const placeholder = ColoredBox(
-      color: Color(0xFFE9F2E9),
+      color: AppColors.primarySoft,
       child: Center(
-        child: Icon(Icons.image_outlined, size: 42, color: Color(0xFF879D90)),
+        child: Icon(
+          Icons.image_outlined,
+          size: 38,
+          color: AppColors.textMuted,
+        ),
       ),
     );
 
@@ -30,7 +37,16 @@ class ListingPhoto extends StatelessWidget {
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
 
-        return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+        return const ColoredBox(
+          color: AppColors.surfaceAlt,
+          child: Center(
+            child: SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        );
       },
     );
   }
@@ -50,17 +66,17 @@ class ListingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFF17664E);
+    final locationLabel = listing.ward.trim().isNotEmpty
+        ? listing.ward.trim()
+        : listing.province;
 
-    return Card(
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: Colors.white,
-      clipBehavior: Clip.antiAlias,
+    return Material(
+      color: AppColors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE0E5DF)),
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: AppColors.border, width: 1),
       ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Column(
@@ -71,7 +87,6 @@ class ListingCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   ListingPhoto(url: listing.coverUrl),
-
                   if (showStatus)
                     Positioned(
                       left: 8,
@@ -79,27 +94,47 @@ class ListingCard extends StatelessWidget {
                       right: 8,
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: Container(
+                        child: StatusBadge.fromStatus(
+                          listing.isAdminHidden
+                              ? 'ADMIN_HIDDEN'
+                              : listing.status,
+                          label: listing.isAdminHidden
+                              ? 'ADMIN đã ẩn'
+                              : listing.statusLabel,
+                          showDot: true,
+                          showBorder: true,
+                          fontSize: 10.5,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 5,
+                            horizontal: 7,
+                            vertical: 3,
                           ),
-                          decoration: BoxDecoration(
-                            color: listing.status == 'AVAILABLE'
-                                ? primaryColor
-                                : const Color(0xFF55635D),
-                            borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    )
+                  else
+                    Positioned(
+                      left: 8,
+                      top: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.black.withValues(alpha: 0.06),
                           ),
-                          child: Text(
-                            listing.isAdminHidden
-                                ? 'ADMIN đã ẩn'
-                                : listing.statusLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                            ),
+                        ),
+                        child: Text(
+                          listing.conditionLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -107,59 +142,55 @@ class ListingCard extends StatelessWidget {
                 ],
               ),
             ),
-
             Padding(
               padding: const EdgeInsets.all(10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    listing.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  SizedBox(
+                    height: 34,
+                    child: Text(
+                      listing.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                        height: 1.3,
+                      ),
+                    ),
                   ),
-
-                  const SizedBox(height: 6),
-
+                  const SizedBox(height: 5),
                   Text(
                     formatPrice(listing.listedPrice),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: primaryColor,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
+                    style: AppTheme.tabularStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
                     ),
                   ),
-
                   const SizedBox(height: 6),
-
-                  Text(
-                    listing.conditionLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-
-                  const SizedBox(height: 6),
-
                   Row(
                     children: [
                       const Icon(
                         Icons.location_on_outlined,
-                        size: 14,
-                        color: Colors.grey,
+                        size: 13.5,
+                        color: AppColors.textMuted,
                       ),
-
                       const SizedBox(width: 3),
-
                       Expanded(
                         child: Text(
-                          listing.province,
+                          locationLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11),
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
                     ],
