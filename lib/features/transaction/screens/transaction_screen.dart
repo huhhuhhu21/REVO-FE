@@ -9,6 +9,7 @@ import '../../../core/widgets/status_badge.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../models/transaction_models.dart';
+import '../services/listing_thumbnail_cache.dart';
 import '../services/transaction_service.dart';
 import 'transaction_detail_screen.dart';
 
@@ -24,6 +25,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   final _scrollController = ScrollController();
 
   final List<TransactionRecord> _items = [];
+  final Map<int, TransactionRecord> _linkedOrders = {};
 
   bool _orders = false;
   bool _received = false;
@@ -34,6 +36,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   int _page = 0;
   int _total = 0;
   bool _hasNext = false;
+  int _loadSeq = 0;
 
   bool _loading = false;
   String? _error;
@@ -64,12 +67,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Future<void> _load({required bool reset}) async {
     if (_loading) return;
 
+    final seq = ++_loadSeq;
+
     setState(() {
       _loading = true;
       _error = null;
 
       if (reset) {
         _items.clear();
+        _linkedOrders.clear();
         _page = 0;
         _total = 0;
         _hasNext = false;
@@ -78,8 +84,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
     try {
       final nextPage = reset ? 0 : _page + 1;
+      final isOrdersTab = _orders;
 
-      final result = _orders
+      final result = isOrdersTab
           ? await _service.getOrders(
               role: _role,
               status: _status,
@@ -91,7 +98,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
               page: nextPage,
             );
 
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
 
       setState(() {
         _items.addAll(result.items);
@@ -99,14 +106,20 @@ class _TransactionScreenState extends State<TransactionScreen> {
         _total = result.totalElements;
         _hasNext = result.hasNext;
       });
+
+      _prefetchThumbnails(result.items, seq);
+
+      if (!isOrdersTab) {
+        _syncLinkedOrderStatuses(result.items, seq);
+      }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
 
       setState(() {
         _error = ApiError.message(e);
       });
     } finally {
-      if (mounted) {
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _loading = false;
         });
@@ -114,10 +127,94 @@ class _TransactionScreenState extends State<TransactionScreen> {
     }
   }
 
+  Future<void> _prefetchThumbnails(
+    List<TransactionRecord> items,
+    int seq,
+  ) async {
+    final ids = items
+        .where((item) {
+          final direct = item.object('listing')['thumbnailUrl'] as String?;
+          return (direct == null || direct.trim().isEmpty) &&
+              item.listingId != null;
+        })
+        .map((item) => item.listingId!)
+        .toSet();
+
+    if (ids.isEmpty) return;
+
+    final updated = await ListingThumbnailCache.prefetchAll(ids);
+    if (updated && mounted && seq == _loadSeq) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _syncLinkedOrderStatuses(
+    List<TransactionRecord> items,
+    int seq,
+  ) async {
+    final orderIds = items
+        .where(
+          (item) =>
+              item.status == 'ACCEPTED' &&
+              item.orderId != null &&
+              !_linkedOrders.containsKey(item.orderId),
+        )
+        .map((item) => item.orderId!)
+        .toSet()
+        .toList();
+
+    if (orderIds.isEmpty) return;
+
+    final fetched = await Future.wait(
+      orderIds.map((orderId) async {
+        try {
+          return await _service.getOrderDetail(orderId);
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+
+    if (!mounted || seq != _loadSeq) return;
+
+    final updates = <int, TransactionRecord>{};
+    for (final order in fetched) {
+      if (order != null) {
+        updates[order.id] = order;
+      }
+    }
+
+    if (updates.isNotEmpty) {
+      setState(() {
+        _linkedOrders.addAll(updates);
+      });
+    }
+  }
+
+  String _effectiveStatus(TransactionRecord item) {
+    if (!_orders && item.status == 'ACCEPTED') {
+      final orderStatus = item.text('orderStatus');
+      final cancelCode = item.text('cancelCode');
+      final linked = item.orderId != null ? _linkedOrders[item.orderId!] : null;
+      if (orderStatus == 'CANCELED' ||
+          cancelCode == 'PAYMENT_EXPIRED' ||
+          linked?.status == 'CANCELED') {
+        return 'CANCELED';
+      }
+    }
+    return item.status;
+  }
+
   Future<void> _openDetail(TransactionRecord item) async {
+    final openLinkedOrder =
+        !_orders && item.status == 'ACCEPTED' && item.orderId != null;
+
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => TransactionDetailScreen(id: item.id, isOrder: _orders),
+        builder: (_) => TransactionDetailScreen(
+          id: openLinkedOrder ? item.orderId! : item.id,
+          isOrder: _orders || openLinkedOrder,
+        ),
       ),
     );
 
@@ -348,24 +445,27 @@ class _TransactionScreenState extends State<TransactionScreen> {
         status == 'ENDED';
   }
 
-  Widget _thumbnail(TransactionRecord item) {
-    final thumbUrl = item.object('listing')['thumbnailUrl'] as String?;
-    final muted = _isMutedStatus(item.status);
+  Widget _thumbnail(TransactionRecord item, String effectiveStatus) {
+    final directThumb = item.object('listing')['thumbnailUrl'] as String?;
+    final thumbUrl = (directThumb != null && directThumb.trim().isNotEmpty)
+        ? directThumb
+        : ListingThumbnailCache.getCached(item.listingId);
+    final muted = _isMutedStatus(effectiveStatus);
 
     if (thumbUrl != null && thumbUrl.trim().isNotEmpty) {
       return ClipRRect(
         borderRadius: AppRadius.innerBorder,
         child: SizedBox(
-          width: 50,
-          height: 50,
+          width: 56,
+          height: 56,
           child: ListingPhoto(url: thumbUrl),
         ),
       );
     }
 
     return Container(
-      width: 50,
-      height: 50,
+      width: 56,
+      height: 56,
       decoration: BoxDecoration(
         color: muted ? AppColors.neutralBg : AppColors.primarySoft,
         borderRadius: AppRadius.innerBorder,
@@ -379,6 +479,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   Widget _card(TransactionRecord item) {
+    final effectiveStatus = _effectiveStatus(item);
+    final effectiveStatusLabel = transactionStatusLabel(effectiveStatus);
     final price = item.number(_orders ? 'transactionPrice' : 'offeredPrice');
     final shippingFee = item.number('shippingFee');
     final total = item.number(_orders ? 'codAmount' : 'totalAmount') ?? price;
@@ -386,25 +488,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
     final method = item.text('paymentMethod');
     final isOnline = method == 'ONLINE';
     final role = item.text('roleInOrder');
-    final isPendingPayment = _orders && item.status == 'PENDING_PAYMENT';
-
-    final roleBadge = _orders && role != null
-        ? StatusBadge(
-            label: role == 'BUYER' ? 'Đơn mua' : 'Đơn bán',
-            tone: role == 'BUYER' ? StatusTone.success : StatusTone.info,
-            showDot: false,
-            fontSize: 10.5,
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          )
-        : !_orders
-        ? StatusBadge(
-            label: _received ? 'Đã nhận' : 'Đã gửi',
-            tone: _received ? StatusTone.info : StatusTone.success,
-            showDot: false,
-            fontSize: 10.5,
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          )
-        : null;
+    final isSeller = role == 'SELLER';
+    final isPendingPayment = _orders && effectiveStatus == 'PENDING_PAYMENT';
 
     final String? paymentExpiresAt = item.text('paymentExpiresAt');
     final String? expiresAt = item.text('expiresAt');
@@ -423,32 +508,31 @@ class _TransactionScreenState extends State<TransactionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Đầu thẻ: Mã + vai trò + trạng thái ngữ nghĩa
+              // Đầu thẻ: chỉ giữ mã đơn hàng (nếu là Đơn hàng) + trạng thái chính
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
                 child: Row(
                   children: [
-                    Text(
-                      '${_orders ? '#ĐH' : '#YC'}-${item.id}',
-                      style: AppTheme.tabularStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
+                    if (_orders) ...[
+                      Text(
+                        '#ĐH-${item.id}',
+                        style: AppTheme.tabularStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
-                    ),
-                    if (roleBadge != null) ...[
-                      const SizedBox(width: 6),
-                      roleBadge,
+                      const Spacer(),
+                      const SizedBox(width: 8),
                     ],
-                    const Spacer(),
-                    const SizedBox(width: 8),
                     Flexible(
                       child: StatusBadge.fromStatus(
-                        item.status,
-                        label: item.statusLabel,
+                        effectiveStatus,
+                        label: effectiveStatusLabel,
                         fontSize: 11,
                       ),
                     ),
+                    if (!_orders) const Spacer(),
                   ],
                 ),
               ),
@@ -460,7 +544,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _thumbnail(item),
+                    _thumbnail(item, effectiveStatus),
                     const SizedBox(width: 11),
                     Expanded(
                       child: Column(
@@ -523,11 +607,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  price != null && shippingFee != null
-                                      ? '${_orders ? 'SP' : 'Đề xuất'} ${formatPrice(price)} + Ship ${formatPrice(shippingFee)}'
-                                      : price != null
-                                      ? '${_orders ? 'Giá SP' : 'Đề xuất'} ${formatPrice(price)}'
-                                      : '',
+                                  _orders && isSeller
+                                      ? (price != null
+                                            ? 'Giá bán ${formatPrice(price)}'
+                                            : '')
+                                      : (price != null && shippingFee != null
+                                            ? '${_orders ? 'SP' : 'Đề xuất'} ${formatPrice(price)} + Ship ${formatPrice(shippingFee)}'
+                                            : price != null
+                                            ? '${_orders ? 'Giá SP' : 'Đề xuất'} ${formatPrice(price)}'
+                                            : ''),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTheme.tabularStyle(
@@ -536,7 +624,17 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                   ),
                                 ),
                               ),
-                              if (total != null) ...[
+                              if (_orders && isSeller && sellerPayout != null) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  formatPrice(sellerPayout),
+                                  style: AppTheme.tabularStyle(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ] else if (total != null) ...[
                                 const SizedBox(width: 8),
                                 Text(
                                   formatPrice(total),
@@ -570,7 +668,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 ),
                 child: Row(
                   children: [
-                    if (isPendingPayment) ...[
+                    if (isPendingPayment && !isSeller) ...[
                       const Icon(
                         Icons.timer_outlined,
                         size: 15,
@@ -610,8 +708,35 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           ),
                         ),
                       ),
+                    ] else if (isPendingPayment && isSeller) ...[
+                      const Icon(
+                        Icons.schedule_outlined,
+                        size: 15,
+                        color: AppColors.warningText,
+                      ),
+                      const SizedBox(width: 5),
+                      const Expanded(
+                        child: Text(
+                          'Chờ người mua thanh toán',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.warningText,
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'Chi tiết ›',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ] else if (_orders &&
-                        role == 'SELLER' &&
+                        isSeller &&
                         sellerPayout != null) ...[
                       Expanded(
                         child: Text(
@@ -634,7 +759,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         ),
                       ),
                     ] else if (!_orders &&
-                        item.status == 'PENDING' &&
+                        effectiveStatus == 'PENDING' &&
                         expiresAt != null) ...[
                       Expanded(
                         child: Text(
@@ -668,8 +793,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
                         ),
                       ),
                       Text(
-                        !_orders && item.orderId != null
-                            ? 'Xem #ĐH-${item.orderId} ›'
+                        !_orders &&
+                                item.status == 'ACCEPTED' &&
+                                item.orderId != null
+                            ? 'Xem đơn hàng ›'
                             : 'Chi tiết ›',
                         style: const TextStyle(
                           fontSize: 12,

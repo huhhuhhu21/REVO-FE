@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/thousands_dot_formatter.dart';
 import '../../../core/widgets/receipt_row.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
@@ -218,7 +218,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
     FocusScope.of(context).unfocus();
 
-    final offeredPrice = int.parse(_price.text.trim());
+    final offeredPrice = _parsePriceInput(_price.text)!;
     final shippingFee = _shippingQuote?.shippingFee;
     final totalAmount = shippingFee == null ? null : offeredPrice + shippingFee;
 
@@ -283,8 +283,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     }
   }
 
+  int? _parsePriceInput(String? text) => ThousandsDotInputFormatter.parse(text);
+
   int? get _validPrice {
-    final parsed = int.tryParse(_price.text.trim());
+    final parsed = _parsePriceInput(_price.text);
     return (parsed != null && parsed > 0) ? parsed : null;
   }
 
@@ -624,7 +626,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   onTap: disabled
                       ? null
                       : () {
-                          _price.text = listing.listedPrice.toString();
+                          final formatted = ThousandsDotInputFormatter.formatInt(
+                            listing.listedPrice,
+                          );
+                          _price.text = formatted;
                           _price.selection = TextSelection.collapsed(
                             offset: _price.text.length,
                           );
@@ -653,9 +658,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   TextFormField(
                     controller: _price,
                     enabled: !disabled,
-                    maxLength: 19,
+                    maxLength: 23,
                     keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    inputFormatters: [ThousandsDotInputFormatter()],
                     style: AppTheme.tabularStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
@@ -671,7 +676,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       counterText: '',
                     ),
                     validator: (value) {
-                      final price = int.tryParse(value?.trim() ?? '');
+                      final price = _parsePriceInput(value);
                       if (price == null || price <= 0) {
                         return 'Vui lòng nhập giá hợp lệ.';
                       }
@@ -730,26 +735,25 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             RevoSectionCard(
               title: 'Địa chỉ nhận hàng',
               icon: Icons.location_on_outlined,
-              trailing: const StatusBadge(
-                label: 'TP.HCM',
-                tone: StatusTone.success,
-                showDot: false,
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _fieldLabel('Tỉnh / Thành phố'),
                   const InputDecorator(
+                    textAlignVertical: TextAlignVertical.center,
                     decoration: InputDecoration(
                       fillColor: AppColors.lockedFill,
                       prefixIcon: Icon(Icons.location_city_outlined),
                       suffixIcon: Icon(Icons.lock_outline, size: 18),
                     ),
-                    child: Text(
-                      kHcmProvince,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppColors.textSecondary,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        kHcmProvince,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
                     ),
                   ),

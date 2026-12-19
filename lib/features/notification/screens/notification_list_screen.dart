@@ -7,11 +7,13 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../admin/screens/admin_listing_detail_screen.dart';
 import '../../admin/screens/admin_report_detail_screen.dart';
+import '../../admin/services/admin_service.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../listing/screens/listing_detail_screen.dart';
 import '../../report/screens/my_reports_screen.dart';
 import '../../transaction/models/transaction_models.dart';
 import '../../transaction/screens/transaction_detail_screen.dart';
+import '../../transaction/services/transaction_service.dart';
 import '../models/notification_models.dart';
 import '../services/notification_service.dart';
 
@@ -26,6 +28,8 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
   static const double _loadMoreThresholdPx = 250;
 
   final _service = NotificationService();
+  final _transactionService = TransactionService();
+  final _adminService = AdminService();
   final _scrollController = ScrollController();
   final List<AppNotification> _items = [];
 
@@ -35,6 +39,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
   bool _hasNext = false;
   bool _loading = false;
   bool _loadingMore = false;
+  bool _resolvingTarget = false;
   String? _error;
   String? _loadMoreError;
 
@@ -117,7 +122,69 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
     }
   }
 
+  Future<int?> _resolveOrderIdForReturn(
+    int returnId, {
+    required bool isAdmin,
+  }) async {
+    try {
+      if (isAdmin) {
+        for (int p = 0; p < 10; p++) {
+          final result = await _adminService.getReturns(
+            page: p,
+            status: 'ALL',
+          );
+          for (final item in result.items) {
+            if (item.id == returnId) {
+              return item.number('orderId');
+            }
+          }
+          if (!result.hasNext) break;
+        }
+        return null;
+      }
+
+      for (int p = 0; p < 5; p++) {
+        final result = await _transactionService.getOrders(
+          role: 'ALL',
+          status: 'ALL',
+          page: p,
+          size: 20,
+        );
+
+        final candidates = result.items.where(
+          (o) =>
+              o.status == 'DELIVERED' ||
+              o.status == 'COMPLETED' ||
+              o.status == 'RETURNED',
+        );
+
+        final details = await Future.wait(
+          candidates.map((order) async {
+            try {
+              return await _transactionService.getOrderDetail(order.id);
+            } catch (_) {
+              return null;
+            }
+          }),
+        );
+
+        for (final detail in details) {
+          if (detail != null && detail.number('returnRequestId') == returnId) {
+            return detail.id;
+          }
+        }
+
+        if (!result.hasNext) break;
+      }
+    } catch (_) {
+      return null;
+    }
+
+    return null;
+  }
+
   Future<void> _onTapNotification(int index) async {
+    if (_resolvingTarget) return;
     final item = _items[index];
 
     if (!item.isRead) {
@@ -160,6 +227,29 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
     switch (refType) {
       case 'ORDER':
         target = TransactionDetailScreen(id: refId, isOrder: true);
+      case 'RETURN_REQUEST':
+        setState(() {
+          _resolvingTarget = true;
+        });
+        final orderId = await _resolveOrderIdForReturn(
+          refId,
+          isAdmin: isAdmin,
+        );
+        if (!mounted) return;
+        setState(() {
+          _resolvingTarget = false;
+        });
+        if (orderId != null) {
+          target = TransactionDetailScreen(id: orderId, isOrder: true);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Không tìm thấy đơn hàng liên quan đến yêu cầu trả hàng này.',
+              ),
+            ),
+          );
+        }
       case 'PURCHASE_REQUEST':
         if (!isAdmin) {
           target = TransactionDetailScreen(id: refId, isOrder: false);
@@ -507,6 +597,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
                 ],
               ),
             ),
+            if (_resolvingTarget) const LinearProgressIndicator(minHeight: 2),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: () => _load(reset: true),

@@ -28,7 +28,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   UserProfile? _profile;
 
   bool _isLoading = true;
-  bool _isEditing = false;
 
   String? _errorMessage;
 
@@ -67,10 +66,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  void _onProfileSaved(UserProfile profile) {
+  Future<void> _openEditProfile(UserProfile profile) async {
+    final updated = await Navigator.of(context).push<UserProfile>(
+      MaterialPageRoute(
+        builder: (routeContext) => EditProfileScreen(
+          profile: profile,
+          onSaved: (saved) => Navigator.pop(routeContext, saved),
+          onBack: () => Navigator.pop(routeContext),
+        ),
+      ),
+    );
+
+    if (updated == null || !mounted) return;
+
     setState(() {
-      _profile = profile;
-      _isEditing = false;
+      _profile = updated;
       _errorMessage = null;
     });
 
@@ -448,11 +458,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   label: 'Chỉnh sửa hồ sơ',
                   onTap: auth.isLoading
                       ? null
-                      : () {
-                          setState(() {
-                            _isEditing = true;
-                          });
-                        },
+                      : () => _openEditProfile(profile),
                 ),
                 if (!profile.isAdmin) ...[
                   const Divider(height: 1),
@@ -495,18 +501,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final profile = _profile;
-
-    if (_isEditing && profile != null) {
-      return EditProfileScreen(
-        profile: profile,
-        onSaved: _onProfileSaved,
-        onBack: () {
-          setState(() {
-            _isEditing = false;
-          });
-        },
-      );
-    }
 
     return Scaffold(
       appBar: AppBar(

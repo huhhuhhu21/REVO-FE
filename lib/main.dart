@@ -4,7 +4,6 @@ import 'core/network/api_client.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/providers/auth_provider.dart';
-import 'features/auth/screens/login_screen.dart';
 import 'features/auth/screens/session_screen.dart';
 import 'features/chat/providers/chat_provider.dart';
 
@@ -159,7 +158,7 @@ class AuthGate extends StatelessWidget {
                         await auth.discardStoredSession();
                       }
                     },
-                    child: const Text('Quay về đăng nhập'),
+                    child: const Text('Tiếp tục với tư cách khách'),
                   ),
                 ],
               ),
@@ -169,10 +168,6 @@ class AuthGate extends StatelessWidget {
       );
     }
 
-    if (auth.isAuthenticated) {
-      return const SessionScreen();
-    }
-
-    return const LoginScreen();
+    return const SessionScreen();
   }
 }

@@ -53,9 +53,12 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      final notFound =
+          ApiError.code(e) == 'LISTING_NOT_FOUND' ||
+          ApiError.statusCode(e) == 404;
       setState(() {
         _detail = null;
-        _error = ApiError.message(e);
+        _error = notFound ? 'Bài đăng không tồn tại.' : ApiError.message(e);
       });
     } finally {
       if (mounted) {

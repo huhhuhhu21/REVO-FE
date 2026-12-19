@@ -50,7 +50,8 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
   ListingSeller? _seller;
 
-  int? _categoryId;
+  final Set<int> _selectedCategoryIds = {};
+  Set<int> _appliedMultiCategoryIds = {};
   String _condition = 'ALL';
   String _status = 'ALL';
   String? _selectedWard;
@@ -70,10 +71,14 @@ class _ListingListScreenState extends State<ListingListScreen> {
   int get _totalPages => _total <= 0 ? 0 : (_total / _pageSize).ceil();
 
   bool get _hasExtraFilters =>
+      _selectedCategoryIds.isNotEmpty ||
       _minPrice.text.trim().isNotEmpty ||
       _maxPrice.text.trim().isNotEmpty ||
       _condition != 'ALL' ||
       (_selectedWard != null && _selectedWard!.trim().isNotEmpty);
+
+  bool get _hasActiveFilters =>
+      _filters.isNotEmpty || _appliedMultiCategoryIds.isNotEmpty;
 
   @override
   void initState() {
@@ -112,9 +117,14 @@ class _ListingListScreenState extends State<ListingListScreen> {
       return;
     }
 
+    _appliedMultiCategoryIds = _selectedCategoryIds.length > 1
+        ? Set<int>.from(_selectedCategoryIds)
+        : {};
+
     _filters = {
       if (_search.text.trim().isNotEmpty) 'q': _search.text.trim(),
-      if (_categoryId != null) 'categoryId': _categoryId,
+      if (_selectedCategoryIds.length == 1)
+        'categoryId': _selectedCategoryIds.first,
       'minPrice': ?min,
       'maxPrice': ?max,
       if (_condition != 'ALL') 'condition': _condition,
@@ -134,7 +144,8 @@ class _ListingListScreenState extends State<ListingListScreen> {
       _search.clear();
       _minPrice.clear();
       _maxPrice.clear();
-      _categoryId = null;
+      _selectedCategoryIds.clear();
+      _appliedMultiCategoryIds = {};
       _condition = 'ALL';
       _selectedWard = null;
       _showFilters = false;
@@ -174,7 +185,9 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
     try {
       if (isFirstPage && _isHome) {
-        _bellKey.currentState?.reload();
+        if (context.read<AuthProvider>().isAuthenticated) {
+          _bellKey.currentState?.reload();
+        }
 
         final categories = await _service.getCategories();
 
@@ -203,6 +216,46 @@ class _ListingListScreenState extends State<ListingListScreen> {
           widget.sellerId!,
           page: targetPage,
           status: _status,
+        );
+      } else if (_appliedMultiCategoryIds.length > 1) {
+        // Backend GET /listings chỉ nhận 1 categoryId -> truy vấn song song từng danh mục đã chọn rồi gộp & phân trang.
+        final categoryLists = await Future.wait(
+          _appliedMultiCategoryIds.map((catId) async {
+            final collected = <Listing>[];
+            int currentPage = 0;
+            while (currentPage < 3) {
+              final res = await _service.search(
+                page: currentPage,
+                filters: {..._filters, 'categoryId': catId},
+              );
+              collected.addAll(res.items);
+              if (!res.hasNext) break;
+              currentPage++;
+            }
+            return collected;
+          }),
+        );
+
+        final mergedMap = <int, Listing>{};
+        for (final list in categoryLists) {
+          for (final item in list) {
+            mergedMap[item.id] = item;
+          }
+        }
+        final merged = mergedMap.values.toList()
+          ..sort((a, b) => b.id.compareTo(a.id));
+
+        final start = targetPage * _pageSize;
+        final end = (start + _pageSize).clamp(0, merged.length);
+        final pageItems = start < merged.length
+            ? merged.sublist(start, end)
+            : <Listing>[];
+
+        result = ListingPage(
+          items: pageItems,
+          page: targetPage,
+          hasNext: end < merged.length,
+          totalElements: merged.length,
         );
       } else {
         result = await _service.search(page: targetPage, filters: _filters);
@@ -296,6 +349,114 @@ class _ListingListScreenState extends State<ListingListScreen> {
               fontSize: 12.5,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
               color: selected ? Colors.white : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCategoryPicker() async {
+    if (_loading || _categories.isEmpty) return;
+
+    FocusScope.of(context).unfocus();
+
+    final picked = await showModalBottomSheet<Set<int>>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
+      ),
+      builder: (_) => _CategoryMultiPickerSheet(
+        categories: _categories,
+        initialSelectedIds: _selectedCategoryIds,
+      ),
+    );
+
+    if (picked != null && mounted) {
+      setState(() {
+        _selectedCategoryIds
+          ..clear()
+          ..addAll(picked);
+      });
+    }
+  }
+
+  Widget _categoryPickerField() {
+    final selectedNames = _categories
+        .where((c) => _selectedCategoryIds.contains(c.id))
+        .map((c) => c.name)
+        .toList();
+    final hasValue = selectedNames.isNotEmpty;
+    final displayText = hasValue ? selectedNames.join(', ') : 'Tất cả danh mục';
+
+    return InkWell(
+      onTap: _loading ? null : _openCategoryPicker,
+      borderRadius: AppRadius.inputBorder,
+      child: InputDecorator(
+        isEmpty: false,
+        textAlignVertical: TextAlignVertical.center,
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.category_outlined),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 44,
+            minHeight: 44,
+          ),
+          enabled: !_loading,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 14,
+          ),
+          fillColor: !_loading ? AppColors.surface : AppColors.lockedFill,
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: 44,
+          ),
+          suffixIcon: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasValue && !_loading)
+                IconButton(
+                  tooltip: 'Xóa chọn',
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
+                  ),
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    setState(() {
+                      _selectedCategoryIds.clear();
+                    });
+                  },
+                  icon: const Icon(Icons.close, size: 19),
+                ),
+              const Padding(
+                padding: EdgeInsets.only(right: 12),
+                child: Icon(Icons.expand_more, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            displayText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 14,
+              height: 1.25,
+              fontWeight: hasValue ? FontWeight.w600 : FontWeight.w400,
+              color: !hasValue
+                  ? AppColors.textMuted
+                  : (!_loading ? AppColors.textPrimary : AppColors.textMuted),
             ),
           ),
         ),
@@ -424,53 +585,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
           ),
         ),
 
-        // Dãy chip danh mục trượt ngang
-        Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            border: Border(
-              bottom: BorderSide(color: AppColors.border, width: 1),
-            ),
-          ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(
-              children: [
-                _pillChip(
-                  label: 'Tất cả',
-                  selected: _categoryId == null,
-                  onTap: _loading
-                      ? null
-                      : () {
-                          setState(() {
-                            _categoryId = null;
-                          });
-                          _applyFilters();
-                        },
-                ),
-                for (final category in _categories)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 7),
-                    child: _pillChip(
-                      label: category.name,
-                      selected: _categoryId == category.id,
-                      onTap: _loading
-                          ? null
-                          : () {
-                              setState(() {
-                                _categoryId = category.id;
-                              });
-                              _applyFilters();
-                            },
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-
-        // Khối bộ lọc mở rộng gọn gàng
+        // Khối bộ lọc mở rộng gọn gàng (chọn nhiều danh mục + giá + tình trạng + phường/xã)
         if (_showFilters)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -500,6 +615,10 @@ class _ListingListScreenState extends State<ListingListScreen> {
                       ),
                     ],
                   ),
+                  if (_categories.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _categoryPickerField(),
+                  ],
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     key: ValueKey(_condition),
@@ -588,7 +707,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                         ),
                       ),
                       const TextSpan(
-                        text: ' sản phẩm (20 bài/trang)',
+                        text: ' sản phẩm',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textSecondary,
@@ -598,7 +717,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   ),
                 ),
               ),
-              if (_filters.isNotEmpty)
+              if (_hasActiveFilters)
                 TextButton(
                   onPressed: _loading ? null : _clearFilters,
                   style: TextButton.styleFrom(
@@ -608,7 +727,10 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   ),
                   child: const Text(
                     'Xóa lọc',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
             ],
@@ -794,10 +916,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
               const SizedBox(height: 8),
               const Text(
                 'Chưa có lịch sử giao dịch ở một số vai trò.',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: AppColors.textMuted,
-                ),
+                style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
               ),
             ],
             const SizedBox(height: 10),
@@ -1012,7 +1131,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   color: AppColors.textSecondary,
                 ),
               ),
-              if (_isHome && _filters.isNotEmpty) ...[
+              if (_isHome && _hasActiveFilters) ...[
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: _clearFilters,
@@ -1039,6 +1158,8 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isAuthenticated = context.watch<AuthProvider>().isAuthenticated;
+
     return Scaffold(
       appBar: AppBar(
         title: _isHome
@@ -1068,8 +1189,8 @@ class _ListingListScreenState extends State<ListingListScreen> {
                 bottom: BorderSide(color: AppColors.border, width: 1),
               ),
         actions: [
-          if (_isHome) const ChatInboxButton(),
-          if (_isHome) NotificationBellButton(key: _bellKey),
+          if (_isHome && isAuthenticated) const ChatInboxButton(),
+          if (_isHome && isAuthenticated) NotificationBellButton(key: _bellKey),
           IconButton(
             tooltip: 'Làm mới',
             onPressed: _loading
@@ -1165,6 +1286,167 @@ class _ListingListScreenState extends State<ListingListScreen> {
                 ],
               ),
             ),
+    );
+  }
+}
+
+class _CategoryMultiPickerSheet extends StatefulWidget {
+  final List<ProductCategory> categories;
+  final Set<int> initialSelectedIds;
+
+  const _CategoryMultiPickerSheet({
+    required this.categories,
+    required this.initialSelectedIds,
+  });
+
+  @override
+  State<_CategoryMultiPickerSheet> createState() =>
+      _CategoryMultiPickerSheetState();
+}
+
+class _CategoryMultiPickerSheetState extends State<_CategoryMultiPickerSheet> {
+  late final Set<int> _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = Set<int>.from(widget.initialSelectedIds);
+  }
+
+  void _toggle(int id) {
+    setState(() {
+      if (_selected.contains(id)) {
+        _selected.remove(id);
+      } else {
+        _selected.add(id);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Chọn danh mục',
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                if (_selected.isNotEmpty)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _selected.clear();
+                      });
+                    },
+                    child: const Text(
+                      'Xóa chọn',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Flexible(
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              itemCount: widget.categories.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 6),
+              itemBuilder: (context, index) {
+                final category = widget.categories[index];
+                final selected = _selected.contains(category.id);
+
+                return Material(
+                  color: selected ? AppColors.primarySoft : AppColors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                    side: BorderSide(
+                      color: selected ? AppColors.primary : AppColors.border,
+                      width: selected ? 1.5 : 1,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _toggle(category.id),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            selected
+                                ? Icons.check_box
+                                : Icons.check_box_outline_blank,
+                            size: 20,
+                            color: selected
+                                ? AppColors.primary
+                                : AppColors.textMuted,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              category.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: FilledButton(
+                onPressed: () => Navigator.pop(context, _selected),
+                child: Text(
+                  _selected.isEmpty ? 'Xong' : 'Xong (${_selected.length})',
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

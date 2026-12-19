@@ -9,6 +9,7 @@ import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../auth/screens/login_screen.dart';
 import '../../chat/screens/chat_room_screen.dart';
 import '../../transaction/screens/purchase_form_screen.dart';
 import '../../transaction/screens/transaction_detail_screen.dart';
@@ -33,6 +34,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   Listing? _listing;
   bool _loading = true;
   bool _busy = false;
+  bool _notFound = false;
 
   String? _error;
   int _imageIndex = 0;
@@ -47,6 +49,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _notFound = false;
     });
 
     try {
@@ -61,9 +64,14 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     } catch (e) {
       if (!mounted) return;
 
+      final code = ApiError.code(e);
+      final status = ApiError.statusCode(e);
+      final notFound = code == 'LISTING_NOT_FOUND' || status == 404;
+
       setState(() {
         _listing = null;
-        _error = ApiError.message(e);
+        _notFound = notFound;
+        _error = notFound ? 'Bài đăng không tồn tại.' : ApiError.message(e);
       });
     } finally {
       if (mounted) {
@@ -74,10 +82,63 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     }
   }
 
-  Future<void> _requestPurchase() async {
-    final listing = _listing;
+  Future<bool> _ensureLoggedIn() async {
+    final auth = context.read<AuthProvider>();
+    if (auth.isAuthenticated) return true;
 
-    if (listing == null || _busy) return;
+    final loggedIn = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const LoginScreen(allowBack: true)),
+    );
+
+    if (!mounted) return false;
+    if (loggedIn == true && context.read<AuthProvider>().isAuthenticated) {
+      await _load();
+      return mounted;
+    }
+    return false;
+  }
+
+  Future<void> _openChatWithSeller(Listing listing, ListingSeller seller) async {
+    if (_busy) return;
+    final ok = await _ensureLoggedIn();
+    if (!ok || !mounted) return;
+
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null ||
+        currentUser.role != 'USER' ||
+        !currentUser.emailVerified ||
+        currentUser.id == seller.id) {
+      return;
+    }
+
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ChatRoomScreen(
+          recipientId: seller.id,
+          recipientName: seller.fullName,
+          initialListing: listing,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _requestPurchase() async {
+    if (_busy) return;
+    final ok = await _ensureLoggedIn();
+    if (!ok || !mounted) return;
+
+    final listing = _listing;
+    final currentUser = context.read<AuthProvider>().user;
+    if (listing == null ||
+        currentUser == null ||
+        currentUser.role != 'USER' ||
+        currentUser.status != 'ACTIVE' ||
+        !currentUser.emailVerified ||
+        listing.seller?.id == currentUser.id ||
+        listing.status != 'AVAILABLE' ||
+        listing.isAdminHidden) {
+      return;
+    }
 
     final requestId = await Navigator.of(context).push<int>(
       MaterialPageRoute(builder: (_) => PurchaseFormScreen(listing: listing)),
@@ -719,21 +780,25 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final seller = listing.seller;
     final isOwner = seller?.id == currentUser?.id;
 
-    // 1. Góc nhìn người mua
+    // 1. Góc nhìn người mua hoặc khách chưa đăng nhập
     if (!isOwner) {
-      final canChatSeller =
-          currentUser != null &&
-          currentUser.role == 'USER' &&
-          currentUser.emailVerified &&
-          seller != null;
-      final canRequestPurchase =
-          currentUser != null &&
-          currentUser.role == 'USER' &&
-          currentUser.status == 'ACTIVE' &&
-          currentUser.emailVerified &&
+      final isGuest = currentUser == null;
+      final isAvailablePublic =
           seller != null &&
           listing.status == 'AVAILABLE' &&
           !listing.isAdminHidden;
+
+      final canChatSeller = isGuest
+          ? seller != null && !listing.isAdminHidden
+          : (currentUser.role == 'USER' &&
+                currentUser.emailVerified &&
+                seller != null);
+      final canRequestPurchase = isGuest
+          ? isAvailablePublic
+          : (currentUser.role == 'USER' &&
+                currentUser.status == 'ACTIVE' &&
+                currentUser.emailVerified &&
+                isAvailablePublic);
 
       if (!canChatSeller && !canRequestPurchase) return null;
 
@@ -744,17 +809,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
             ? OutlinedButton.icon(
                 onPressed: _busy
                     ? null
-                    : () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ChatRoomScreen(
-                              recipientId: seller.id,
-                              recipientName: seller.fullName,
-                              initialListing: listing,
-                            ),
-                          ),
-                        );
-                      },
+                    : () => _openChatWithSeller(listing, seller),
                 icon: const Icon(Icons.chat_bubble_outline, size: 18),
                 label: const Text('Nhắn tin'),
               )
@@ -916,22 +971,34 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.error_outline,
+                      Icon(
+                        _notFound
+                            ? Icons.inventory_2_outlined
+                            : Icons.error_outline,
                         size: 46,
                         color: AppColors.textMuted,
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _error ?? 'Không có dữ liệu sản phẩm.',
+                        _error ?? 'Bài đăng không tồn tại.',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: AppColors.textSecondary),
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 16),
-                      OutlinedButton(
-                        onPressed: _load,
-                        child: const Text('Thử lại'),
-                      ),
+                      if (_notFound)
+                        OutlinedButton(
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          child: const Text('Quay lại'),
+                        )
+                      else
+                        OutlinedButton(
+                          onPressed: _load,
+                          child: const Text('Thử lại'),
+                        ),
                     ],
                   ),
                 ),

@@ -21,7 +21,22 @@ class AppNotification {
 
   bool get isRead => readAt != null && readAt!.isNotEmpty;
 
-  String get typeLabel => notificationTypeLabel(type);
+  String get typeLabel {
+    if (type == 'PURCHASE_REQUEST_UPDATED') {
+      final lower = content.toLowerCase();
+      if (lower.contains('chấp nhận')) {
+        return 'Yêu cầu mua được chấp nhận';
+      }
+      if (lower.contains('từ chối')) {
+        return 'Yêu cầu mua bị từ chối';
+      }
+      if (lower.contains('hết hạn')) {
+        return 'Yêu cầu mua đã hết hạn';
+      }
+      return 'Yêu cầu mua đã kết thúc';
+    }
+    return notificationTypeLabel(type);
+  }
 
   IconData get icon => notificationTypeIcon(type);
 
@@ -81,11 +96,12 @@ class NotificationPage {
 String notificationTypeLabel(String type) {
   return switch (type) {
     'PURCHASE_REQUEST_RECEIVED' => 'Yêu cầu mua mới',
-    'PURCHASE_REQUEST_UPDATED' => 'Cập nhật yêu cầu mua',
+    'PURCHASE_REQUEST_UPDATED' => 'Yêu cầu mua đã kết thúc',
     'ORDER_CANCEL_REQUESTED' => 'Yêu cầu hủy đơn hàng',
     'ORDER_CANCELED' => 'Đơn hàng đã hủy',
     'ORDER_DELIVERED' => 'Giao hàng thành công',
     'ORDER_COMPLETED' => 'Đơn hàng hoàn thành',
+    'ORDER_PICKUP_FAILED' => 'Lấy hàng thất bại',
     'ORDER_DELIVERY_FAILED' => 'Giao hàng thất bại',
     'PAYMENT_SUCCEEDED' => 'Thanh toán thành công',
     'PAYMENT_REFUND_REQUIRED' => 'Cần đối soát hoàn tiền VNPay',
@@ -115,6 +131,7 @@ IconData notificationTypeIcon(String type) {
     'ORDER_COMPLETED' => Icons.local_shipping_outlined,
     'ORDER_CANCELED' ||
     'ORDER_CANCEL_REQUESTED' ||
+    'ORDER_PICKUP_FAILED' ||
     'ORDER_DELIVERY_FAILED' => Icons.cancel_outlined,
     'PAYMENT_SUCCEEDED' => Icons.account_balance_wallet_outlined,
     'PAYMENT_REFUND_REQUIRED' => Icons.warning_amber_outlined,

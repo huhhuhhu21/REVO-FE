@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/revo_section_card.dart';
-import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../location/models/location_models.dart';
@@ -215,6 +214,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             keyboardType: keyboardType,
             maxLength: maxLength,
             maxLines: maxLines,
+            textAlignVertical: maxLines == 1 ? TextAlignVertical.center : null,
             validator: validator,
             decoration: InputDecoration(
               hintText: hint,
@@ -275,16 +275,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         // Email chỉ được xem, không chỉnh sửa.
                         _fieldLabel('Email'),
                         InputDecorator(
+                          textAlignVertical: TextAlignVertical.center,
                           decoration: const InputDecoration(
                             fillColor: AppColors.lockedFill,
                             prefixIcon: Icon(Icons.email_outlined),
                             suffixIcon: Icon(Icons.lock_outline, size: 18),
                           ),
-                          child: Text(
-                            widget.profile.email ?? 'Chưa cập nhật email',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: AppColors.textSecondary,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              widget.profile.email ?? 'Chưa cập nhật email',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           ),
                         ),
@@ -334,11 +338,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   RevoSectionCard(
                     title: 'Địa chỉ nhận hàng',
                     icon: Icons.location_on_outlined,
-                    trailing: const StatusBadge(
-                      label: 'TP.HCM',
-                      tone: StatusTone.success,
-                      showDot: false,
-                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -354,20 +353,24 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
                         _fieldLabel('Tỉnh / Thành phố'),
                         InputDecorator(
+                          textAlignVertical: TextAlignVertical.center,
                           decoration: const InputDecoration(
                             fillColor: AppColors.lockedFill,
                             prefixIcon: Icon(Icons.location_city_outlined),
                             suffixIcon: Icon(Icons.lock_outline, size: 18),
                           ),
-                          child: Text(
-                            _selectedWard != null
-                                ? (_selectedProvince ?? kHcmProvince)
-                                : 'Chưa chọn (chỉ hỗ trợ $kHcmProvince)',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: _selectedWard != null
-                                  ? AppColors.textSecondary
-                                  : AppColors.textMuted,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _selectedWard != null
+                                  ? (_selectedProvince ?? kHcmProvince)
+                                  : 'Chưa chọn (chỉ hỗ trợ $kHcmProvince)',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: _selectedWard != null
+                                    ? AppColors.textSecondary
+                                    : AppColors.textMuted,
+                              ),
                             ),
                           ),
                         ),
@@ -400,7 +403,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           controller: _addressController,
                           icon: Icons.home_outlined,
                           maxLength: 255,
-                          maxLines: 2,
+                          maxLines: 1,
                           bottomSpacing: 0,
                         ),
                       ],

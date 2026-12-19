@@ -7,7 +7,9 @@ import '../providers/auth_provider.dart';
 import 'auth_flow_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final bool allowBack;
+
+  const LoginScreen({super.key, this.allowBack = false});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -36,10 +38,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
     FocusScope.of(context).unfocus();
 
-    await context.read<AuthProvider>().login(
+    final ok = await context.read<AuthProvider>().login(
       login: _loginController.text,
       password: _passwordController.text,
     );
+
+    if (ok && mounted && widget.allowBack && Navigator.canPop(context)) {
+      Navigator.pop(context, true);
+    }
   }
 
   void _openAuthFlow(AuthMode mode) {
@@ -122,6 +128,16 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     return Scaffold(
+      appBar: widget.allowBack
+          ? AppBar(
+              backgroundColor: Colors.transparent,
+              shape: const Border(),
+              leading: IconButton(
+                onPressed: auth.isLoading ? null : () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back),
+              ),
+            )
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

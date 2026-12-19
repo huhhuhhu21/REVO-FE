@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/thousands_dot_formatter.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
@@ -47,6 +48,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
   final _title = TextEditingController();
   final _description = TextEditingController();
   final _price = TextEditingController();
+  final _addressLine = TextEditingController();
 
   final List<_EditorImage> _images = [];
   List<ProductCategory> _categories = [];
@@ -80,7 +82,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     if (listing != null) {
       _title.text = listing.title;
       _description.text = listing.description ?? '';
-      _price.text = listing.listedPrice.toString();
+      _price.text = ThousandsDotInputFormatter.formatInt(listing.listedPrice);
       _selectedProvince = listing.province;
       _selectedWard = listing.ward;
       _categoryId = listing.category.id;
@@ -99,6 +101,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     _title.dispose();
     _description.dispose();
     _price.dispose();
+    _addressLine.dispose();
     super.dispose();
   }
 
@@ -183,6 +186,10 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
               _selectedWard = profileWard;
             }
           }
+          _addressLine.text = profile.addressLine ?? '';
+        } else if (_addressLine.text.trim().isEmpty &&
+            profile.addressLine != null) {
+          _addressLine.text = profile.addressLine!;
         }
 
         _originalValues = _formValues();
@@ -207,7 +214,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     return {
       'title': _title.text.trim(),
       'description': _description.text.trim(),
-      'listedPrice': int.tryParse(_price.text.trim()),
+      'listedPrice': ThousandsDotInputFormatter.parse(_price.text),
       'categoryId': _categoryId,
       'itemCondition': _condition,
       'province': _selectedProvince,
@@ -403,6 +410,63 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       _aiWarnings = [];
     });
 
+    bool dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      useRootNavigator: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: Dialog(
+          backgroundColor: AppColors.surface,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.dialog),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Revo AI đang phân tích...',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Vui lòng chờ trong giây lát.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ).whenComplete(() {
+      dialogOpen = false;
+    });
+
     try {
       await _uploadNewImages();
 
@@ -446,7 +510,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
         }
 
         if (validPrice) {
-          _price.text = suggestedPrice.toString();
+          _price.text = ThousandsDotInputFormatter.formatInt(suggestedPrice);
         }
 
         if (validCondition) {
@@ -478,6 +542,10 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
             'Bạn vẫn có thể nhập thông tin thủ công.';
       });
     } finally {
+      if (dialogOpen && mounted) {
+        Navigator.of(context, rootNavigator: false).pop();
+        dialogOpen = false;
+      }
       if (mounted) {
         setState(() {
           _busy = false;
@@ -619,9 +687,10 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
           TextFormField(
             controller: controller,
             enabled: !_busy && !_saveUncertain,
-            maxLength: maxLength,
+            maxLength: price ? 23 : maxLength,
             maxLines: lines,
             keyboardType: price ? TextInputType.number : TextInputType.text,
+            inputFormatters: price ? [ThousandsDotInputFormatter()] : null,
             style: price
                 ? AppTheme.tabularStyle(
                     fontSize: 15,
@@ -647,7 +716,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
               }
 
               if (price) {
-                final amount = int.tryParse(text);
+                final amount = ThousandsDotInputFormatter.parse(text);
                 if (amount == null || amount <= 0) {
                   return 'Giá phải là số nguyên dương.';
                 }
@@ -1118,6 +1187,20 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                       }
                       return null;
                     },
+                  ),
+                  const SizedBox(height: 14),
+                  _fieldLabel('Địa chỉ chi tiết (số nhà, tên đường)'),
+                  TextFormField(
+                    controller: _addressLine,
+                    enabled: !disabled,
+                    maxLength: 255,
+                    maxLines: 1,
+                    textAlignVertical: TextAlignVertical.center,
+                    decoration: const InputDecoration(
+                      hintText: 'VD: 142 Điện Biên Phủ',
+                      prefixIcon: Icon(Icons.home_outlined),
+                      counterText: '',
+                    ),
                   ),
                 ],
               ),

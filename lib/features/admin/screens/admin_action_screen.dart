@@ -5,7 +5,6 @@ import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
-import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../models/admin_models.dart';
@@ -120,6 +119,7 @@ class _AdminActionScreenState extends State<AdminActionScreen> {
     FocusScope.of(context).unfocus();
 
     final target = _id.text.trim();
+    final reasonText = _text.text.trim();
 
     final confirmed = await showConfirmDialog(
       context,
@@ -127,7 +127,10 @@ class _AdminActionScreenState extends State<AdminActionScreen> {
       message: [
         '${_action.idLabel}: $target',
         if (_action.requiresTime) 'Thời gian: ${_formatTime(_actualAt)}',
-        _action.description,
+        if (_action.requiresReason)
+          'Lý do: $reasonText'
+        else
+          _action.description,
       ].join('\n\n'),
       cancelText: 'Quay lại',
       confirmText: 'Xác nhận',
@@ -277,52 +280,42 @@ class _AdminActionScreenState extends State<AdminActionScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                _action.label,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.textPrimary,
-                                ),
+                        Text(
+                          _action.label,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        if (_action != AdminAction.rejectReturn) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: isDestructive
+                                  ? AppColors.warningBg
+                                  : AppColors.primarySoft,
+                              borderRadius: AppRadius.innerBorder,
+                              border: Border.all(
+                                color: isDestructive
+                                    ? AppColors.warningBorder
+                                    : AppColors.successBorder,
                               ),
                             ),
-                            StatusBadge(
-                              label: isDestructive ? 'Tác động cao' : 'Vận hành',
-                              tone: isDestructive
-                                  ? StatusTone.danger
-                                  : StatusTone.success,
-                              showDot: false,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isDestructive
-                                ? AppColors.warningBg
-                                : AppColors.primarySoft,
-                            borderRadius: AppRadius.innerBorder,
-                            border: Border.all(
-                              color: isDestructive
-                                  ? AppColors.warningBorder
-                                  : AppColors.successBorder,
+                            child: Text(
+                              _action.description,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.45,
+                                color: isDestructive
+                                    ? AppColors.warningText
+                                    : AppColors.textPrimary,
+                              ),
                             ),
                           ),
-                          child: Text(
-                            _action.description,
-                            style: TextStyle(
-                              fontSize: 13,
-                              height: 1.45,
-                              color: isDestructive
-                                  ? AppColors.warningText
-                                  : AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

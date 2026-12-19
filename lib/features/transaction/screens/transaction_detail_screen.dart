@@ -17,6 +17,7 @@ import '../../listing/screens/listing_detail_screen.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../report/screens/report_form_screen.dart';
 import '../models/transaction_models.dart';
+import '../services/listing_thumbnail_cache.dart';
 import '../services/transaction_service.dart';
 import 'return_form_screen.dart';
 
@@ -40,6 +41,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   final _service = TransactionService();
 
   TransactionRecord? _record;
+  TransactionRecord? _linkedOrder;
   TransactionRecord? _returnRequest;
 
   bool _loading = true;
@@ -79,6 +81,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       _loading = true;
       _error = null;
       _returnError = null;
+      _linkedOrder = null;
       _returnRequest = null;
     });
 
@@ -90,6 +93,26 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       if (!mounted) return;
 
       _record = record;
+
+      final listingId = record.listingId;
+      final directThumb = record.object('listing')['thumbnailUrl'] as String?;
+      if (listingId != null &&
+          (directThumb == null || directThumb.trim().isEmpty)) {
+        await ListingThumbnailCache.fetch(listingId);
+        if (!mounted) return;
+      }
+
+      if (!widget.isOrder &&
+          record.status == 'ACCEPTED' &&
+          record.orderId != null) {
+        try {
+          final order = await _service.getOrderDetail(record.orderId!);
+          if (!mounted) return;
+          _linkedOrder = order;
+        } catch (_) {
+          // Không chặn hiển thị chi tiết yêu cầu nếu không đọc được đơn liên kết.
+        }
+      }
 
       if (widget.isOrder && record.number('returnRequestId') != null) {
         try {
@@ -148,6 +171,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
   Future<void> _openListing(TransactionRecord record) async {
     if (!record.listingAccessible || record.listingId == null) {
+      _notify('Bài đăng không tồn tại.');
       return;
     }
 
@@ -477,12 +501,41 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     }
   }
 
+  String _effectiveStatus(TransactionRecord record) {
+    if (!widget.isOrder && record.status == 'ACCEPTED') {
+      final orderStatus = record.text('orderStatus');
+      final cancelCode = record.text('cancelCode');
+      if (orderStatus == 'CANCELED' ||
+          cancelCode == 'PAYMENT_EXPIRED' ||
+          _linkedOrder?.status == 'CANCELED') {
+        return 'CANCELED';
+      }
+    }
+    return record.status;
+  }
+
+  bool _isBuyerRole(TransactionRecord record, int? currentUserId) {
+    final role = record.text('roleInOrder');
+    if (role == 'BUYER') return true;
+    if (role == 'SELLER') return false;
+    final buyerId = (record.object('buyer')['id'] as num?)?.toInt();
+    return currentUserId != null && currentUserId == buyerId;
+  }
+
+  bool _isSellerRole(TransactionRecord record, int? currentUserId) {
+    final role = record.text('roleInOrder');
+    if (role == 'SELLER') return true;
+    if (role == 'BUYER') return false;
+    final sellerId = (record.object('seller')['id'] as num?)?.toInt();
+    return currentUserId != null && currentUserId == sellerId;
+  }
+
   Color _bannerColor(TransactionRecord record) {
     final returnShippingPending =
         record.object('cancellation')['returnShippingPending'] == true;
     if (returnShippingPending) return AppColors.warningBanner;
 
-    return switch (record.status) {
+    return switch (_effectiveStatus(record)) {
       'COMPLETED' || 'DELIVERED' || 'ACCEPTED' => AppColors.primary,
       'IN_TRANSIT' => AppColors.infoText,
       'PENDING_PAYMENT' || 'PENDING_PICKUP' || 'PENDING' =>
@@ -497,7 +550,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         record.object('cancellation')['returnShippingPending'] == true;
     if (returnShippingPending) return Icons.undo_outlined;
 
-    return switch (record.status) {
+    return switch (_effectiveStatus(record)) {
       'COMPLETED' || 'ACCEPTED' => Icons.check_circle_outline,
       'DELIVERED' => Icons.inventory_2_outlined,
       'IN_TRANSIT' => Icons.local_shipping_outlined,
@@ -509,47 +562,75 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     };
   }
 
-  String _bannerSubtitle(TransactionRecord record) {
+  String _bannerSubtitle(
+    TransactionRecord record, {
+    required bool isBuyer,
+    required bool isSeller,
+  }) {
     final returnShippingPending =
         record.object('cancellation')['returnShippingPending'] == true;
     if (returnShippingPending) {
       return 'Đã yêu cầu hủy. Đang chờ hàng được chuyển hoàn về người bán.';
     }
 
+    final status = _effectiveStatus(record);
+
     if (widget.isOrder) {
       final cancelCode = _resolvedCancelCodeLabel(record.text('cancelCode'));
-      if (record.status == 'CANCELED' && cancelCode.isNotEmpty) {
+      if (status == 'CANCELED' && cancelCode.isNotEmpty) {
         return 'Phân loại hủy: $cancelCode';
       }
-      if (record.status == 'PENDING_PAYMENT') {
+      if (status == 'PENDING_PAYMENT') {
         final exp = record.text('paymentExpiresAt');
         if (exp != null && exp.isNotEmpty) {
-          return 'Hoàn tất thanh toán VNPay trước ${formatTransactionDate(exp)} để người bán bàn giao hàng.';
+          return isSeller
+              ? 'Đang chờ người mua thanh toán VNPay trước ${formatTransactionDate(exp)}.'
+              : 'Hoàn tất thanh toán VNPay trước ${formatTransactionDate(exp)}.';
         }
       }
-      if (record.status == 'PENDING_PICKUP') {
+      if (status == 'PENDING_PICKUP') {
         final dl = record.text('pickupDeadline');
         if (dl != null && dl.isNotEmpty) {
-          return 'Hạn bàn giao hàng cho đơn vị vận chuyển: ${formatTransactionDate(dl)}.';
+          return isSeller
+              ? 'Hạn bàn giao vận chuyển: ${formatTransactionDate(dl)}.'
+              : 'Người bán cần bàn giao hàng trước ${formatTransactionDate(dl)}.';
         }
       }
-      if (record.status == 'COMPLETED') {
-        final settled = record.text('codSettledAt');
-        if (settled != null && settled.isNotEmpty) {
-          return 'Đã quyết toán lúc ${formatTransactionDate(settled)}.';
+      if (status == 'COMPLETED') {
+        if (isSeller) {
+          final settled = record.text('codSettledAt');
+          if (settled != null && settled.isNotEmpty) {
+            return 'Đã quyết toán lúc ${formatTransactionDate(settled)}.';
+          }
         }
+        return 'Đơn hàng đã hoàn thành.';
       }
       return 'Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
     } else {
-      final exp = record.text('expiresAt');
-      if (record.status == 'PENDING' && exp != null && exp.isNotEmpty) {
-        return 'Hạn phản hồi của người bán: ${formatTransactionDate(exp)}.';
+      if (status == 'CANCELED') {
+        final linkedCancel = _resolvedCancelCodeLabel(
+          _linkedOrder?.text('cancelCode') ?? record.text('cancelCode'),
+        );
+        if (linkedCancel.isNotEmpty) {
+          return 'Đơn hàng liên kết đã bị hủy: $linkedCancel.';
+        }
+        return 'Đơn hàng liên kết đã bị hủy.';
       }
-      return 'Yêu cầu mua #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+      final exp = record.text('expiresAt');
+      if (status == 'PENDING' && exp != null && exp.isNotEmpty) {
+        return 'Hạn phản hồi: ${formatTransactionDate(exp)}.';
+      }
+      return paymentMethodLabel(record.text('paymentMethod'));
     }
   }
 
-  Widget _statusBanner(TransactionRecord record, String? roleBadgeLabel) {
+  Widget _statusBanner(
+    TransactionRecord record, {
+    required bool isBuyer,
+    required bool isSeller,
+  }) {
+    final effectiveStatus = _effectiveStatus(record);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -566,7 +647,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  record.statusLabel,
+                  transactionStatusLabel(effectiveStatus),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 17,
@@ -575,32 +656,11 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                   ),
                 ),
               ),
-              if (roleBadgeLabel != null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: AppRadius.pillBorder,
-                  ),
-                  child: Text(
-                    roleBadgeLabel,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            _bannerSubtitle(record),
+            _bannerSubtitle(record, isBuyer: isBuyer, isSeller: isSeller),
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.92),
               fontSize: 12.5,
@@ -852,7 +912,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     required String counterpartyName,
     required bool canChatCounterparty,
   }) {
-    final thumbUrl = record.object('listing')['thumbnailUrl'] as String?;
+    final directThumb = record.object('listing')['thumbnailUrl'] as String?;
+    final thumbUrl = (directThumb != null && directThumb.trim().isNotEmpty)
+        ? directThumb
+        : ListingThumbnailCache.getCached(record.listingId);
 
     return RevoSectionCard(
       padding: const EdgeInsets.all(14),
@@ -860,9 +923,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: _busy || !record.listingAccessible
-                ? null
-                : () => _openListing(record),
+            onTap: _busy ? null : () => _openListing(record),
             borderRadius: BorderRadius.circular(10),
             child: Row(
               children: [
@@ -870,15 +931,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                   ClipRRect(
                     borderRadius: AppRadius.innerBorder,
                     child: SizedBox(
-                      width: 50,
-                      height: 50,
+                      width: 56,
+                      height: 56,
                       child: ListingPhoto(url: thumbUrl),
                     ),
                   )
                 else
                   Container(
-                    width: 50,
-                    height: 50,
+                    width: 56,
+                    height: 56,
                     decoration: BoxDecoration(
                       color: AppColors.primarySoft,
                       borderRadius: AppRadius.innerBorder,
@@ -909,7 +970,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                       Text(
                         record.listingAccessible
                             ? 'Xem bài đăng ›'
-                            : 'Sản phẩm không còn khả dụng',
+                            : 'Bài đăng không tồn tại',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
@@ -991,7 +1052,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
   }
 
-  Widget _deliveryCard(TransactionRecord record) {
+  Widget _deliveryCard(TransactionRecord record, {required bool isSeller}) {
     final delivery = record.deliveryContact;
     final address = [
       delivery['deliveryAddressLine'],
@@ -1000,7 +1061,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     ].whereType<String>().where((value) => value.isNotEmpty).join(', ');
 
     return RevoSectionCard(
-      title: 'Địa chỉ nhận hàng',
+      title: isSeller ? 'Địa chỉ giao hàng' : 'Địa chỉ nhận hàng',
       icon: Icons.location_on_outlined,
       child: Column(
         children: [
@@ -1061,50 +1122,27 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           _dateRow(record, 'expiresAt', 'Hạn phản hồi'),
           _dateRow(record, 'respondedAt', 'Ngày phản hồi'),
           _kvRow('Ghi chú', record.text('note')),
-          if (record.orderId != null) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : () => _openOrder(record.orderId!),
-              icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-              label: Text('Xem đơn hàng #${record.orderId}'),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _orderReceiptCard(TransactionRecord record, {required bool isSeller}) {
+  // Góc nhìn Người mua: chỉ hiển thị thông tin thanh toán của người mua,
+  // không hiển thị phí sàn hay tiền thực nhận của người bán.
+  Widget _buyerPaymentCard(TransactionRecord record) {
     final method = record.text('paymentMethod') ?? 'COD';
     final isOnline = method == 'ONLINE';
     final transactionPrice = record.number('transactionPrice');
     final shippingFee = record.number('shippingFee');
     final codAmount = record.number('codAmount');
-    final feeRate = record.decimal('platformFeeRate');
-    final feeAmount = record.number('platformFeeAmount');
-    final sellerPayout = record.number('sellerPayoutAmount');
     final codStatus = record.text('codStatus') ?? '';
 
-    final feeTitle = feeRate == null
-        ? 'Phí sàn Revo'
-        : 'Phí sàn Revo (Bậc ${formatRatePercent(feeRate)})';
-
-    final bool isFeeCapped =
-        feeAmount != null &&
-        feeAmount == 150000 &&
-        transactionPrice != null &&
-        feeRate != null &&
-        (transactionPrice * feeRate / 100.0).round() > 150000;
-
     return RevoSectionCard(
-      title: isSeller ? 'Đối soát tiền người bán' : 'Chi tiết thanh toán',
+      title: 'Chi tiết thanh toán',
       icon: Icons.receipt_long_outlined,
-      accentTop: isSeller,
-      trailing: StatusBadge.fromStatus(
-        isSeller && codStatus.isNotEmpty ? codStatus : method,
-        label: isSeller && record.codLabel.isNotEmpty
-            ? record.codLabel
-            : paymentMethodShortLabel(method),
+      trailing: StatusBadge(
+        label: paymentMethodShortLabel(method),
+        tone: isOnline ? StatusTone.info : StatusTone.neutral,
         showDot: false,
       ),
       child: Column(
@@ -1112,7 +1150,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         children: [
           if (transactionPrice != null)
             ReceiptRow(
-              label: 'Giá giao dịch',
+              label: 'Giá sản phẩm',
               value: formatPrice(transactionPrice),
             ),
           if (shippingFee != null)
@@ -1123,35 +1161,102 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           if (codAmount != null) ...[
             const ReceiptDivider(),
             ReceiptRow(
-              label: isOnline
-                  ? 'Tổng thanh toán VNPay'
-                  : 'Tổng thanh toán (COD)',
+              label: 'Tổng tiền cần thanh toán',
               value: formatPrice(codAmount),
-              emphasize: !isSeller,
+              emphasize: true,
             ),
           ],
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 10),
+            child: Divider(height: 1),
+          ),
+          if (codStatus.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Trạng thái thanh toán',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: StatusBadge.fromStatus(
+                    codStatus,
+                    label: record.codLabel,
+                    showDot: true,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
+          _kvRow('Phương thức', paymentMethodLabel(method)),
+          _dateRow(record, 'paymentExpiresAt', 'Hạn thanh toán'),
+          _dateRow(record, 'codCollectedAt', 'Thời điểm thanh toán'),
+          _dateRow(record, 'codRefundedAt', 'Hoàn tiền lúc'),
+        ],
+      ),
+    );
+  }
 
-          if (feeAmount != null) ...[
-            if (!isSeller) const SizedBox(height: 4),
+  // Góc nhìn Người bán: đối soát giá giao dịch, phí sàn, thực nhận người bán,
+  // hạn bàn giao vận chuyển và trạng thái quyết toán.
+  Widget _sellerSettlementCard(TransactionRecord record) {
+    final method = record.text('paymentMethod') ?? 'COD';
+    final transactionPrice = record.number('transactionPrice');
+    final feeRate = record.decimal('platformFeeRate');
+    final feeAmount = record.number('platformFeeAmount');
+    final sellerPayout = record.number('sellerPayoutAmount');
+    final codStatus = record.text('codStatus') ?? '';
+
+    final feeTitle = feeRate == null
+        ? 'Phí sàn Revo'
+        : 'Phí sàn Revo (${formatRatePercent(feeRate)})';
+
+    final bool isFeeCapped =
+        feeAmount != null &&
+        feeAmount == 150000 &&
+        transactionPrice != null &&
+        feeRate != null &&
+        (transactionPrice * feeRate / 100.0).round() > 150000;
+
+    return RevoSectionCard(
+      title: 'Đối soát tiền người bán',
+      icon: Icons.receipt_long_outlined,
+      accentTop: true,
+      trailing: codStatus.isNotEmpty
+          ? StatusBadge.fromStatus(
+              codStatus,
+              label: record.codLabel,
+              showDot: false,
+            )
+          : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (transactionPrice != null)
+            ReceiptRow(
+              label: 'Giá giao dịch',
+              value: formatPrice(transactionPrice),
+            ),
+          if (feeAmount != null)
             ReceiptRow(
               label: feeTitle,
               value: '−${formatPrice(feeAmount)}',
               valueColor: AppColors.dangerText,
               badge: isFeeCapped
                   ? const StatusBadge(
-                      label: 'Đã áp trần 150.000 đ',
+                      label: 'Trần 150.000 đ',
                       tone: StatusTone.success,
                       showDot: false,
                       fontSize: 10,
                       padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     )
                   : null,
-              subtitle: isFeeCapped
-                  ? '${formatRatePercent(feeRate)} × ${formatPrice(transactionPrice)} → tối đa 150.000 đ'
-                  : null,
             ),
-          ],
-
           if (sellerPayout != null) ...[
             const SizedBox(height: 8),
             Container(
@@ -1164,33 +1269,20 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               child: Row(
                 children: [
                   const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Tiền thực nhận',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'Chỉ tính phí sàn trên giá bán',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      'Thực nhận người bán',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Text(
                     formatPrice(sellerPayout),
                     style: AppTheme.tabularStyle(
-                      fontSize: 19,
+                      fontSize: 18.5,
                       fontWeight: FontWeight.w800,
                       color: AppColors.primary,
                     ),
@@ -1199,49 +1291,38 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               ),
             ),
           ],
-
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
             child: Divider(height: 1),
           ),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Trạng thái thanh toán',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: StatusBadge.fromStatus(
-                  codStatus,
-                  label: record.codLabel,
-                  showDot: true,
+          if (codStatus.isNotEmpty) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Trạng thái quyết toán',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: StatusBadge.fromStatus(
+                    codStatus,
+                    label: record.codLabel,
+                    showDot: true,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+          ],
           _kvRow('Phương thức', paymentMethodLabel(method)),
-          _dateRow(record, 'paymentExpiresAt', 'Hạn thanh toán'),
-          _dateRow(record, 'codCollectedAt', 'Thời điểm thu'),
+          _dateRow(record, 'pickupDeadline', 'Hạn bàn giao vận chuyển'),
+          _dateRow(record, 'codCollectedAt', 'Thời điểm thu tiền'),
           _dateRow(record, 'codSettledAt', 'Quyết toán lúc'),
           _dateRow(record, 'codRefundedAt', 'Hoàn tiền lúc'),
-
-          const SizedBox(height: 10),
-          Text(
-            isOnline
-                ? 'Đơn hàng thanh toán trực tuyến qua VNPay Sandbox. '
-                      'Hệ thống tạm giữ tiền và quyết toán cho người bán sau thời hạn đối soát.'
-                : 'Thanh toán tiền mặt khi nhận hàng (COD). '
-                      'Hệ thống tạm giữ tiền thu hộ và quyết toán cho người bán sau thời hạn đối soát.',
-            style: const TextStyle(
-              color: AppColors.textMuted,
-              fontSize: 11.5,
-              height: 1.45,
-            ),
-          ),
         ],
       ),
     );
@@ -1541,8 +1622,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final currentUser = context.watch<AuthProvider>().user;
     final buyerId = (record.object('buyer')['id'] as num?)?.toInt();
     final sellerId = (record.object('seller')['id'] as num?)?.toInt();
-    final isBuyer = currentUser != null && currentUser.id == buyerId;
-    final isSeller = currentUser != null && currentUser.id == sellerId;
+    final isBuyer = _isBuyerRole(record, currentUser?.id);
+    final isSeller = _isSellerRole(record, currentUser?.id);
     final counterpartyId = isBuyer ? sellerId : buyerId;
     final counterpartyName = isBuyer ? record.sellerName : record.buyerName;
     final canChatCounterparty =
@@ -1853,8 +1934,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final currentUser = context.watch<AuthProvider>().user;
     final buyerId = (record.object('buyer')['id'] as num?)?.toInt();
     final sellerId = (record.object('seller')['id'] as num?)?.toInt();
-    final isBuyer = currentUser != null && currentUser.id == buyerId;
-    final isSeller = currentUser != null && currentUser.id == sellerId;
+    final isBuyer = _isBuyerRole(record, currentUser?.id);
+    final isSeller = _isSellerRole(record, currentUser?.id);
     final counterpartyId = isBuyer ? sellerId : buyerId;
     final counterpartyName = isBuyer ? record.sellerName : record.buyerName;
     final canChatCounterparty =
@@ -1864,37 +1945,18 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         (isBuyer || isSeller) &&
         counterpartyId != null;
 
-    final roleBadge = widget.isOrder
-        ? (isBuyer
-              ? 'Đơn mua'
-              : isSeller
-              ? 'Đơn bán'
-              : null)
-        : (isBuyer
-              ? 'Đã gửi'
-              : isSeller
-              ? 'Đã nhận'
-              : null);
-
     return RefreshIndicator(
       onRefresh: _busy ? () async {} : _load,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
-          _statusBanner(record, roleBadge),
+          _statusBanner(record, isBuyer: isBuyer, isSeller: isSeller),
 
           if (widget.isOrder) ...[
             const SizedBox(height: 12),
             _orderStepper(record),
           ],
-
-          const SizedBox(height: 12),
-
-          if (widget.isOrder)
-            _orderReceiptCard(record, isSeller: isSeller)
-          else
-            _purchaseReceiptCard(record),
 
           const SizedBox(height: 12),
 
@@ -1909,7 +1971,16 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
           const SizedBox(height: 12),
 
-          _deliveryCard(record),
+          _deliveryCard(record, isSeller: isSeller),
+
+          const SizedBox(height: 12),
+
+          if (widget.isOrder)
+            isSeller
+                ? _sellerSettlementCard(record)
+                : _buyerPaymentCard(record)
+          else
+            _purchaseReceiptCard(record),
 
           if (widget.isOrder) ...[
             const SizedBox(height: 12),
@@ -1967,7 +2038,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            widget.isOrder ? 'Đơn hàng #${widget.id}' : 'Yêu cầu #${widget.id}',
+            widget.isOrder ? 'Đơn hàng #${widget.id}' : 'Chi tiết yêu cầu mua',
           ),
           actions: [
             IconButton(

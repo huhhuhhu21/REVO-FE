@@ -111,134 +111,16 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
   Future<void> _openNameDialog({AdminCategory? existing}) async {
     if (_busy) return;
 
-    final isEdit = existing != null;
-    final formKey = GlobalKey<FormState>();
-    final controller = TextEditingController(text: existing?.name ?? '');
-
     final savedMessage = await showDialog<String>(
       context: context,
       useRootNavigator: false,
       barrierDismissible: false,
-      builder: (dialogContext) {
-        bool saving = false;
-        String? dialogError;
-
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            Future<void> submit() async {
-              if (saving) return;
-              if (!formKey.currentState!.validate()) return;
-
-              final name = controller.text.trim().replaceAll(
-                RegExp(r'\s+'),
-                ' ',
-              );
-              if (isEdit && name == existing.name) {
-                Navigator.pop(dialogContext);
-                return;
-              }
-
-              setDialogState(() {
-                saving = true;
-                dialogError = null;
-              });
-
-              try {
-                if (isEdit) {
-                  await _service.updateCategory(existing.id, name);
-                } else {
-                  await _service.createCategory(name);
-                }
-                if (dialogContext.mounted) {
-                  Navigator.pop(
-                    dialogContext,
-                    isEdit
-                        ? 'Đã cập nhật tên danh mục.'
-                        : 'Đã tạo danh mục "$name".',
-                  );
-                }
-              } catch (e) {
-                if (dialogContext.mounted) {
-                  setDialogState(() {
-                    saving = false;
-                    dialogError = ApiError.message(e);
-                  });
-                }
-              }
-            }
-
-            return PopScope(
-              canPop: !saving,
-              child: AlertDialog(
-                title: Text(isEdit ? 'Sửa tên danh mục' : 'Thêm danh mục'),
-                content: Form(
-                  key: formKey,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextFormField(
-                          controller: controller,
-                          enabled: !saving,
-                          autofocus: true,
-                          maxLength: _maxNameLength,
-                          decoration: const InputDecoration(
-                            labelText: 'Tên danh mục',
-                          ),
-                          validator: (value) {
-                            final normalized = (value ?? '').trim().replaceAll(
-                              RegExp(r'\s+'),
-                              ' ',
-                            );
-                            if (normalized.isEmpty) {
-                              return 'Vui lòng nhập tên danh mục.';
-                            }
-                            if (normalized.length > _maxNameLength) {
-                              return 'Tên danh mục tối đa $_maxNameLength ký tự.';
-                            }
-                            return null;
-                          },
-                          onFieldSubmitted: (_) => submit(),
-                        ),
-                        if (dialogError != null) ...[
-                          const SizedBox(height: 10),
-                          Text(
-                            dialogError!,
-                            style: const TextStyle(
-                              color: AppColors.dangerText,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                        if (saving) ...[
-                          const SizedBox(height: 12),
-                          const LinearProgressIndicator(),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: saving
-                        ? null
-                        : () => Navigator.pop(dialogContext),
-                    child: const Text('Hủy'),
-                  ),
-                  FilledButton(
-                    onPressed: saving ? null : submit,
-                    child: Text(isEdit ? 'Lưu' : 'Tạo mới'),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+      builder: (_) => _CategoryNameDialog(
+        service: _service,
+        existing: existing,
+        maxNameLength: _maxNameLength,
+      ),
     );
-
-    controller.dispose();
 
     if (savedMessage != null && mounted) {
       _notify(savedMessage);
@@ -609,6 +491,144 @@ class AdminCategoryViewState extends State<AdminCategoryView> {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
             sliver: SliverToBoxAdapter(child: _footer()),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CategoryNameDialog extends StatefulWidget {
+  final AdminService service;
+  final AdminCategory? existing;
+  final int maxNameLength;
+
+  const _CategoryNameDialog({
+    required this.service,
+    this.existing,
+    required this.maxNameLength,
+  });
+
+  @override
+  State<_CategoryNameDialog> createState() => _CategoryNameDialogState();
+}
+
+class _CategoryNameDialogState extends State<_CategoryNameDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _controller;
+
+  bool _saving = false;
+  String? _dialogError;
+
+  bool get _isEdit => widget.existing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.existing?.name ?? '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    final name = _controller.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (_isEdit && name == widget.existing!.name) {
+      Navigator.pop(context);
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _dialogError = null;
+    });
+
+    try {
+      if (_isEdit) {
+        await widget.service.updateCategory(widget.existing!.id, name);
+      } else {
+        await widget.service.createCategory(name);
+      }
+      if (!mounted) return;
+      Navigator.pop(
+        context,
+        _isEdit ? 'Đã cập nhật tên danh mục.' : 'Đã tạo danh mục "$name".',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _dialogError = ApiError.message(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(_isEdit ? 'Sửa tên danh mục' : 'Thêm danh mục'),
+        content: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _controller,
+                  enabled: !_saving,
+                  autofocus: true,
+                  maxLength: widget.maxNameLength,
+                  decoration: const InputDecoration(labelText: 'Tên danh mục'),
+                  validator: (value) {
+                    final normalized = (value ?? '').trim().replaceAll(
+                      RegExp(r'\s+'),
+                      ' ',
+                    );
+                    if (normalized.isEmpty) {
+                      return 'Vui lòng nhập tên danh mục.';
+                    }
+                    if (normalized.length > widget.maxNameLength) {
+                      return 'Tên danh mục tối đa ${widget.maxNameLength} ký tự.';
+                    }
+                    return null;
+                  },
+                  onFieldSubmitted: (_) => _submit(),
+                ),
+                if (_dialogError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _dialogError!,
+                    style: const TextStyle(
+                      color: AppColors.dangerText,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+                if (_saving) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.pop(context),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: _saving ? null : _submit,
+            child: Text(_isEdit ? 'Lưu' : 'Tạo mới'),
           ),
         ],
       ),

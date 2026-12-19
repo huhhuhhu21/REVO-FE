@@ -5,7 +5,6 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/receipt_row.dart';
 import '../../../core/widgets/revo_section_card.dart';
-import '../../../core/widgets/status_badge.dart';
 import '../../listing/models/listing_models.dart';
 import '../models/admin_statistics.dart';
 import '../services/admin_service.dart';
@@ -112,85 +111,73 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
     final pending = revenue.pendingSettlement;
     final refunded = revenue.refunded;
 
-    final (badgeLabel, badgeTone, rows) = switch (_revenueTab) {
-      0 => (
-        'SETTLED',
-        StatusTone.success,
-        [
-          ReceiptRow(
-            label: 'Số đơn quyết toán',
-            value: '${recognized.orderCount} đơn',
-          ),
-          ReceiptRow(
-            label: 'Tổng giá trị hàng (GMV)',
-            value: formatPrice(recognized.gmvVnd),
-          ),
-          ReceiptRow(
-            label: 'Doanh thu phí sàn',
-            value: formatPrice(recognized.platformFeeVnd),
-            emphasize: true,
-            valueColor: AppColors.primary,
-          ),
-          ReceiptRow(
-            label: 'Phí giao hàng',
-            value: formatPrice(recognized.shippingFeeVnd),
-          ),
-          ReceiptRow(
-            label: 'Thực nhận người bán',
-            value: formatPrice(recognized.sellerPayoutVnd),
-          ),
-        ],
-      ),
-      1 => (
-        'HELD',
-        StatusTone.warning,
-        [
-          ReceiptRow(
-            label: 'Số đơn đang giữ tiền',
-            value: '${pending.orderCount} đơn',
-          ),
-          ReceiptRow(
-            label: 'Tổng giá trị hàng (GMV)',
-            value: formatPrice(pending.gmvVnd),
-          ),
-          ReceiptRow(
-            label: 'Phí sàn dự kiến',
-            value: formatPrice(pending.estimatedPlatformFeeVnd),
-            emphasize: true,
-            valueColor: AppColors.warningText,
-          ),
-          ReceiptRow(
-            label: 'Phí giao hàng',
-            value: formatPrice(pending.shippingFeeVnd),
-          ),
-          ReceiptRow(
-            label: 'Thực nhận người bán dự kiến',
-            value: formatPrice(pending.estimatedSellerPayoutVnd),
-          ),
-        ],
-      ),
-      _ => (
-        'REFUNDED',
-        StatusTone.danger,
-        [
-          ReceiptRow(
-            label: 'Số đơn hoàn tiền',
-            value: '${refunded.orderCount} đơn',
-          ),
-          ReceiptRow(
-            label: 'Tổng tiền đã hoàn',
-            value: formatPrice(refunded.refundedAmountVnd),
-            emphasize: true,
-            valueColor: AppColors.dangerText,
-          ),
-        ],
-      ),
+    final rows = switch (_revenueTab) {
+      0 => [
+        ReceiptRow(
+          label: 'Số đơn quyết toán',
+          value: '${recognized.orderCount} đơn',
+        ),
+        ReceiptRow(
+          label: 'Tổng giá trị hàng (GMV)',
+          value: formatPrice(recognized.gmvVnd),
+        ),
+        ReceiptRow(
+          label: 'Doanh thu phí sàn',
+          value: formatPrice(recognized.platformFeeVnd),
+          emphasize: true,
+          valueColor: AppColors.primary,
+        ),
+        ReceiptRow(
+          label: 'Phí giao hàng',
+          value: formatPrice(recognized.shippingFeeVnd),
+        ),
+        ReceiptRow(
+          label: 'Thực nhận người bán',
+          value: formatPrice(recognized.sellerPayoutVnd),
+        ),
+      ],
+      1 => [
+        ReceiptRow(
+          label: 'Số đơn đang giữ tiền',
+          value: '${pending.orderCount} đơn',
+        ),
+        ReceiptRow(
+          label: 'Tổng giá trị hàng (GMV)',
+          value: formatPrice(pending.gmvVnd),
+        ),
+        ReceiptRow(
+          label: 'Phí sàn dự kiến',
+          value: formatPrice(pending.estimatedPlatformFeeVnd),
+          emphasize: true,
+          valueColor: AppColors.warningText,
+        ),
+        ReceiptRow(
+          label: 'Phí giao hàng',
+          value: formatPrice(pending.shippingFeeVnd),
+        ),
+        ReceiptRow(
+          label: 'Thực nhận người bán dự kiến',
+          value: formatPrice(pending.estimatedSellerPayoutVnd),
+        ),
+      ],
+      _ => [
+        ReceiptRow(
+          label: 'Số đơn hoàn tiền',
+          value: '${refunded.orderCount} đơn',
+        ),
+        ReceiptRow(
+          label: 'Tổng tiền đã hoàn',
+          value: formatPrice(refunded.refundedAmountVnd),
+          emphasize: true,
+          valueColor: AppColors.dangerText,
+        ),
+      ],
     };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Hero Doanh thu sàn G04
+        // Hero Doanh thu sàn
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
@@ -201,7 +188,7 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Doanh thu phí sàn đã ghi nhận (SETTLED)',
+                'Doanh thu phí sàn đã ghi nhận',
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: 0.86),
                   fontSize: 12,
@@ -257,13 +244,8 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
 
         // Bảng báo cáo tài chính 3 nhóm
         RevoSectionCard(
-          title: 'Báo cáo doanh thu sàn (G04)',
+          title: 'Báo cáo doanh thu sàn',
           icon: Icons.account_balance_outlined,
-          trailing: StatusBadge(
-            label: badgeLabel,
-            tone: badgeTone,
-            showDot: false,
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -395,7 +377,7 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
               const SizedBox(width: 10),
               Expanded(
                 child: _kpiTile(
-                  title: 'Đang giữ (HELD)',
+                  title: 'Đang giữ',
                   value: formatPrice(stats.cod.held.amountVnd),
                   valueColor: AppColors.primary,
                   subtitle:
@@ -414,18 +396,16 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
           child: Column(
             children: [
               ReceiptRow(
-                label: 'Đang giữ (HELD · ${stats.cod.held.orderCount} đơn)',
+                label: 'Đang giữ (${stats.cod.held.orderCount} đơn)',
                 value: formatPrice(stats.cod.held.amountVnd),
               ),
               ReceiptRow(
-                label:
-                    'Đã quyết toán (SETTLED · ${stats.cod.settled.orderCount} đơn)',
+                label: 'Đã quyết toán (${stats.cod.settled.orderCount} đơn)',
                 value: formatPrice(stats.cod.settled.amountVnd),
                 emphasize: true,
               ),
               ReceiptRow(
-                label:
-                    'Đã hoàn tiền (REFUNDED · ${stats.cod.refunded.orderCount} đơn)',
+                label: 'Đã hoàn tiền (${stats.cod.refunded.orderCount} đơn)',
                 value: formatPrice(stats.cod.refunded.amountVnd),
                 valueColor: AppColors.dangerText,
               ),

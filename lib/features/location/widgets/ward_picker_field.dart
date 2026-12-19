@@ -73,20 +73,38 @@ class WardPickerField extends StatelessWidget {
           onTap: enabled ? () => _openSheet(context, field) : null,
           borderRadius: AppRadius.inputBorder,
           child: InputDecorator(
-            isEmpty: !hasValue,
+            isEmpty: false,
+            textAlignVertical: TextAlignVertical.center,
             decoration: InputDecoration(
-              labelText: label,
-              hintText: hintText ?? 'Chọn phường / xã tại TP.HCM',
               prefixIcon: Icon(icon),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 44,
+                minHeight: 44,
+              ),
               errorText: field.errorText,
               enabled: enabled,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
               fillColor: enabled ? AppColors.surface : AppColors.lockedFill,
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 40,
+                minHeight: 44,
+              ),
               suffixIcon: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (allowClear && hasValue && enabled)
                     IconButton(
                       tooltip: 'Xóa chọn',
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
                       onPressed: () {
                         field.didChange(null);
                         onChanged(null);
@@ -103,14 +121,22 @@ class WardPickerField extends StatelessWidget {
                 ],
               ),
             ),
-            child: Text(
-              hasValue ? displayText : '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: hasValue ? FontWeight.w600 : FontWeight.w400,
-                color: enabled ? AppColors.textPrimary : AppColors.textMuted,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                hasValue
+                    ? displayText
+                    : (hintText ?? 'Chọn phường / xã tại TP.HCM'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.25,
+                  fontWeight: hasValue ? FontWeight.w600 : FontWeight.w400,
+                  color: !hasValue
+                      ? AppColors.textMuted
+                      : (enabled ? AppColors.textPrimary : AppColors.textMuted),
+                ),
               ),
             ),
           ),

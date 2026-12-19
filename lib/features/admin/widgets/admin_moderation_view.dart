@@ -146,56 +146,11 @@ class AdminModerationViewState extends State<AdminModerationView> {
   }
 
   Future<void> _openDetailByIdDialog() async {
-    final controller = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
     final listingId = await showDialog<int>(
       context: context,
       useRootNavigator: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Tra cứu bài đăng theo ID'),
-          content: Form(
-            key: formKey,
-            child: TextFormField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'ID bài đăng',
-                prefixIcon: Icon(Icons.tag),
-              ),
-              validator: (value) {
-                final id = int.tryParse(value?.trim() ?? '');
-                if (id == null || id <= 0) {
-                  return 'ID bài đăng không hợp lệ.';
-                }
-                return null;
-              },
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.pop(
-                    dialogContext,
-                    int.parse(controller.text.trim()),
-                  );
-                }
-              },
-              child: const Text('Xem chi tiết'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const _LookupListingDialog(),
     );
-
-    controller.dispose();
 
     if (listingId != null && mounted) {
       await _openDetail(listingId);
@@ -646,6 +601,64 @@ class AdminModerationViewState extends State<AdminModerationView> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _LookupListingDialog extends StatefulWidget {
+  const _LookupListingDialog();
+
+  @override
+  State<_LookupListingDialog> createState() => _LookupListingDialogState();
+}
+
+class _LookupListingDialogState extends State<_LookupListingDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_formKey.currentState!.validate()) {
+      Navigator.pop(context, int.parse(_controller.text.trim()));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Tra cứu bài đăng theo ID'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          keyboardType: TextInputType.number,
+          autofocus: true,
+          onFieldSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            labelText: 'ID bài đăng',
+            prefixIcon: Icon(Icons.tag),
+          ),
+          validator: (value) {
+            final id = int.tryParse(value?.trim() ?? '');
+            if (id == null || id <= 0) {
+              return 'ID bài đăng không hợp lệ.';
+            }
+            return null;
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Xem chi tiết')),
+      ],
     );
   }
 }
