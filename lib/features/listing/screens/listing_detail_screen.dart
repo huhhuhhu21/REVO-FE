@@ -56,9 +56,16 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
     try {
       final result = await _service.getDetail(widget.listingId);
+      if (!mounted) return;
+
+      final currentUserId = context.read<AuthProvider>().user?.id;
+      final isOwner =
+          result.seller?.id != null && result.seller?.id == currentUserId;
 
       ListingSeller? sellerProfile = result.seller;
-      if (sellerProfile != null && sellerProfile.reputation == null) {
+      if (!isOwner &&
+          sellerProfile != null &&
+          sellerProfile.reputation == null) {
         try {
           sellerProfile = await _service.getSeller(sellerProfile.id);
         } catch (_) {
@@ -409,7 +416,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   }
 
   Widget _sellerCard(ListingSeller seller, bool isOwner) {
-    final reputation = seller.reputation;
+    final reputation = isOwner ? null : seller.reputation;
     final sellerDenom = reputation?.seller.denominator ?? 0;
     final buyerDenom = reputation?.buyer.denominator ?? 0;
     final sellerTier = reputation == null

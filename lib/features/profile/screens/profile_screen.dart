@@ -507,16 +507,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             )
           else
             ReputationRoleDetailBox(reputation: rep),
-          if (needsImprove) ...[
-            const SizedBox(height: 10),
-            const ReputationAlertBanner(
-              tone: StatusTone.warning,
-              icon: Icons.tips_and_updates_outlined,
-              boldPrefix: 'Gợi ý cải thiện: ',
-              message:
-                  'Mô tả đúng tình trạng đồ cũ để tránh trả hàng, bàn giao đúng hẹn khi bán và nhận hàng / thanh toán VNPay đúng hạn khi mua để giữ tỷ lệ ≥ 80%.',
-            ),
-          ],
         ],
       );
     }
