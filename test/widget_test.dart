@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:revo/core/theme/app_colors.dart';
 import 'package:revo/features/auth/providers/auth_provider.dart';
 import 'package:revo/features/chat/providers/chat_provider.dart';
 import 'package:revo/features/listing/models/listing_models.dart';
@@ -12,6 +13,7 @@ import 'package:revo/features/profile/screens/profile_screen.dart';
 import 'package:revo/features/profile/services/profile_service.dart';
 import 'package:revo/main.dart';
 import 'package:revo/shared/widgets/pagination_bar.dart';
+import 'package:revo/shared/widgets/reputation_widgets.dart';
 
 class _FakeProfileService extends ProfileService {
   final UserProfile profile;
@@ -227,8 +229,63 @@ void main() {
     });
   });
 
+  group('ReputationTier & Widgets', () {
+    test('Phân tầng đúng ngưỡng 80% / 60% và cỡ mẫu tối thiểu 3 đơn', () {
+      expect(resolveRoleTier(null, 0).label, 'Chưa có giao dịch');
+      expect(resolveRoleTier(null, 0).tone, StatusTone.neutral);
+
+      expect(resolveRoleTier(100.0, 2).label, 'Ít lịch sử');
+      expect(resolveRoleTier(100.0, 2, roleLabel: 'bán').label, 'Ít lịch sử bán');
+      expect(resolveRoleTier(50.0, 2).tone, StatusTone.neutral);
+
+      expect(resolveRoleTier(80.0, 3).label, 'Rất uy tín');
+      expect(resolveRoleTier(80.0, 3).tone, StatusTone.success);
+
+      expect(resolveRoleTier(79.9, 3).label, 'Khá tốt');
+      expect(resolveRoleTier(79.9, 3).tone, StatusTone.warning);
+      expect(resolveRoleTier(60.0, 5).label, 'Khá tốt');
+      expect(resolveRoleTier(60.0, 5).tone, StatusTone.warning);
+
+      expect(resolveRoleTier(59.9, 3).label, 'Cần lưu ý');
+      expect(resolveRoleTier(59.9, 3).tone, StatusTone.danger);
+    });
+
+    testWidgets('BuyerReputationStrip hiển thị cảnh báo khi tỷ lệ < 60% từ 3 đơn', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: BuyerReputationStrip(
+              reputation: UserReputation(
+                totalCompletedOrders: 2,
+                seller: SellerReputation(
+                  completedSalesCount: 0,
+                  returnedSalesCount: 0,
+                  sellerFaultCanceledCount: 0,
+                  fulfillmentRate: null,
+                ),
+                buyer: BuyerReputation(
+                  completedPurchasesCount: 2,
+                  deliveryFailedCount: 2,
+                  buyerFaultCanceledCount: 2,
+                  receiveRate: 50.0,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        find.text('Cần lưu ý · Nhận hàng 50.0% (2 giao thất bại)'),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('ProfileScreen - Chỉ số uy tín cá nhân', () {
-    testWidgets('Hiển thị đầy đủ chỉ số uy tín từ public-profile cho tài khoản USER', (
+    testWidgets('Hiển thị đầy đủ chỉ số uy tín từ public-profile cho tài khoản USER và mở sheet Cách tính', (
       WidgetTester tester,
     ) async {
       final service = _FakeProfileService(
@@ -260,12 +317,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('CHỈ SỐ UY TÍN'), findsOneWidget);
+      expect(find.text('Chỉ số uy tín của bạn'), findsOneWidget);
+      expect(find.text('Rất uy tín'), findsNWidgets(2));
       expect(find.text('80.0%'), findsOneWidget);
       expect(find.text('100.0%'), findsOneWidget);
       expect(find.text('7'), findsOneWidget);
-      expect(find.text('4 / 1 / 0'), findsOneWidget);
-      expect(find.text('3 / 0 / 0'), findsOneWidget);
+      expect(find.text('(5 đơn bán)'), findsOneWidget);
+      expect(find.text('(3 đơn mua)'), findsOneWidget);
+      expect(find.text('Vai trò Người bán'), findsOneWidget);
+      expect(find.text('Vai trò Người mua'), findsOneWidget);
+      expect(find.text('4 đơn'), findsOneWidget);
+      expect(find.text('3 đơn'), findsOneWidget);
+
+      await tester.tap(find.text('Cách tính'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cách tính Chỉ số uy tín Revo'), findsOneWidget);
+      expect(find.text('≥ 80% (từ 3 đơn trở lên)'), findsOneWidget);
+      expect(find.text('60% – 79,9% (từ 3 đơn)'), findsOneWidget);
+      expect(find.text('< 60% (từ 3 đơn)'), findsOneWidget);
     });
 
     testWidgets('Hiển thị dấu gạch ngang và ghi chú khi chưa có lịch sử giao dịch', (
@@ -301,8 +371,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('—'), findsNWidgets(2));
+      expect(find.text('Chưa có giao dịch'), findsNWidgets(2));
       expect(
-        find.text('Chưa có lịch sử giao dịch để tính tỷ lệ uy tín.'),
+        find.text(
+          'Bạn chưa có lịch sử giao dịch để tính tỷ lệ uy tín. '
+          'Hoàn thành ít nhất 3 đơn ở mỗi vai trò để nhận xếp hạng.',
+        ),
         findsOneWidget,
       );
     });
@@ -330,7 +404,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(reputationFetched, isFalse);
-      expect(find.text('CHỈ SỐ UY TÍN'), findsNothing);
+      expect(find.text('Chỉ số uy tín của bạn'), findsNothing);
     });
 
     testWidgets('Vẫn hiển thị hồ sơ và nút Thử lại khi lỗi tải chỉ số uy tín', (
@@ -380,10 +454,8 @@ void main() {
 
       expect(find.text('100.0%'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
-      expect(
-        find.text('Chưa có lịch sử giao dịch ở một số vai trò.'),
-        findsOneWidget,
-      );
+      expect(find.text('Ít lịch sử'), findsOneWidget);
+      expect(find.text('Chưa có giao dịch'), findsOneWidget);
     });
   });
 }

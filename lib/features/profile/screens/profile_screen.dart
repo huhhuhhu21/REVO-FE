@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/reputation_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../listing/models/listing_models.dart';
 import '../../report/screens/my_reports_screen.dart';
@@ -438,74 +439,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _repCell(String value, String label, {bool muted = false}) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
-        decoration: BoxDecoration(
-          color: AppColors.primary,
-          borderRadius: AppRadius.innerBorder,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.tabularStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: muted
-                    ? Colors.white.withValues(alpha: 0.72)
-                    : Colors.white,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-                color: Colors.white.withValues(alpha: 0.82),
-                height: 1.25,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _reputationBreakdownRow(String label, String value) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11.5,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          value,
-          style: AppTheme.tabularStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget? _buildReputationSection(UserProfile profile) {
     if (profile.isAdmin) return null;
 
@@ -533,13 +466,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           const Icon(Icons.info_outline, size: 18, color: AppColors.textMuted),
           const SizedBox(width: 10),
-          Expanded(
+          const Expanded(
             child: Text(
               'Không thể tải chỉ số uy tín lúc này.',
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
             ),
           ),
           TextButton(
@@ -550,91 +480,56 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
     } else {
       final rep = reputation!;
-      final fulfillmentRate = rep.seller.fulfillmentRate;
-      final receiveRate = rep.buyer.receiveRate;
-      final noHistoryAtAll = fulfillmentRate == null && receiveRate == null;
-      final missingPartialHistory =
-          !noHistoryAtAll && (fulfillmentRate == null || receiveRate == null);
+      final sellerDenom = rep.seller.denominator;
+      final buyerDenom = rep.buyer.denominator;
+      final needsImprove =
+          (rep.seller.fulfillmentRate != null &&
+              rep.seller.fulfillmentRate! < kHighReputationThreshold) ||
+          (rep.buyer.receiveRate != null &&
+              rep.buyer.receiveRate! < kHighReputationThreshold) ||
+          rep.seller.returnedSalesCount > 0 ||
+          rep.buyer.buyerFaultCanceledCount > 0;
 
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _repCell(
-                  fulfillmentRate == null
-                      ? '—'
-                      : '${fulfillmentRate.toStringAsFixed(1)}%',
-                  'Tỷ lệ giao thành công',
-                  muted: fulfillmentRate == null,
-                ),
-                const SizedBox(width: 8),
-                _repCell(
-                  receiveRate == null
-                      ? '—'
-                      : '${receiveRate.toStringAsFixed(1)}%',
-                  'Tỷ lệ nhận hàng',
-                  muted: receiveRate == null,
-                ),
-                const SizedBox(width: 8),
-                _repCell('${rep.totalCompletedOrders}', 'Đơn hoàn thành'),
-              ],
-            ),
-          ),
-          if (noHistoryAtAll) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Chưa có lịch sử giao dịch để tính tỷ lệ uy tín.',
-              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-            ),
-          ] else if (missingPartialHistory) ...[
-            const SizedBox(height: 8),
-            const Text(
-              'Chưa có lịch sử giao dịch ở một số vai trò.',
-              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+          ReputationRoleStrip(reputation: rep),
+          const SizedBox(height: 10),
+          ReputationMetricGrid(reputation: rep, showTopDivider: false),
+          const SizedBox(height: 10),
+          if (sellerDenom == 0 && buyerDenom == 0)
+            const ReputationAlertBanner(
+              tone: StatusTone.neutral,
+              icon: Icons.info_outline,
+              message:
+                  'Bạn chưa có lịch sử giao dịch để tính tỷ lệ uy tín. '
+                  'Hoàn thành ít nhất $kMinReputationSampleOrders đơn ở mỗi vai trò để nhận xếp hạng.',
+            )
+          else
+            ReputationRoleDetailBox(reputation: rep),
+          if (needsImprove) ...[
+            const SizedBox(height: 10),
+            const ReputationAlertBanner(
+              tone: StatusTone.warning,
+              icon: Icons.tips_and_updates_outlined,
+              boldPrefix: 'Gợi ý cải thiện: ',
+              message:
+                  'Mô tả đúng tình trạng đồ cũ để tránh trả hàng, bàn giao đúng hẹn khi bán và nhận hàng / thanh toán VNPay đúng hạn khi mua để giữ tỷ lệ ≥ 80%.',
             ),
           ],
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceAlt,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.dividerSoft),
-            ),
-            child: Column(
-              children: [
-                _reputationBreakdownRow(
-                  'Bán thành công / Trả hàng / Hủy do người bán',
-                  '${rep.seller.completedSalesCount} / '
-                      '${rep.seller.returnedSalesCount} / '
-                      '${rep.seller.sellerFaultCanceledCount}',
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 7),
-                  child: Divider(height: 1),
-                ),
-                _reputationBreakdownRow(
-                  'Mua thành công / Giao thất bại / Hủy do người mua',
-                  '${rep.buyer.completedPurchasesCount} / '
-                      '${rep.buyer.deliveryFailedCount} / '
-                      '${rep.buyer.buyerFaultCanceledCount}',
-                ),
-              ],
-            ),
-          ),
         ],
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _sectionLabel('Chỉ số uy tín'),
-        RevoSectionCard(padding: const EdgeInsets.all(14), child: content),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: RevoSectionCard(
+        title: 'Chỉ số uy tín của bạn',
+        icon: Icons.verified_user_outlined,
+        trailing: const ReputationInfoButton(),
+        padding: const EdgeInsets.all(14),
+        child: content,
+      ),
     );
   }
 

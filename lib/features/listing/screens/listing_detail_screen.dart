@@ -8,6 +8,7 @@ import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/reputation_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../chat/screens/chat_room_screen.dart';
@@ -32,6 +33,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   final _service = ListingService();
 
   Listing? _listing;
+  ListingSeller? _sellerProfile;
   bool _loading = true;
   bool _busy = false;
   bool _notFound = false;
@@ -55,10 +57,20 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     try {
       final result = await _service.getDetail(widget.listingId);
 
+      ListingSeller? sellerProfile = result.seller;
+      if (sellerProfile != null && sellerProfile.reputation == null) {
+        try {
+          sellerProfile = await _service.getSeller(sellerProfile.id);
+        } catch (_) {
+          // Giữ thông tin người bán cơ bản từ chi tiết bài đăng nếu lỗi tải hồ sơ công khai.
+        }
+      }
+
       if (!mounted) return;
 
       setState(() {
         _listing = result;
+        _sellerProfile = sellerProfile;
         _imageIndex = 0;
       });
     } catch (e) {
@@ -70,6 +82,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
       setState(() {
         _listing = null;
+        _sellerProfile = null;
         _notFound = notFound;
         _error = notFound ? 'Bài đăng không tồn tại.' : ApiError.message(e);
       });
@@ -395,51 +408,56 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     );
   }
 
-  Widget _repCell(String value, String label, {bool muted = false}) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppColors.background,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.tabularStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w800,
-                color: muted ? AppColors.textMuted : AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: AppColors.textSecondary,
-                height: 1.25,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _sellerCard(ListingSeller seller, bool isOwner) {
     final reputation = seller.reputation;
-    final fulfillmentRate = reputation?.seller.fulfillmentRate;
-    final receiveRate = reputation?.buyer.receiveRate;
-    final hasMissingHistory =
-        reputation != null && (fulfillmentRate == null || receiveRate == null);
+    final sellerDenom = reputation?.seller.denominator ?? 0;
+    final buyerDenom = reputation?.buyer.denominator ?? 0;
+    final sellerTier = reputation == null
+        ? null
+        : resolveRoleTier(
+            reputation.seller.fulfillmentRate,
+            sellerDenom,
+            roleLabel: 'bán',
+          );
+
+    Widget? alert;
+    if (reputation != null && sellerTier != null) {
+      if (sellerTier.tone == StatusTone.danger) {
+        alert = ReputationAlertBanner(
+          tone: StatusTone.danger,
+          icon: Icons.warning_amber_rounded,
+          message:
+              'Người bán có tỷ lệ hoàn trả hoặc hủy đơn cao '
+              '(${reputation.seller.returnedSalesCount} trả hàng, '
+              '${reputation.seller.sellerFaultCanceledCount} hủy lỗi bán). '
+              'Hãy kiểm tra kỹ thông tin sản phẩm trước khi đặt.',
+        );
+      } else if (sellerDenom == 0 && buyerDenom == 0) {
+        alert = const ReputationAlertBanner(
+          tone: StatusTone.neutral,
+          icon: Icons.info_outline,
+          message: 'Tài khoản chưa có lịch sử giao dịch để tính tỷ lệ uy tín.',
+        );
+      } else if (sellerDenom < kMinReputationSampleOrders &&
+          reputation.buyer.completedPurchasesCount > 0) {
+        alert = ReputationAlertBanner(
+          tone: StatusTone.neutral,
+          icon: Icons.info_outline,
+          message:
+              'Tài khoản chủ yếu có lịch sử mua hàng '
+              '(${reputation.buyer.completedPurchasesCount} đơn mua), '
+              'mới có $sellerDenom đơn bán.',
+        );
+      } else if (sellerDenom < kMinReputationSampleOrders) {
+        alert = ReputationAlertBanner(
+          tone: StatusTone.neutral,
+          icon: Icons.info_outline,
+          message:
+              'Người bán hiện mới có $sellerDenom đơn bán, '
+              'chưa đủ $kMinReputationSampleOrders đơn để xếp hạng.',
+        );
+      }
+    }
 
     return RevoSectionCard(
       onTap: _busy
@@ -455,6 +473,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 44,
@@ -508,11 +527,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     const SizedBox(height: 2),
                     Text(
                       isOwner
-                          ? 'Bài đăng của bạn · Xem hồ sơ'
+                          ? 'Bài đăng của bạn · Xem hồ sơ ›'
                           : seller.joinedAt != null
-                          ? 'Tham gia: ${seller.joinedAt!.split('T').first} · Xem hồ sơ'
-                          : 'Xem hồ sơ người bán',
-                      maxLines: 1,
+                          ? 'Tham gia: ${seller.joinedAt!.split('T').first} · Xem hồ sơ ›'
+                          : 'Xem hồ sơ thành viên ›',
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 11.5,
@@ -522,58 +541,35 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                   ],
                 ),
               ),
-              if (reputation != null)
-                const Padding(
-                  padding: EdgeInsets.only(right: 4),
-                  child: StatusBadge(
-                    label: 'Uy tín A14',
-                    tone: StatusTone.success,
-                    showDot: false,
-                  ),
+              if (sellerTier != null) ...[
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    StatusBadge(
+                      label: sellerTier.label,
+                      tone: sellerTier.tone,
+                      fontSize: 11,
+                    ),
+                    const SizedBox(height: 5),
+                    const ReputationInfoButton(),
+                  ],
                 ),
-              const Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: AppColors.textMuted,
-              ),
+              ] else
+                const Icon(
+                  Icons.chevron_right,
+                  size: 20,
+                  color: AppColors.textMuted,
+                ),
             ],
           ),
           if (reputation != null) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 11),
-              child: Divider(height: 1),
-            ),
-            Row(
-              children: [
-                _repCell(
-                  fulfillmentRate == null
-                      ? '—'
-                      : '${fulfillmentRate.toStringAsFixed(1)}%',
-                  'Tỷ lệ giao thành công',
-                  muted: fulfillmentRate == null,
-                ),
-                const SizedBox(width: 8),
-                _repCell(
-                  receiveRate == null
-                      ? '—'
-                      : '${receiveRate.toStringAsFixed(1)}%',
-                  'Tỷ lệ nhận hàng',
-                  muted: receiveRate == null,
-                ),
-                const SizedBox(width: 8),
-                _repCell(
-                  '${reputation.totalCompletedOrders}',
-                  'Đơn hoàn thành',
-                ),
-              ],
-            ),
-            if (hasMissingHistory) ...[
-              const SizedBox(height: 7),
-              const Text(
-                'Chưa có lịch sử giao dịch ở một số vai trò.',
-                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
-              ),
+            ReputationMetricGrid(reputation: reputation),
+            if (sellerDenom > 0) ...[
+              const SizedBox(height: 10),
+              SellerReputationMiniRow(seller: reputation.seller),
             ],
+            if (alert != null) ...[const SizedBox(height: 10), alert],
           ],
         ],
       ),
@@ -583,7 +579,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   Widget _content(Listing listing) {
     final currentUser = context.watch<AuthProvider>().user;
     final isOwner = listing.seller?.id == currentUser?.id;
-    final seller = listing.seller;
+    final seller = _sellerProfile ?? listing.seller;
 
     return ListView(
       children: [

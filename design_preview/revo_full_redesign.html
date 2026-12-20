@@ -4211,10 +4211,7 @@
           rep.seller.fulfillmentRate,
           rep.seller.denominator,
         );
-        const bTier = getRoleTier(
-          rep.buyer.receiveRate,
-          rep.buyer.denominator,
-        );
+        const bTier = getRoleTier(rep.buyer.receiveRate, rep.buyer.denominator);
         const needsImprove =
           (rep.seller.fulfillmentRate !== null &&
             rep.seller.fulfillmentRate < 90) ||
@@ -4291,14 +4288,14 @@
                 <div class="rep-detail-head"><span class="material-symbols-outlined">storefront</span>Vai trò Người bán</div>
                 <div class="rep-detail-line"><span>Bán thành công</span><b class="tabular">${rep.seller.completedSalesCount} đơn</b></div>
                 <div class="rep-detail-line"><span>Trả hàng</span><b class="tabular" style="color:${rep.seller.returnedSalesCount > 0 ? "var(--warning-text)" : "var(--text-primary)"}">${rep.seller.returnedSalesCount} đơn</b></div>
-                <div class="rep-detail-line"><span>Hủy lỗi người bán</span><b class="tabular" style="color:${rep.seller.sellerFaultCanceledCount > 0 ? "var(--danger-text)" : "var(--text-primary)"}">${rep.seller.sellerFaultCanceledCount} đơn</b></div>
+                <div class="rep-detail-line"><span>Hủy do lỗi của bạn</span><b class="tabular" style="color:${rep.seller.sellerFaultCanceledCount > 0 ? "var(--danger-text)" : "var(--text-primary)"}">${rep.seller.sellerFaultCanceledCount} đơn</b></div>
 
                 <hr class="r-div" style="margin:8px 0" />
 
                 <div class="rep-detail-head"><span class="material-symbols-outlined">shopping_bag</span>Vai trò Người mua</div>
                 <div class="rep-detail-line"><span>Mua thành công</span><b class="tabular">${rep.buyer.completedPurchasesCount} đơn</b></div>
                 <div class="rep-detail-line">
-                  <span>Hủy lỗi người mua</span>
+                  <span>Đơn hàng bạn đã hủy</span>
                   <b class="tabular" style="color:${rep.buyer.buyerFaultCanceledCount > 0 ? "var(--danger-text)" : "var(--text-primary)"}">${rep.buyer.buyerFaultCanceledCount} đơn${rep.buyer.deliveryFailedCount > 0 ? ` (gồm ${rep.buyer.deliveryFailedCount} giao thất bại)` : ""}</b>
                 </div>
               </div>
@@ -5050,7 +5047,7 @@
             <div class="sheet-list" style="gap:10px;padding-bottom:6px">
               <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:11px 12px">
                 <div style="font-size:13px;font-weight:700;color:var(--text-primary);margin-bottom:4px">1. Tỷ lệ giao thành công (Người bán)</div>
-                <div style="font-size:12px;color:var(--primary);font-weight:600;margin-bottom:4px">Bán thành công / (Bán thành công + Trả hàng + Hủy lỗi người bán)</div>
+                <div style="font-size:12px;color:var(--primary);font-weight:600;margin-bottom:4px">Bán thành công / (Bán thành công + Trả hàng + Hủy do lỗi của bạn)</div>
                 <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.45">
                   Lỗi người bán gồm: tự hủy trước khi lấy hàng, quá hạn lấy hàng, lấy hàng thất bại. <b>Không bị trừ</b> khi người mua tự hủy hoặc do hệ thống.
                 </div>
@@ -5058,7 +5055,7 @@
 
               <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:11px 12px">
                 <div style="font-size:13px;font-weight:700;color:var(--text-primary);margin-bottom:4px">2. Tỷ lệ nhận hàng (Người mua)</div>
-                <div style="font-size:12px;color:var(--primary);font-weight:600;margin-bottom:4px">Mua thành công / (Mua thành công + Hủy lỗi người mua)</div>
+                <div style="font-size:12px;color:var(--primary);font-weight:600;margin-bottom:4px">Mua thành công / (Mua thành công + Hủy do lỗi của bạn)</div>
                 <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.45">
                   Lỗi người mua gồm: giao thất bại, hủy khi đang vận chuyển, quá hạn thanh toán VNPay (15 phút). <b>Không phạt</b> hủy sớm trước khi lấy hàng.
                 </div>

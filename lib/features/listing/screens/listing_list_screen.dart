@@ -5,8 +5,8 @@ import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
-import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/pagination_bar.dart';
+import '../../../shared/widgets/reputation_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../chat/widgets/chat_inbox_button.dart';
 import '../../location/models/location_models.dart';
@@ -751,45 +751,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
-  Widget _repCell(String value, String label, {bool muted = false}) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-        decoration: BoxDecoration(
-          color: AppColors.background,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.tabularStyle(
-                fontSize: 14.5,
-                fontWeight: FontWeight.w800,
-                color: muted ? AppColors.textMuted : AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: AppColors.textSecondary,
-                height: 1.25,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _sellerProfileCard(ListingSeller seller) {
     final reputation = seller.reputation;
     final currentUser = context.watch<AuthProvider>().user;
@@ -800,10 +761,8 @@ class _ListingListScreenState extends State<ListingListScreen> {
         currentUser.emailVerified &&
         currentUser.id != seller.id;
 
-    final fulfillmentRate = reputation?.seller.fulfillmentRate;
-    final receiveRate = reputation?.buyer.receiveRate;
-    final hasMissingHistory =
-        reputation != null && (fulfillmentRate == null || receiveRate == null);
+    final sellerDenom = reputation?.seller.denominator ?? 0;
+    final buyerDenom = reputation?.buyer.denominator ?? 0;
 
     return RevoSectionCard(
       padding: const EdgeInsets.all(14),
@@ -874,12 +833,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   ],
                 ),
               ),
-              if (reputation != null)
-                const StatusBadge(
-                  label: 'Uy tín A14',
-                  tone: StatusTone.success,
-                  showDot: false,
-                ),
+              if (reputation != null) const ReputationInfoButton(),
             ],
           ),
 
@@ -888,70 +842,19 @@ class _ListingListScreenState extends State<ListingListScreen> {
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Divider(height: 1),
             ),
-            Row(
-              children: [
-                _repCell(
-                  fulfillmentRate == null
-                      ? '—'
-                      : '${fulfillmentRate.toStringAsFixed(1)}%',
-                  'Tỷ lệ giao thành công',
-                  muted: fulfillmentRate == null,
-                ),
-                const SizedBox(width: 8),
-                _repCell(
-                  receiveRate == null
-                      ? '—'
-                      : '${receiveRate.toStringAsFixed(1)}%',
-                  'Tỷ lệ nhận hàng',
-                  muted: receiveRate == null,
-                ),
-                const SizedBox(width: 8),
-                _repCell(
-                  '${reputation.totalCompletedOrders}',
-                  'Đơn hoàn thành',
-                ),
-              ],
-            ),
-            if (hasMissingHistory) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'Chưa có lịch sử giao dịch ở một số vai trò.',
-                style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
-              ),
-            ],
+            ReputationRoleStrip(reputation: reputation),
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.dividerSoft),
-              ),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Bán thành công / Trả hàng / Hủy do người bán',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${reputation.seller.completedSalesCount} / '
-                    '${reputation.seller.returnedSalesCount} / '
-                    '${reputation.seller.sellerFaultCanceledCount}',
-                    style: AppTheme.tabularStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            ReputationMetricGrid(reputation: reputation, showTopDivider: false),
+            const SizedBox(height: 10),
+            if (sellerDenom == 0 && buyerDenom == 0)
+              const ReputationAlertBanner(
+                tone: StatusTone.neutral,
+                icon: Icons.info_outline,
+                message:
+                    'Tài khoản chưa có lịch sử giao dịch để tính tỷ lệ uy tín.',
+              )
+            else
+              ReputationRoleDetailBox(reputation: reputation),
           ],
 
           if (canReportSeller) ...[
@@ -1180,7 +1083,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   ],
                 ),
               )
-            : Text(widget.mine ? 'Bài đăng của tôi' : 'Hồ sơ người bán'),
+            : Text(widget.mine ? 'Bài đăng của tôi' : 'Hồ sơ thành viên'),
         backgroundColor: _isHome ? AppColors.primary : AppColors.surface,
         foregroundColor: _isHome ? Colors.white : AppColors.textPrimary,
         shape: _isHome

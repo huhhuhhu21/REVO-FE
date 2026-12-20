@@ -10,11 +10,14 @@ import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/reputation_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../chat/screens/chat_room_screen.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/screens/listing_detail_screen.dart';
+import '../../listing/screens/listing_list_screen.dart';
 import '../../listing/widgets/listing_card.dart';
+import '../../profile/services/profile_service.dart';
 import '../../report/screens/report_form_screen.dart';
 import '../models/transaction_models.dart';
 import '../services/listing_thumbnail_cache.dart';
@@ -39,10 +42,12 @@ class TransactionDetailScreen extends StatefulWidget {
 class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     with WidgetsBindingObserver {
   final _service = TransactionService();
+  final _profileService = ProfileService();
 
   TransactionRecord? _record;
   TransactionRecord? _linkedOrder;
   TransactionRecord? _returnRequest;
+  UserReputation? _counterpartyReputation;
 
   bool _loading = true;
   bool _busy = false;
@@ -83,6 +88,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       _returnError = null;
       _linkedOrder = null;
       _returnRequest = null;
+      _counterpartyReputation = null;
     });
 
     try {
@@ -125,6 +131,25 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           if (!mounted) return;
 
           _returnError = ApiError.message(e);
+        }
+      }
+
+      final currentUserId = context.read<AuthProvider>().user?.id;
+      final isBuyer = _isBuyerRole(record, currentUserId);
+      final isSeller = _isSellerRole(record, currentUserId);
+      final buyerId = (record.object('buyer')['id'] as num?)?.toInt();
+      final sellerId = (record.object('seller')['id'] as num?)?.toInt();
+      final counterpartyId = isBuyer ? sellerId : (isSeller ? buyerId : null);
+
+      if (counterpartyId != null) {
+        try {
+          final reputation = await _profileService.getUserReputation(
+            counterpartyId,
+          );
+          if (!mounted) return;
+          _counterpartyReputation = reputation;
+        } catch (_) {
+          // Không chặn hiển thị chi tiết giao dịch nếu lỗi tải chỉ số uy tín đối tác.
         }
       }
     } catch (e) {
@@ -194,6 +219,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           recipientName: name.isEmpty ? null : name,
         ),
       ),
+    );
+  }
+
+  Future<void> _openCounterpartyProfile(int userId) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => ListingListScreen(sellerId: userId)),
     );
   }
 
@@ -992,35 +1023,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           ),
 
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (isBuyer || isSeller) ...[
-                      Text(
-                        isBuyer ? 'Người bán' : 'Người mua',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        counterpartyName.isEmpty ? '—' : counterpartyName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ] else ...[
-                      _kvRow('Người mua', record.buyerName),
-                      _kvRow('Người bán', record.sellerName),
-                    ],
-                  ],
+                child: _buildCounterpartyInfo(
+                  record: record,
+                  isBuyer: isBuyer,
+                  isSeller: isSeller,
+                  counterpartyId: counterpartyId,
+                  counterpartyName: counterpartyName,
                 ),
               ),
               if (canChatCounterparty && counterpartyId != null) ...[
@@ -1048,6 +1059,135 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCounterpartyInfo({
+    required TransactionRecord record,
+    required bool isBuyer,
+    required bool isSeller,
+    required int? counterpartyId,
+    required String counterpartyName,
+  }) {
+    if (!isBuyer && !isSeller) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _kvRow('Người mua', record.buyerName),
+          _kvRow('Người bán', record.sellerName),
+        ],
+      );
+    }
+
+    final reputation = _counterpartyReputation;
+    ReputationTier? partnerTier;
+    String? partnerSummary;
+
+    if (reputation != null) {
+      if (isBuyer) {
+        final seller = reputation.seller;
+        partnerTier = resolveRoleTier(
+          seller.fulfillmentRate,
+          seller.denominator,
+          roleLabel: 'bán',
+        );
+        partnerSummary =
+            'Giao thành công ${formatReputationRate(seller.fulfillmentRate)} '
+            '(${seller.denominator} đơn bán)';
+      } else {
+        final buyer = reputation.buyer;
+        partnerTier = resolveRoleTier(
+          buyer.receiveRate,
+          buyer.denominator,
+          roleLabel: 'mua',
+        );
+        final failSuffix = buyer.deliveryFailedCount > 0
+            ? ' · ${buyer.deliveryFailedCount} giao thất bại'
+            : '';
+        partnerSummary =
+            'Nhận hàng ${formatReputationRate(buyer.receiveRate)} '
+            '(${buyer.denominator} đơn mua)$failSuffix';
+      }
+    }
+
+    final infoColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              isBuyer ? 'Người bán' : 'Người mua',
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            if (counterpartyId != null) ...[
+              const Text(
+                ' · ',
+                style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+              ),
+              const Text(
+                'Xem hồ sơ ›',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 2),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              counterpartyName.isEmpty ? '—' : counterpartyName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            if (partnerTier != null)
+              StatusBadge(
+                label: partnerTier.label,
+                tone: partnerTier.tone,
+                showDot: false,
+                fontSize: 10,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              ),
+          ],
+        ),
+        if (partnerSummary != null) ...[
+          const SizedBox(height: 3),
+          Text(
+            partnerSummary,
+            style: AppTheme.tabularStyle(
+              fontSize: 11.5,
+              color: partnerTier?.tone == StatusTone.danger
+                  ? AppColors.dangerText
+                  : AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    if (counterpartyId == null) return infoColumn;
+
+    return InkWell(
+      onTap: _busy ? null : () => _openCounterpartyProfile(counterpartyId),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: infoColumn,
       ),
     );
   }

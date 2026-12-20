@@ -6,8 +6,10 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/receipt_row.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../shared/widgets/reputation_widgets.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
+import '../../profile/services/profile_service.dart';
 import '../models/transaction_models.dart';
 import '../services/listing_thumbnail_cache.dart';
 import '../services/transaction_service.dart';
@@ -22,10 +24,12 @@ class TransactionScreen extends StatefulWidget {
 
 class _TransactionScreenState extends State<TransactionScreen> {
   final _service = TransactionService();
+  final _profileService = ProfileService();
   final _scrollController = ScrollController();
 
   final List<TransactionRecord> _items = [];
   final Map<int, TransactionRecord> _linkedOrders = {};
+  final Map<int, UserReputation?> _buyerReputations = {};
 
   bool _orders = false;
   bool _received = false;
@@ -76,6 +80,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
       if (reset) {
         _items.clear();
         _linkedOrders.clear();
+        _buyerReputations.clear();
         _page = 0;
         _total = 0;
         _hasNext = false;
@@ -111,6 +116,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
       if (!isOrdersTab) {
         _syncLinkedOrderStatuses(result.items, seq);
+        if (_received) {
+          _prefetchBuyerReputations(result.items, seq);
+        }
       }
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
@@ -187,6 +195,46 @@ class _TransactionScreenState extends State<TransactionScreen> {
     if (updates.isNotEmpty) {
       setState(() {
         _linkedOrders.addAll(updates);
+      });
+    }
+  }
+
+  Future<void> _prefetchBuyerReputations(
+    List<TransactionRecord> items,
+    int seq,
+  ) async {
+    final buyerIds = items
+        .map((item) => (item.object('buyer')['id'] as num?)?.toInt())
+        .whereType<int>()
+        .where((id) => !_buyerReputations.containsKey(id))
+        .toSet()
+        .toList();
+
+    if (buyerIds.isEmpty) return;
+
+    final fetched = await Future.wait(
+      buyerIds.map((buyerId) async {
+        try {
+          final rep = await _profileService.getUserReputation(buyerId);
+          return MapEntry(buyerId, rep);
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+
+    if (!mounted || seq != _loadSeq) return;
+
+    final updates = <int, UserReputation?>{};
+    for (final entry in fetched) {
+      if (entry != null) {
+        updates[entry.key] = entry.value;
+      }
+    }
+
+    if (updates.isNotEmpty) {
+      setState(() {
+        _buyerReputations.addAll(updates);
       });
     }
   }
@@ -493,6 +541,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
     final String? paymentExpiresAt = item.text('paymentExpiresAt');
     final String? expiresAt = item.text('expiresAt');
+    final buyerId = (item.object('buyer')['id'] as num?)?.toInt();
+    final buyerReputation =
+        !_orders && _received && buyerId != null
+            ? _buyerReputations[buyerId]
+            : null;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
@@ -587,16 +640,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                     color: AppColors.textSecondary,
                                   ),
                                 )
-                              else if (!_orders && item.buyerName.isNotEmpty)
-                                Text(
-                                  '· ${item.buyerName}',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    color: AppColors.textSecondary,
+                                else if (!_orders && item.buyerName.isNotEmpty)
+                                  Text(
+                                    '· ${item.buyerName}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
                                   ),
-                                ),
                             ],
                           ),
+                          if (buyerReputation != null) ...[
+                            const SizedBox(height: 8),
+                            BuyerReputationStrip(reputation: buyerReputation),
+                          ],
                           const ReceiptDivider(
                             color: AppColors.border,
                             verticalPadding: 8,
