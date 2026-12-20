@@ -257,6 +257,9 @@
         font-weight: 600;
         color: var(--text-primary);
         line-height: 1.25;
+        display: flex;
+        align-items: center;
+        gap: 6px;
       }
       .sb-item.active .sb-item-name {
         color: var(--primary);
@@ -265,6 +268,16 @@
         font-size: 11px;
         color: var(--text-secondary);
         margin-top: 1px;
+      }
+      .sb-updated-pill {
+        font-size: 9.5px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 99px;
+        background: var(--success-bg);
+        color: var(--success-text);
+        border: 1px solid var(--success-border);
+        flex-shrink: 0;
       }
 
       .sb-note {
@@ -294,7 +307,7 @@
 
       .stage-toolbar {
         width: 100%;
-        max-width: 780px;
+        max-width: 820px;
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: 14px;
@@ -790,6 +803,8 @@
         border: none;
         height: auto;
         padding: 6px 8px;
+        cursor: pointer;
+        font-family: inherit;
       }
       .btn-icon-box {
         width: 46px;
@@ -1045,6 +1060,248 @@
       }
 
       /* ============================================================
+       REPUTATION SYSTEM STYLES (SEMANTIC & CLEAR)
+       ============================================================ */
+      .rep-info-btn {
+        border: none;
+        background: var(--bg);
+        color: var(--text-secondary);
+        border-radius: 99px;
+        padding: 4px 8px;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        cursor: pointer;
+      }
+      .rep-info-btn:hover {
+        background: var(--primary-soft);
+        color: var(--primary);
+      }
+      .rep-info-btn .material-symbols-outlined {
+        font-size: 14px;
+      }
+
+      .rep-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+      }
+      .rep-grid.no-top {
+        margin-top: 0;
+        padding-top: 0;
+        border-top: none;
+      }
+      .rep-cell {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 9px 6px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .rep-cell.tone-success {
+        background: var(--success-bg);
+        border-color: var(--success-border);
+      }
+      .rep-cell.tone-warning {
+        background: var(--warning-bg);
+        border-color: var(--warning-border);
+      }
+      .rep-cell.tone-danger {
+        background: var(--danger-bg);
+        border-color: var(--danger-border);
+      }
+      .rep-cell.tone-neutral {
+        background: var(--surface-alt);
+        border-color: var(--border);
+      }
+
+      .rep-val {
+        font-size: 15.5px;
+        font-weight: 800;
+        color: var(--text-primary);
+        line-height: 1.2;
+      }
+      .rep-cell.tone-success .rep-val {
+        color: var(--success-text);
+      }
+      .rep-cell.tone-warning .rep-val {
+        color: var(--warning-text);
+      }
+      .rep-cell.tone-danger .rep-val {
+        color: var(--danger-text);
+      }
+      .rep-cell.tone-neutral .rep-val {
+        color: var(--text-muted);
+      }
+
+      .rep-lbl {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-top: 3px;
+        line-height: 1.25;
+      }
+      .rep-sample {
+        font-size: 10px;
+        color: var(--text-muted);
+        margin-top: 2px;
+        line-height: 1.2;
+      }
+
+      .rep-mini-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+      }
+      .rep-mini-pill {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 8px;
+        border-radius: 8px;
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        color: var(--text-secondary);
+      }
+      .rep-mini-pill.warn {
+        background: var(--warning-bg);
+        border-color: var(--warning-border);
+        color: var(--warning-text);
+      }
+      .rep-mini-pill.danger {
+        background: var(--danger-bg);
+        border-color: var(--danger-border);
+        color: var(--danger-text);
+      }
+
+      .rep-alert {
+        margin-top: 10px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        font-size: 11.5px;
+        line-height: 1.45;
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        border: 1px solid;
+      }
+      .rep-alert .material-symbols-outlined {
+        font-size: 16px;
+        margin-top: 1px;
+        flex-shrink: 0;
+      }
+      .rep-alert.danger {
+        background: var(--danger-bg);
+        border-color: var(--danger-border);
+        color: var(--danger-text);
+      }
+      .rep-alert.warning {
+        background: var(--warning-bg);
+        border-color: var(--warning-border);
+        color: var(--warning-text);
+      }
+      .rep-alert.neutral {
+        background: var(--surface-alt);
+        border-color: var(--border);
+        color: var(--text-secondary);
+      }
+
+      .rep-role-strip {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .rep-role-pill {
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 7px 9px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .rep-detail-box {
+        margin-top: 10px;
+        background: var(--surface-alt);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 10px 12px;
+      }
+      .rep-detail-head {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin-bottom: 6px;
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .rep-detail-head .material-symbols-outlined {
+        font-size: 15px;
+        color: var(--primary);
+      }
+      .rep-detail-line {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        font-size: 12px;
+        padding: 3px 0;
+        color: var(--text-secondary);
+      }
+      .rep-detail-line b {
+        color: var(--text-primary);
+      }
+
+      .buyer-rep-strip {
+        margin-top: 8px;
+        padding: 6px 9px;
+        border-radius: 9px;
+        font-size: 11.5px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid;
+      }
+      .buyer-rep-strip .material-symbols-outlined {
+        font-size: 15px;
+        flex-shrink: 0;
+      }
+      .buyer-rep-strip.success {
+        background: var(--success-bg);
+        border-color: var(--success-border);
+        color: var(--success-text);
+      }
+      .buyer-rep-strip.warning {
+        background: var(--warning-bg);
+        border-color: var(--warning-border);
+        color: var(--warning-text);
+      }
+      .buyer-rep-strip.danger {
+        background: var(--danger-bg);
+        border-color: var(--danger-border);
+        color: var(--danger-text);
+      }
+      .buyer-rep-strip.neutral {
+        background: var(--neutral-bg);
+        border-color: var(--neutral-border);
+        color: var(--neutral-text);
+      }
+
+      /* ============================================================
        SCREEN-SPECIFIC STYLES
        ============================================================ */
       /* Screen 2: Home & Product Grid */
@@ -1201,9 +1458,9 @@
         cursor: not-allowed;
       }
 
-      /* Screen 3: Product Detail & A14 Reputation */
+      /* Screen 3: Product Detail */
       .gallery-box {
-        height: 248px;
+        height: 224px;
         background: #eaefe9;
         position: relative;
         display: flex;
@@ -1236,31 +1493,6 @@
         font-weight: 600;
         padding: 4px 10px;
         border-radius: 99px;
-      }
-      .rep-grid {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 8px;
-        margin-top: 12px;
-        padding-top: 12px;
-        border-top: 1px solid var(--border);
-      }
-      .rep-cell {
-        background: var(--bg);
-        border-radius: 10px;
-        padding: 8px 6px;
-        text-align: center;
-      }
-      .rep-val {
-        font-size: 14.5px;
-        font-weight: 800;
-        color: var(--primary);
-      }
-      .rep-lbl {
-        font-size: 10.5px;
-        color: var(--text-secondary);
-        margin-top: 2px;
-        line-height: 1.25;
       }
 
       /* Screen 4: Listing Editor & Revo AI */
@@ -1322,16 +1554,6 @@
         border-radius: 14px;
         padding: 14px;
         margin-bottom: 12px;
-      }
-      .ai-warn {
-        margin-top: 10px;
-        background: var(--warning-bg);
-        border: 1px solid var(--warning-border);
-        border-radius: 10px;
-        padding: 10px 12px;
-        font-size: 12px;
-        color: var(--warning-text);
-        line-height: 1.45;
       }
 
       /* Screen 5: Payment Cards */
@@ -1756,7 +1978,7 @@
         background: var(--surface);
         border-radius: 22px 22px 0 0;
         padding: 10px 16px 20px;
-        max-height: 76%;
+        max-height: 82%;
         display: flex;
         flex-direction: column;
       }
@@ -1766,11 +1988,13 @@
         border-radius: 99px;
         background: var(--border-strong);
         margin: 0 auto 12px;
+        flex-shrink: 0;
       }
       .sheet-title {
         font-size: 15.5px;
         font-weight: 700;
         margin-bottom: 10px;
+        flex-shrink: 0;
       }
       .sheet-list {
         overflow-y: auto;
@@ -1923,10 +2147,10 @@
         </div>
 
         <div class="sb-note">
-          <b>Đối chiếu dữ liệu thật:</b> 102 phường/xã TP.HCM (15k/25k/35k), phí
-          sàn 10%/5%/3% (trần 150k), COD &amp; VNPay Sandbox (15 phút), uy tín
-          công khai A14, phân trang số ở Danh sách SP. Không bịa giỏ hàng, sao
-          hay GHN/GHTK.
+          <b>Đã nâng cấp Chỉ số uy tín (Màn 3, 6, 7, 9):</b> Phân tầng màu ngữ
+          nghĩa, xếp hạng động theo cỡ mẫu, tách rõ lỗi người mua không cộng
+          đúp, hiển thị uy tín khách cho người bán &amp; Bottom Sheet giải thích
+          công thức Backend.
         </div>
       </aside>
 
@@ -1937,6 +2161,182 @@
     <div class="toast-copy" id="copyToast">Đã copy</div>
 
     <script>
+      /* ============================================================
+       REPUTATION ENGINE (1:1 BACKEND FORMULA & SEMANTIC TIERS)
+       ============================================================ */
+      function computeRateHalfUp(numerator, denominator) {
+        if (denominator <= 0) return null;
+        return Math.round((numerator * 1000) / denominator) / 10;
+      }
+
+      function buildReputationSummary(c) {
+        const sellerDenom =
+          c.completedSalesCount +
+          c.returnedSalesCount +
+          c.sellerFaultCanceledCount;
+        const buyerDenom =
+          c.completedPurchasesCount + c.buyerFaultCanceledCount;
+
+        const fulfillmentRate = computeRateHalfUp(
+          c.completedSalesCount,
+          sellerDenom,
+        );
+        const receiveRate = computeRateHalfUp(
+          c.completedPurchasesCount,
+          buyerDenom,
+        );
+
+        return {
+          totalCompletedOrders:
+            c.completedSalesCount + c.completedPurchasesCount,
+          seller: {
+            ...c,
+            denominator: sellerDenom,
+            fulfillmentRate,
+          },
+          buyer: {
+            ...c,
+            denominator: buyerDenom,
+            receiveRate,
+          },
+        };
+      }
+
+      function getRoleTier(rate, denominator, roleLabel) {
+        if (denominator <= 0 || rate === null) {
+          return {
+            label: "Chưa có giao dịch",
+            badgeCls: "b-neutral",
+            tone: "neutral",
+          };
+        }
+        if (denominator < 3) {
+          return {
+            label: roleLabel ? `Ít lịch sử ${roleLabel}` : "Ít lịch sử",
+            badgeCls: "b-neutral",
+            tone: "neutral",
+          };
+        }
+        if (rate >= 90.0) {
+          return {
+            label: "Rất uy tín",
+            badgeCls: "b-success",
+            tone: "success",
+          };
+        }
+        if (rate >= 75.0) {
+          return {
+            label: "Khá tốt",
+            badgeCls: "b-warning",
+            tone: "warning",
+          };
+        }
+        return {
+          label: "Cần lưu ý",
+          badgeCls: "b-danger",
+          tone: "danger",
+        };
+      }
+
+      function formatRate(rate) {
+        return rate === null ? "—" : `${rate.toFixed(1)}%`;
+      }
+
+      const S3_REPUTATION_SCENARIOS = {
+        high: {
+          name: "Lê Minh Tuấn",
+          initials: "MT",
+          joined: "Tham gia từ 04/2025 · TP.HCM",
+          counts: {
+            completedSalesCount: 18,
+            returnedSalesCount: 1,
+            sellerFaultCanceledCount: 0,
+            completedPurchasesCount: 6,
+            deliveryFailedCount: 0,
+            buyerFaultCanceledCount: 0,
+          },
+        },
+        good: {
+          name: "Phạm Quốc Bảo",
+          initials: "QB",
+          joined: "Tham gia từ 08/2025 · TP.HCM",
+          counts: {
+            completedSalesCount: 8,
+            returnedSalesCount: 1,
+            sellerFaultCanceledCount: 1,
+            completedPurchasesCount: 4,
+            deliveryFailedCount: 1,
+            buyerFaultCanceledCount: 1,
+          },
+        },
+        risk: {
+          name: "Đỗ Thành Đạt",
+          initials: "TĐ",
+          joined: "Tham gia từ 10/2025 · TP.HCM",
+          counts: {
+            completedSalesCount: 2,
+            returnedSalesCount: 2,
+            sellerFaultCanceledCount: 1,
+            completedPurchasesCount: 2,
+            deliveryFailedCount: 2,
+            buyerFaultCanceledCount: 2,
+          },
+        },
+        low_sample: {
+          name: "Trần Ngọc Hân",
+          initials: "NH",
+          joined: "Tham gia từ 06/2025 · TP.HCM",
+          counts: {
+            completedSalesCount: 1,
+            returnedSalesCount: 0,
+            sellerFaultCanceledCount: 0,
+            completedPurchasesCount: 15,
+            deliveryFailedCount: 0,
+            buyerFaultCanceledCount: 0,
+          },
+        },
+        new: {
+          name: "Nguyễn Gia Huy",
+          initials: "GH",
+          joined: "Tham gia từ 12/2026 · TP.HCM",
+          counts: {
+            completedSalesCount: 0,
+            returnedSalesCount: 0,
+            sellerFaultCanceledCount: 0,
+            completedPurchasesCount: 0,
+            deliveryFailedCount: 0,
+            buyerFaultCanceledCount: 0,
+          },
+        },
+      };
+
+      const S9_PROFILE_SCENARIOS = {
+        high: {
+          completedSalesCount: 12,
+          returnedSalesCount: 0,
+          sellerFaultCanceledCount: 1,
+          completedPurchasesCount: 8,
+          deliveryFailedCount: 0,
+          buyerFaultCanceledCount: 0,
+        },
+        improve: {
+          completedSalesCount: 4,
+          returnedSalesCount: 1,
+          sellerFaultCanceledCount: 1,
+          completedPurchasesCount: 5,
+          deliveryFailedCount: 1,
+          buyerFaultCanceledCount: 2,
+        },
+        new: {
+          completedSalesCount: 0,
+          returnedSalesCount: 0,
+          sellerFaultCanceledCount: 0,
+          completedPurchasesCount: 0,
+          deliveryFailedCount: 0,
+          buyerFaultCanceledCount: 0,
+        },
+      };
+
       /* ============================================================
        DATA & GLOBAL STATE (100% REAL REVO DOMAIN)
        ============================================================ */
@@ -1957,7 +2357,8 @@
           id: 3,
           group: "user",
           name: "Chi tiết sản phẩm",
-          sub: "ListingDetailScreen · Uy tín A14",
+          sub: "ListingDetailScreen · Uy tín mới",
+          updated: true,
         },
         {
           id: 4,
@@ -1975,13 +2376,15 @@
           id: 6,
           group: "user",
           name: "Danh sách Giao dịch",
-          sub: "TransactionScreen · Lọc 2 tầng",
+          sub: "TransactionScreen · Uy tín khách",
+          updated: true,
         },
         {
           id: 7,
           group: "user",
           name: "Chi tiết Đơn hàng",
-          sub: "TransactionDetailScreen · Buyer/Seller",
+          sub: "TransactionDetailScreen · Đối tác",
+          updated: true,
         },
         {
           id: 8,
@@ -1993,7 +2396,8 @@
           id: 9,
           group: "user",
           name: "Thông báo & Tài khoản",
-          sub: "NotificationList + Profile",
+          sub: "NotificationList + Uy tín cá nhân",
+          updated: true,
         },
         {
           id: 10,
@@ -2111,7 +2515,7 @@
 
       const state = {
         previewMode: "screens", // 'screens' | 'tokens'
-        screen: 2,
+        screen: 3, // Mặc định mở Màn hình 3 để xem ngay Chỉ số uy tín mới
 
         // Screen 1
         s1View: "login", // 'login' | 'register'
@@ -2127,6 +2531,7 @@
 
         // Screen 3
         s3ImgIndex: 0,
+        s3RepScenario: "high", // 'high' | 'good' | 'risk' | 'low_sample' | 'new'
 
         // Screen 4 (Editor + Revo AI)
         s4Images: [
@@ -2155,7 +2560,7 @@
         s5Note: "Gọi trước 15 phút khi giao giúp mình nhé.",
 
         // Screen 6 (Transaction List)
-        s6Tab: "orders",
+        s6Tab: "requests",
         s6OrderRole: "ALL",
         s6OrderStatus: "ALL",
         s6ReqRole: "RECEIVED",
@@ -2194,7 +2599,8 @@
         ],
 
         // Screen 9 (Notifications + Profile)
-        s9View: "notifications", // 'notifications' | 'profile'
+        s9View: "profile", // 'notifications' | 'profile'
+        s9ProfileScenario: "high", // 'high' | 'improve' | 'new'
         s9NotifFilter: "ALL",
         s9Notifs: [
           {
@@ -2334,11 +2740,34 @@
 
       const REQUESTS_DATA = [
         {
+          id: 210,
+          dir: "RECEIVED",
+          title: "Tai nghe Sony WH-1000XM5 Đen Fullbox mới 98%",
+          icon: "headphones",
+          buyer: "Nguyễn Văn Kiên",
+          buyerRep: {
+            receiveRate: 50.0,
+            buyerDenom: 4,
+            deliveryFailedCount: 2,
+          },
+          price: 4700000,
+          ship: 25000,
+          total: 4725000,
+          method: "COD",
+          status: "PENDING",
+          expires: "17/12 11:20",
+        },
+        {
           id: 208,
           dir: "RECEIVED",
           title: "Laptop Acer Aspire 7 i5-12450H RAM 16GB SSD 512GB",
           icon: "laptop_mac",
           buyer: "Trần Hoàng Phúc",
+          buyerRep: {
+            receiveRate: 95.0,
+            buyerDenom: 12,
+            deliveryFailedCount: 0,
+          },
           price: 11200000,
           ship: 25000,
           total: 11225000,
@@ -2365,6 +2794,11 @@
           title: "iPad Air 5 M1 WiFi 64GB Xanh + Apple Pencil 2",
           icon: "tablet_mac",
           buyer: "Lê Thảo Vy",
+          buyerRep: {
+            receiveRate: 100.0,
+            buyerDenom: 8,
+            deliveryFailedCount: 0,
+          },
           price: 6500000,
           ship: 25000,
           total: 6525000,
@@ -2603,7 +3037,6 @@
           return true;
         });
 
-        // Simulate numbered pages (4 items per preview page so pagination 1,2,3 works visibly!)
         const pageSize = 4;
         const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
         if (state.s2Page > totalPages) state.s2Page = 1;
@@ -2685,7 +3118,6 @@
               </div>`
           }
 
-          <!-- Thanh phân trang số 1, 2, 3... -->
           <div class="pagination-bar">
             <button class="pg-btn" ${state.s2Page <= 1 ? "disabled" : ""} onclick="state.s2Page--;render()">
               <span class="material-symbols-outlined" style="font-size:18px">chevron_left</span>
@@ -2708,7 +3140,7 @@
       `;
       }
 
-      /* 3. LISTING DETAIL + A14 REPUTATION */
+      /* 3. LISTING DETAIL + UPGRADED DYNAMIC REPUTATION */
       function renderScreen3() {
         const photos = [
           {
@@ -2721,6 +3153,42 @@
           { lbl: "Phụ kiện sạc zin 30W", icon: "power", bg: "#EBEFE9" },
         ];
         const cur = photos[state.s3ImgIndex];
+        const sc = S3_REPUTATION_SCENARIOS[state.s3RepScenario];
+        const rep = buildReputationSummary(sc.counts);
+        const sellerTier = getRoleTier(
+          rep.seller.fulfillmentRate,
+          rep.seller.denominator,
+          "bán",
+        );
+        const buyerTier = getRoleTier(
+          rep.buyer.receiveRate,
+          rep.buyer.denominator,
+          "mua",
+        );
+
+        let alertHtml = "";
+        if (state.s3RepScenario === "risk") {
+          alertHtml = `
+            <div class="rep-alert danger">
+              <span class="material-symbols-outlined">warning</span>
+              <span>Người bán có tỷ lệ hoàn trả hoặc hủy đơn cao (${rep.seller.returnedSalesCount} trả hàng, ${rep.seller.sellerFaultCanceledCount} hủy lỗi bán). Hãy kiểm tra kỹ thông tin sản phẩm trước khi đặt.</span>
+            </div>
+          `;
+        } else if (state.s3RepScenario === "low_sample") {
+          alertHtml = `
+            <div class="rep-alert neutral">
+              <span class="material-symbols-outlined">info</span>
+              <span>Tài khoản chủ yếu có lịch sử mua hàng (${rep.buyer.completedPurchasesCount} đơn mua), mới có ${rep.seller.denominator} đơn bán.</span>
+            </div>
+          `;
+        } else if (state.s3RepScenario === "new") {
+          alertHtml = `
+            <div class="rep-alert neutral">
+              <span class="material-symbols-outlined">info</span>
+              <span>Tài khoản chưa có lịch sử giao dịch để tính tỷ lệ uy tín.</span>
+            </div>
+          `;
+        }
 
         return `
         <header class="app-bar">
@@ -2733,7 +3201,7 @@
 
         <div class="scroll-body no-pad">
           <div class="gallery-box" style="background:${cur.bg}">
-            <span class="material-symbols-outlined" style="font-size:66px;color:var(--primary)">${cur.icon}</span>
+            <span class="material-symbols-outlined" style="font-size:62px;color:var(--primary)">${cur.icon}</span>
             <div style="font-size:12px;color:var(--text-secondary);margin-top:8px;font-weight:500">${cur.lbl}</div>
             <button class="gallery-nav" style="left:12px" onclick="state.s3ImgIndex=(state.s3ImgIndex+3)%4;render()">
               <span class="material-symbols-outlined">chevron_left</span>
@@ -2750,43 +3218,65 @@
                 <span class="badge b-success">Đang bán</span>
                 <span class="badge b-neutral">Đã qua sử dụng</span>
               </div>
-              <div style="font-size:18px;font-weight:800;line-height:1.35">MacBook Air M1 8GB/256GB Xám — Pin 94% đẹp keng</div>
-              <div style="font-size:22px;font-weight:800;color:var(--primary);margin-top:8px" class="tabular">12.500.000đ</div>
+              <div style="font-size:17.5px;font-weight:800;line-height:1.35">MacBook Air M1 8GB/256GB Xám — Pin 94% đẹp keng</div>
+              <div style="font-size:21px;font-weight:800;color:var(--primary);margin-top:7px" class="tabular">12.500.000đ</div>
               <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">Giá niêm yết · Có thể đề xuất giá khi gửi yêu cầu mua</div>
 
-              <div style="margin-top:12px;padding-top:10px;border-top:1px solid #EEF2EF;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary)">
+              <div style="margin-top:11px;padding-top:10px;border-top:1px solid #EEF2EF;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary)">
                 <span class="material-symbols-outlined" style="font-size:18px;color:var(--primary)">location_on</span>
                 <span>Phường Bến Thành, Thành phố Hồ Chí Minh</span>
               </div>
             </div>
 
-            <!-- Thẻ người bán + Chỉ số uy tín công khai A14 (KHÔNG đánh giá sao) -->
+            <!-- Thẻ người bán + Chỉ số uy tín nâng cấp (Phân tầng màu + Cỡ mẫu vai trò + Nút Cách tính) -->
             <div class="card">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-                <div style="display:flex;align-items:center;gap:10px">
-                  <div class="avatar">MT</div>
-                  <div>
-                    <div style="font-size:14.5px;font-weight:700">Lê Minh Tuấn</div>
-                    <div style="font-size:11.5px;color:var(--text-secondary)">Tham gia từ 04/2025 · TP.HCM</div>
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                  <div class="avatar">${sc.initials}</div>
+                  <div style="min-width:0">
+                    <div style="font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sc.name}</div>
+                    <div style="font-size:11.5px;color:var(--text-secondary)">${sc.joined}</div>
                   </div>
                 </div>
-                <span class="badge b-success">Uy tín A14</span>
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex-shrink:0">
+                  <span class="badge ${sellerTier.badgeCls}"><span class="badge-dot"></span>${sellerTier.label}</span>
+                  <button class="rep-info-btn" onclick="openReputationInfoSheet()">
+                    <span class="material-symbols-outlined">info</span>Cách tính
+                  </button>
+                </div>
               </div>
 
               <div class="rep-grid">
-                <div class="rep-cell">
-                  <div class="rep-val tabular">96%</div>
-                  <div class="rep-lbl">Tỷ lệ giao thành công</div>
+                <div class="rep-cell tone-${sellerTier.tone}">
+                  <div class="rep-val tabular">${formatRate(rep.seller.fulfillmentRate)}</div>
+                  <div class="rep-lbl">Giao thành công</div>
+                  <div class="rep-sample tabular">(${rep.seller.denominator} đơn bán)</div>
                 </div>
-                <div class="rep-cell">
-                  <div class="rep-val tabular">100%</div>
+                <div class="rep-cell tone-${buyerTier.tone}">
+                  <div class="rep-val tabular">${formatRate(rep.buyer.receiveRate)}</div>
                   <div class="rep-lbl">Tỷ lệ nhận hàng</div>
+                  <div class="rep-sample tabular">(${rep.buyer.denominator} đơn mua)</div>
                 </div>
                 <div class="rep-cell">
-                  <div class="rep-val tabular">24</div>
+                  <div class="rep-val tabular">${rep.totalCompletedOrders}</div>
                   <div class="rep-lbl">Đơn hoàn thành</div>
+                  <div class="rep-sample tabular">(${rep.seller.completedSalesCount} bán · ${rep.buyer.completedPurchasesCount} mua)</div>
                 </div>
               </div>
+
+              ${
+                rep.seller.denominator > 0
+                  ? `
+                <div class="rep-mini-row">
+                  <span class="rep-mini-pill tabular"><b>${rep.seller.completedSalesCount}</b> bán thành công</span>
+                  <span class="rep-mini-pill tabular ${rep.seller.returnedSalesCount >= 2 ? "danger" : rep.seller.returnedSalesCount > 0 ? "warn" : ""}"><b>${rep.seller.returnedSalesCount}</b> trả hàng</span>
+                  <span class="rep-mini-pill tabular ${rep.seller.sellerFaultCanceledCount >= 2 ? "danger" : rep.seller.sellerFaultCanceledCount > 0 ? "warn" : ""}"><b>${rep.seller.sellerFaultCanceledCount}</b> hủy do bán</span>
+                </div>
+              `
+                  : ""
+              }
+
+              ${alertHtml}
             </div>
 
             <div class="card">
@@ -2828,7 +3318,6 @@
         </header>
 
         <div class="scroll-body">
-          <!-- Khối ảnh 1-8 ảnh -->
           <div class="card">
             <div class="sec-head" style="margin-bottom:6px">
               <div class="sec-title"><span class="material-symbols-outlined">photo_library</span>Hình ảnh (${state.s4Images.length}/8)</div>
@@ -2862,7 +3351,6 @@
             </div>
           </div>
 
-          <!-- Mô tả + Hộp Revo AI -->
           <div class="card">
             <div class="field" style="margin-bottom:12px">
               <label class="field-label">Mô tả sản phẩm</label>
@@ -2884,7 +3372,6 @@
             </div>
           </div>
 
-          <!-- Thông tin chi tiết -->
           <div class="card">
             <div class="field">
               <label class="field-label">Tiêu đề sản phẩm</label>
@@ -2962,7 +3449,6 @@
         </header>
 
         <div class="scroll-body">
-          <!-- Tóm tắt sản phẩm -->
           <div class="card" style="display:flex;gap:12px;align-items:center;padding:12px">
             <div style="width:58px;height:58px;border-radius:12px;background:#E6EFEA;color:var(--primary);display:grid;place-items:center;flex-shrink:0">
               <span class="material-symbols-outlined" style="font-size:30px">laptop_mac</span>
@@ -2976,7 +3462,6 @@
             </div>
           </div>
 
-          <!-- Giá đề xuất + dấu "." phân cách + chip Bằng giá niêm yết -->
           <div class="card">
             <div class="sec-head" style="margin-bottom:8px">
               <div class="sec-title"><span class="material-symbols-outlined">sell</span>Giá đề xuất của bạn</div>
@@ -2989,7 +3474,6 @@
             <div style="font-size:11.5px;color:var(--text-secondary);margin-top:7px">Giá giao dịch sẽ được cố định khi người bán chấp nhận yêu cầu.</div>
           </div>
 
-          <!-- 2 thẻ chọn COD / VNPay Sandbox -->
           <div class="card">
             <div class="sec-head" style="margin-bottom:8px">
               <div class="sec-title"><span class="material-symbols-outlined">payments</span>Phương thức thanh toán</div>
@@ -3010,7 +3494,6 @@
             </div>
           </div>
 
-          <!-- Địa chỉ TP.HCM -->
           <div class="card">
             <div class="sec-head" style="margin-bottom:8px">
               <div class="sec-title"><span class="material-symbols-outlined">location_on</span>Địa chỉ nhận hàng</div>
@@ -3042,7 +3525,6 @@
             </div>
           </div>
 
-          <!-- Khối hóa đơn tính sẵn live -->
           <div class="card accent-top">
             <div class="sec-head">
               <div class="sec-title"><span class="material-symbols-outlined">receipt_long</span>Tóm tắt chi phí</div>
@@ -3079,7 +3561,7 @@
       `;
       }
 
-      /* 6. TRANSACTION LIST (2-TIER COMPACT FILTER) */
+      /* 6. TRANSACTION LIST (WITH BUYER REPUTATION FOR SELLERS) */
       function renderScreen6() {
         const isOrders = state.s6Tab === "orders";
         const items = isOrders
@@ -3138,13 +3620,11 @@
           <button class="icon-btn" onclick="showSnack('Đã làm mới danh sách giao dịch')"><span class="material-symbols-outlined">refresh</span></button>
         </header>
 
-        <!-- Tầng 1: Tab -->
         <div class="m3-tabs">
           <button class="m3-tab ${!isOrders ? "active" : ""}" onclick="state.s6Tab='requests';render()">Yêu cầu mua <span class="tab-count">${REQUESTS_DATA.length}</span></button>
           <button class="m3-tab ${isOrders ? "active" : ""}" onclick="state.s6Tab='orders';render()">Đơn hàng <span class="tab-count">${ORDERS_DATA.length}</span></button>
         </div>
 
-        <!-- Tầng 2: Chip vai trò + trạng thái trượt ngang -->
         <div class="chip-strip">
           ${roles.map(([k, l]) => `<button class="chip role ${activeRole === k ? "active" : ""}" onclick="${isOrders ? `state.s6OrderRole='${k}'` : `state.s6ReqRole='${k}'`};render()">${l}</button>`).join("")}
           <div class="chip-sep"></div>
@@ -3154,75 +3634,99 @@
         <div class="scroll-body">
           <div style="font-size:12px;color:var(--text-secondary);margin-bottom:10px">${items.length} ${isOrders ? "đơn hàng" : "yêu cầu mua"} · Cuộn liên tục</div>
           ${items
-            .map((it) =>
-              isOrders
-                ? `
-            <article class="tx-card" onclick="state.s7Mode='${it.target}';switchScreen(7)">
-              <div class="tx-head">
-                <div style="display:flex;align-items:center;gap:6px">
-                  <span style="font-size:12px;font-weight:700;color:var(--text-secondary)" class="tabular">#ĐH-${it.id}</span>
-                  <span class="badge ${it.role === "BUYER" ? "b-success" : "b-info"}" style="font-size:10.5px">${it.role === "BUYER" ? "Đơn mua" : "Đơn bán"}</span>
-                </div>
-                ${statusBadge(it.status)}
-              </div>
-              <div class="tx-body">
-                <div class="icon-tile ${it.status === "CANCELED" ? "muted" : ""}"><span class="material-symbols-outlined">${it.icon}</span></div>
-                <div style="flex:1;min-width:0">
-                  <div style="font-size:14px;font-weight:600;line-height:1.35;margin-bottom:6px">${it.title}</div>
-                  <div style="display:flex;align-items:center;gap:6px;margin-bottom:7px;font-size:11.5px;color:var(--text-secondary)">
-                    <span class="badge ${it.method === "ONLINE" ? "b-info" : "b-neutral"}">${it.method === "ONLINE" ? "VNPay" : "COD"}</span>
-                    <span>· ${it.codStatus}</span>
+            .map((it) => {
+              if (isOrders) {
+                return `
+                  <article class="tx-card" onclick="state.s7Mode='${it.target}';switchScreen(7)">
+                    <div class="tx-head">
+                      <div style="display:flex;align-items:center;gap:6px">
+                        <span style="font-size:12px;font-weight:700;color:var(--text-secondary)" class="tabular">#ĐH-${it.id}</span>
+                        <span class="badge ${it.role === "BUYER" ? "b-success" : "b-info"}" style="font-size:10.5px">${it.role === "BUYER" ? "Đơn mua" : "Đơn bán"}</span>
+                      </div>
+                      ${statusBadge(it.status)}
+                    </div>
+                    <div class="tx-body">
+                      <div class="icon-tile ${it.status === "CANCELED" ? "muted" : ""}"><span class="material-symbols-outlined">${it.icon}</span></div>
+                      <div style="flex:1;min-width:0">
+                        <div style="font-size:14px;font-weight:600;line-height:1.35;margin-bottom:6px">${it.title}</div>
+                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:7px;font-size:11.5px;color:var(--text-secondary)">
+                          <span class="badge ${it.method === "ONLINE" ? "b-info" : "b-neutral"}">${it.method === "ONLINE" ? "VNPay" : "COD"}</span>
+                          <span>· ${it.codStatus}</span>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--border);padding-top:6px">
+                          <span style="font-size:11px;color:var(--text-secondary)" class="tabular">SP ${formatVnd(it.price)} + Ship ${formatVnd(it.ship)}</span>
+                          <span style="font-size:15.5px;font-weight:800;color:var(--primary)" class="tabular">${formatVnd(it.total)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="tx-foot">
+                      ${
+                        it.canPay
+                          ? `<span style="font-size:11.5px;font-weight:600;color:var(--warning-text);display:flex;align-items:center;gap:4px"><span class="material-symbols-outlined" style="font-size:15px">timer</span>Còn <b class="tabular js-clock">${formatClock(state.countdownSec)}</b></span>
+                           <button class="btn btn-warning btn-sm" style="height:30px;padding:0 10px;font-size:11.5px" onclick="event.stopPropagation();state.s7Mode='buyer_vnpay';switchScreen(7)">Thanh toán ngay</button>`
+                          : it.payout
+                            ? `<span style="font-size:11.5px;font-weight:600;color:var(--primary)">Thực nhận ${formatVnd(it.payout)}</span>
+                           <span style="font-size:12px;font-weight:600;color:var(--primary)">Đối soát ›</span>`
+                            : `<span style="font-size:11.5px;color:var(--text-muted)">${it.date}</span>
+                           <span style="font-size:12px;font-weight:600;color:var(--primary)">Chi tiết ›</span>`
+                      }
+                    </div>
+                  </article>
+                `;
+              }
+
+              // Dải uy tín người mua cho người bán xem trên Yêu cầu mua Đã nhận
+              let buyerRepStrip = "";
+              if (it.dir === "RECEIVED" && it.buyerRep) {
+                const bt = getRoleTier(
+                  it.buyerRep.receiveRate,
+                  it.buyerRep.buyerDenom,
+                  "mua",
+                );
+                const isRisk = bt.tone === "danger";
+                const failNote =
+                  it.buyerRep.deliveryFailedCount > 0
+                    ? ` (${it.buyerRep.deliveryFailedCount} giao thất bại)`
+                    : ` · ${it.buyerRep.buyerDenom} đơn mua`;
+                buyerRepStrip = `
+                  <div class="buyer-rep-strip ${bt.tone} tabular">
+                    <span class="material-symbols-outlined">${isRisk ? "warning" : "verified_user"}</span>
+                    <span>${isRisk ? "Cần lưu ý · " : ""}Nhận hàng ${formatRate(it.buyerRep.receiveRate)}${failNote}</span>
                   </div>
-                  <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--border);padding-top:6px">
-                    <span style="font-size:11px;color:var(--text-secondary)" class="tabular">SP ${formatVnd(it.price)} + Ship ${formatVnd(it.ship)}</span>
-                    <span style="font-size:15.5px;font-weight:800;color:var(--primary)" class="tabular">${formatVnd(it.total)}</span>
+                `;
+              }
+
+              return `
+                <article class="tx-card" onclick="showSnack('Mở chi tiết Yêu cầu mua #YC-${it.id}')">
+                  <div class="tx-head">
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <span style="font-size:12px;font-weight:700;color:var(--text-secondary)">#YC-${it.id}</span>
+                      <span class="badge ${it.dir === "SENT" ? "b-success" : "b-info"}">${it.dir === "SENT" ? "Đã gửi" : "Đã nhận"}</span>
+                    </div>
+                    ${statusBadge(it.status)}
                   </div>
-                </div>
-              </div>
-              <div class="tx-foot">
-                ${
-                  it.canPay
-                    ? `<span style="font-size:11.5px;font-weight:600;color:var(--warning-text);display:flex;align-items:center;gap:4px"><span class="material-symbols-outlined" style="font-size:15px">timer</span>Còn <b class="tabular js-clock">${formatClock(state.countdownSec)}</b></span>
-                     <button class="btn btn-warning btn-sm" style="height:30px;padding:0 10px;font-size:11.5px" onclick="event.stopPropagation();state.s7Mode='buyer_vnpay';switchScreen(7)">Thanh toán ngay</button>`
-                    : it.payout
-                      ? `<span style="font-size:11.5px;font-weight:600;color:var(--primary)">Thực nhận ${formatVnd(it.payout)}</span>
-                     <span style="font-size:12px;font-weight:600;color:var(--primary)">Đối soát ›</span>`
-                      : `<span style="font-size:11.5px;color:var(--text-muted)">${it.date}</span>
-                     <span style="font-size:12px;font-weight:600;color:var(--primary)">Chi tiết ›</span>`
-                }
-              </div>
-            </article>
-          `
-                : `
-            <article class="tx-card" onclick="showSnack('Mở chi tiết Yêu cầu mua #YC-${it.id}')">
-              <div class="tx-head">
-                <div style="display:flex;align-items:center;gap:6px">
-                  <span style="font-size:12px;font-weight:700;color:var(--text-secondary)">#YC-${it.id}</span>
-                  <span class="badge ${it.dir === "SENT" ? "b-success" : "b-info"}">${it.dir === "SENT" ? "Đã gửi" : "Đã nhận"}</span>
-                </div>
-                ${statusBadge(it.status)}
-              </div>
-              <div class="tx-body">
-                <div class="icon-tile"><span class="material-symbols-outlined">${it.icon}</span></div>
-                <div style="flex:1;min-width:0">
-                  <div style="font-size:14px;font-weight:600;line-height:1.35;margin-bottom:6px">${it.title}</div>
-                  <div style="display:flex;align-items:center;gap:6px;margin-bottom:7px;font-size:11.5px;color:var(--text-secondary)">
-                    <span class="badge ${it.method === "ONLINE" ? "b-info" : "b-neutral"}">${it.method === "ONLINE" ? "VNPay" : "COD"}</span>
-                    ${it.dir === "RECEIVED" ? `<span>· ${it.buyer}</span>` : ""}
+                  <div class="tx-body">
+                    <div class="icon-tile"><span class="material-symbols-outlined">${it.icon}</span></div>
+                    <div style="flex:1;min-width:0">
+                      <div style="font-size:14px;font-weight:600;line-height:1.35;margin-bottom:6px">${it.title}</div>
+                      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:11.5px;color:var(--text-secondary)">
+                        <span class="badge ${it.method === "ONLINE" ? "b-info" : "b-neutral"}">${it.method === "ONLINE" ? "VNPay" : "COD"}</span>
+                        ${it.dir === "RECEIVED" ? `<span>· <b>${it.buyer}</b></span>` : ""}
+                      </div>
+                      ${buyerRepStrip}
+                      <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--border);padding-top:7px;margin-top:8px">
+                        <span style="font-size:11px;color:var(--text-secondary)" class="tabular">Đề xuất ${formatVnd(it.price)} + Ship ${formatVnd(it.ship)}</span>
+                        <span style="font-size:15.5px;font-weight:800;color:var(--primary)" class="tabular">${formatVnd(it.total)}</span>
+                      </div>
+                    </div>
                   </div>
-                  <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--border);padding-top:6px">
-                    <span style="font-size:11px;color:var(--text-secondary)" class="tabular">Đề xuất ${formatVnd(it.price)} + Ship ${formatVnd(it.ship)}</span>
-                    <span style="font-size:15.5px;font-weight:800;color:var(--primary)" class="tabular">${formatVnd(it.total)}</span>
+                  <div class="tx-foot">
+                    <span style="font-size:11.5px;color:var(--text-secondary)">Hạn phản hồi: ${it.expires}</span>
+                    <span style="font-size:12px;font-weight:600;color:var(--primary)">${it.orderId ? `Xem #ĐH-${it.orderId} ›` : "Phản hồi ›"}</span>
                   </div>
-                </div>
-              </div>
-              <div class="tx-foot">
-                <span style="font-size:11.5px;color:var(--text-secondary)">Hạn phản hồi: ${it.expires}</span>
-                <span style="font-size:12px;font-weight:600;color:var(--primary)">${it.orderId ? `Xem #ĐH-${it.orderId} ›` : "Phản hồi ›"}</span>
-              </div>
-            </article>
-          `,
-            )
+                </article>
+              `;
+            })
             .join("")}
         </div>
 
@@ -3230,7 +3734,7 @@
       `;
       }
 
-      /* 7. ORDER DETAIL (BUYER VNPAY / TRANSIT vs SELLER SETTLED) */
+      /* 7. ORDER DETAIL (WITH PARTNER REPUTATION SUMMARY) */
       function renderScreen7() {
         const m = state.s7Mode;
         const isSeller = m === "seller_settled";
@@ -3259,6 +3763,9 @@
               codLabel: "Chưa thanh toán",
               partyRole: "Người bán",
               partyName: "Lê Minh Tuấn",
+              partyRepText: "Giao thành công 94.7% (19 đơn bán)",
+              partyRepBadge: "Rất uy tín",
+              partyRepCls: "b-success",
               tl: [
                 {
                   t: "Đơn hàng được tạo (Chờ thanh toán VNPay)",
@@ -3290,6 +3797,9 @@
                 codLabel: "Chưa thu COD",
                 partyRole: "Người bán",
                 partyName: "Võ Quang Huy",
+                partyRepText: "Giao thành công 80.0% (10 đơn bán)",
+                partyRepBadge: "Khá tốt",
+                partyRepCls: "b-warning",
                 tl: [
                   {
                     t: "Đã lấy hàng từ người bán",
@@ -3331,6 +3841,9 @@
                 payout: 6350000,
                 partyRole: "Người mua",
                 partyName: "Lê Thảo Vy",
+                partyRepText: "Nhận hàng 100.0% (8 đơn mua)",
+                partyRepBadge: "Rất uy tín",
+                partyRepCls: "b-success",
                 tl: [
                   {
                     t: "Đã quyết toán cho người bán",
@@ -3408,7 +3921,6 @@
             <div style="font-size:12.5px;opacity:0.92;margin-top:6px;line-height:1.4">${cfg.sub}</div>
           </div>
 
-          <!-- Horizontal Stepper -->
           <div class="card" style="padding:14px 10px">
             <div class="stepper">
               ${cfg.steps
@@ -3424,7 +3936,6 @@
             </div>
           </div>
 
-          <!-- Financial Receipt / Seller Settlement -->
           <div class="card ${isSeller ? "accent-top" : ""}">
             <div class="sec-head">
               <div class="sec-title"><span class="material-symbols-outlined">receipt_long</span>${isSeller ? "Đối soát tiền người bán" : "Chi tiết thanh toán"}</div>
@@ -3470,27 +3981,30 @@
             }
           </div>
 
-          <!-- Sản phẩm & Đối tác -->
+          <!-- Sản phẩm & Đối tác (kèm tóm tắt uy tín đối tác) -->
           <div class="card">
             <div style="display:flex;align-items:center;gap:11px;padding-bottom:10px;border-bottom:1px solid #EEF2EF">
               <div class="icon-tile"><span class="material-symbols-outlined">${cfg.pIcon}</span></div>
               <div style="flex:1;min-width:0">
                 <div style="font-size:13.5px;font-weight:600;line-height:1.35">${cfg.title}</div>
-                <div style="font-size:11.5px;color:var(--primary);margin-top:2px">Xem bài đăng ›</div>
+                <div style="font-size:11.5px;color:var(--primary);margin-top:2px;cursor:pointer" onclick="switchScreen(3)">Xem bài đăng ›</div>
               </div>
             </div>
-            <div style="display:flex;align-items:center;justify-content:space-between;padding-top:10px">
-              <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px">
+              <div style="min-width:0">
                 <div style="font-size:11px;color:var(--text-secondary)">${cfg.partyRole}</div>
-                <div style="font-size:13.5px;font-weight:600">${cfg.partyName}</div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:1px">
+                  <span style="font-size:13.5px;font-weight:700">${cfg.partyName}</span>
+                  <span class="badge ${cfg.partyRepCls}" style="font-size:10px;padding:2px 6px">${cfg.partyRepBadge}</span>
+                </div>
+                <div style="font-size:11.5px;color:var(--text-secondary);margin-top:3px" class="tabular">${cfg.partyRepText}</div>
               </div>
-              <button class="btn btn-outlined-primary btn-sm" onclick="state.s8View='room';switchScreen(8)">
+              <button class="btn btn-outlined-primary btn-sm" style="flex-shrink:0" onclick="state.s8View='room';switchScreen(8)">
                 <span class="material-symbols-outlined" style="font-size:16px">chat_bubble_outline</span> Nhắn tin
               </button>
             </div>
           </div>
 
-          <!-- Vertical Timeline -->
           <div class="card">
             <div class="sec-head"><div class="sec-title"><span class="material-symbols-outlined">timeline</span>Tiến trình giao vận</div></div>
             <div class="v-tl">
@@ -3646,7 +4160,7 @@
       `;
       }
 
-      /* 9. NOTIFICATIONS & PROFILE */
+      /* 9. NOTIFICATIONS & PROFILE (WITH FULL PERSONAL REPUTATION) */
       function renderScreen9() {
         if (state.s9View === "notifications") {
           const list =
@@ -3691,10 +4205,27 @@
         `;
         }
 
+        const counts = S9_PROFILE_SCENARIOS[state.s9ProfileScenario];
+        const rep = buildReputationSummary(counts);
+        const sTier = getRoleTier(
+          rep.seller.fulfillmentRate,
+          rep.seller.denominator,
+        );
+        const bTier = getRoleTier(
+          rep.buyer.receiveRate,
+          rep.buyer.denominator,
+        );
+        const needsImprove =
+          (rep.seller.fulfillmentRate !== null &&
+            rep.seller.fulfillmentRate < 90) ||
+          (rep.buyer.receiveRate !== null && rep.buyer.receiveRate < 90) ||
+          rep.seller.returnedSalesCount > 0 ||
+          rep.buyer.buyerFaultCanceledCount > 0;
+
         return `
         <header class="app-bar">
           <div class="app-bar-left"><span class="app-bar-title">Tài khoản</span></div>
-          <button class="icon-btn" onclick="showSnack('Đã làm mới hồ sơ')"><span class="material-symbols-outlined">refresh</span></button>
+          <button class="icon-btn" onclick="showSnack('Đã làm mới hồ sơ & chỉ số uy tín')"><span class="material-symbols-outlined">refresh</span></button>
         </header>
 
         <div class="scroll-body">
@@ -3707,6 +4238,83 @@
                 <div style="margin-top:7px"><span style="background:rgba(255,255,255,0.2);padding:3px 9px;border-radius:99px;font-size:11px;font-weight:600">Tài khoản đang hoạt động</span></div>
               </div>
             </div>
+          </div>
+
+          <!-- Khối Chỉ số uy tín cá nhân nâng cấp -->
+          <div class="card">
+            <div class="sec-head" style="margin-bottom:10px">
+              <div class="sec-title"><span class="material-symbols-outlined">verified_user</span>Chỉ số uy tín của bạn</div>
+              <button class="rep-info-btn" onclick="openReputationInfoSheet()">
+                <span class="material-symbols-outlined">info</span>Cách tính
+              </button>
+            </div>
+
+            <div class="rep-role-strip">
+              <div class="rep-role-pill">
+                <span style="font-size:11px;color:var(--text-secondary);font-weight:600">Bán hàng</span>
+                <span class="badge ${sTier.badgeCls}" style="font-size:10px;padding:2px 6px">${sTier.label}</span>
+              </div>
+              <div class="rep-role-pill">
+                <span style="font-size:11px;color:var(--text-secondary);font-weight:600">Mua hàng</span>
+                <span class="badge ${bTier.badgeCls}" style="font-size:10px;padding:2px 6px">${bTier.label}</span>
+              </div>
+            </div>
+
+            <div class="rep-grid no-top">
+              <div class="rep-cell tone-${sTier.tone}">
+                <div class="rep-val tabular">${formatRate(rep.seller.fulfillmentRate)}</div>
+                <div class="rep-lbl">Giao thành công</div>
+                <div class="rep-sample tabular">(${rep.seller.denominator} đơn bán)</div>
+              </div>
+              <div class="rep-cell tone-${bTier.tone}">
+                <div class="rep-val tabular">${formatRate(rep.buyer.receiveRate)}</div>
+                <div class="rep-lbl">Tỷ lệ nhận hàng</div>
+                <div class="rep-sample tabular">(${rep.buyer.denominator} đơn mua)</div>
+              </div>
+              <div class="rep-cell">
+                <div class="rep-val tabular">${rep.totalCompletedOrders}</div>
+                <div class="rep-lbl">Đơn hoàn thành</div>
+                <div class="rep-sample tabular">(${rep.seller.completedSalesCount} bán · ${rep.buyer.completedPurchasesCount} mua)</div>
+              </div>
+            </div>
+
+            ${
+              rep.seller.denominator === 0 && rep.buyer.denominator === 0
+                ? `
+              <div class="rep-alert neutral">
+                <span class="material-symbols-outlined">info</span>
+                <span>Bạn chưa có lịch sử giao dịch để tính tỷ lệ uy tín. Hoàn thành ít nhất 3 đơn ở mỗi vai trò để nhận xếp hạng.</span>
+              </div>
+            `
+                : `
+              <div class="rep-detail-box">
+                <div class="rep-detail-head"><span class="material-symbols-outlined">storefront</span>Vai trò Người bán</div>
+                <div class="rep-detail-line"><span>Bán thành công</span><b class="tabular">${rep.seller.completedSalesCount} đơn</b></div>
+                <div class="rep-detail-line"><span>Trả hàng</span><b class="tabular" style="color:${rep.seller.returnedSalesCount > 0 ? "var(--warning-text)" : "var(--text-primary)"}">${rep.seller.returnedSalesCount} đơn</b></div>
+                <div class="rep-detail-line"><span>Hủy lỗi người bán</span><b class="tabular" style="color:${rep.seller.sellerFaultCanceledCount > 0 ? "var(--danger-text)" : "var(--text-primary)"}">${rep.seller.sellerFaultCanceledCount} đơn</b></div>
+
+                <hr class="r-div" style="margin:8px 0" />
+
+                <div class="rep-detail-head"><span class="material-symbols-outlined">shopping_bag</span>Vai trò Người mua</div>
+                <div class="rep-detail-line"><span>Mua thành công</span><b class="tabular">${rep.buyer.completedPurchasesCount} đơn</b></div>
+                <div class="rep-detail-line">
+                  <span>Hủy lỗi người mua</span>
+                  <b class="tabular" style="color:${rep.buyer.buyerFaultCanceledCount > 0 ? "var(--danger-text)" : "var(--text-primary)"}">${rep.buyer.buyerFaultCanceledCount} đơn${rep.buyer.deliveryFailedCount > 0 ? ` (gồm ${rep.buyer.deliveryFailedCount} giao thất bại)` : ""}</b>
+                </div>
+              </div>
+            `
+            }
+
+            ${
+              needsImprove
+                ? `
+              <div class="rep-alert warning">
+                <span class="material-symbols-outlined">tips_and_updates</span>
+                <span><b>Gợi ý cải thiện:</b> Mô tả đúng tình trạng đồ cũ để tránh trả hàng, bàn giao đúng hẹn khi bán và nhận hàng / thanh toán VNPay đúng hạn (15 phút) khi mua để giữ tỷ lệ ≥ 90%.</span>
+              </div>
+            `
+                : ""
+            }
           </div>
 
           <div class="sec-label">Thông tin liên hệ &amp; Địa chỉ TP.HCM</div>
@@ -3812,7 +4420,6 @@
 
           body = `
           <div class="scroll-body">
-            <!-- Hero Báo cáo Doanh thu sàn G04 -->
             <div class="card" style="background:var(--primary);border-color:var(--primary);color:#fff;padding:18px">
               <div style="font-size:12px;opacity:0.86">Doanh thu phí sàn đã ghi nhận (SETTLED)</div>
               <div style="font-size:28px;font-weight:800;margin-top:4px;letter-spacing:-0.5px" class="tabular">4.825.000đ</div>
@@ -3822,7 +4429,6 @@
               </div>
             </div>
 
-            <!-- Báo cáo tài chính 3 nhóm: Đã ghi nhận / Chờ quyết toán / Đã hoàn tiền -->
             <div class="card">
               <div class="sec-head" style="margin-bottom:10px">
                 <div class="sec-title"><span class="material-symbols-outlined">account_balance</span>Báo cáo Doanh thu sàn (G04)</div>
@@ -3845,7 +4451,6 @@
                 .join("")}
             </div>
 
-            <!-- Lưới KPI tổng quan -->
             <div class="sec-label" style="margin-top:4px">Chỉ số vận hành hệ thống</div>
             <div class="kpi-grid">
               <div class="kpi-card">
@@ -4174,11 +4779,11 @@
           ["Text Secondary", "#5F6E67"],
         ];
         const semantics = [
-          ["Success · Hoàn thành", "#E8F5EE", "#145C46", "#B8DFCD"],
-          ["Warning · Chờ xử lý", "#FEF4E2", "#9A5700", "#F3D69E"],
+          ["Success · Rất uy tín (≥90%)", "#E8F5EE", "#145C46", "#B8DFCD"],
+          ["Warning · Khá tốt (75–89.9%)", "#FEF4E2", "#9A5700", "#F3D69E"],
           ["Info · Đang giao / VNPay", "#EAF2FE", "#1854B5", "#BBD4FA"],
-          ["Danger · Hủy / Lỗi", "#FDECEC", "#B42318", "#F4C2C0"],
-          ["Neutral · Hết hạn / COD", "#ECEFED", "#526059", "#D6DDD9"],
+          ["Danger · Cần lưu ý (<75%)", "#FDECEC", "#B42318", "#F4C2C0"],
+          ["Neutral · Ít lịch sử / Mới", "#ECEFED", "#526059", "#D6DDD9"],
         ];
 
         return `
@@ -4203,7 +4808,7 @@
           </div>
 
           <div class="tokens-card">
-            <div class="tokens-h"><span>5 cặp màu trạng thái ngữ nghĩa</span></div>
+            <div class="tokens-h"><span>5 cặp màu trạng thái ngữ nghĩa (áp dụng cho cả Chỉ số uy tín)</span></div>
             <div class="sem-grid">
               ${semantics
                 .map(
@@ -4226,9 +4831,10 @@
               <button class="btn btn-danger-outlined btn-sm">Destructive</button>
               <span class="chip active">FilterChip (Active)</span>
               <span class="chip">FilterChip</span>
-              <span class="badge b-success"><span class="badge-dot"></span>Hoàn thành</span>
-              <span class="badge b-warning"><span class="badge-dot"></span>Chờ thanh toán</span>
-              <span class="badge b-info"><span class="badge-dot"></span>Đang giao</span>
+              <span class="badge b-success"><span class="badge-dot"></span>Rất uy tín</span>
+              <span class="badge b-warning"><span class="badge-dot"></span>Khá tốt</span>
+              <span class="badge b-danger"><span class="badge-dot"></span>Cần lưu ý</span>
+              <span class="badge b-neutral"><span class="badge-dot"></span>Ít lịch sử</span>
             </div>
             <table class="token-table" style="margin-top:14px">
               <tr><td>Card (<code>elevation: 0</code>, <code>BorderSide</code> 1dp)</td><td>radius 16 · #E2E7E4</td></tr>
@@ -4258,6 +4864,19 @@
                 `<button class="sub-pill ${state.s1View === k ? "active" : ""}" onclick="state.s1View='${k}';render()">${l}</button>`,
             )
             .join("");
+        } else if (state.screen === 3) {
+          pills = [
+            ["high", "Uy tín cao"],
+            ["good", "Khá tốt (Lưu ý)"],
+            ["risk", "Rủi ro cao"],
+            ["low_sample", "Mới bán (Ít dữ liệu)"],
+            ["new", "Tài khoản mới"],
+          ]
+            .map(
+              ([k, l]) =>
+                `<button class="sub-pill ${state.s3RepScenario === k ? "active" : ""}" onclick="state.s3RepScenario='${k}';render()">${l}</button>`,
+            )
+            .join("");
         } else if (state.screen === 7) {
           pills = [
             ["buyer_vnpay", "Người mua · Chờ VNPay"],
@@ -4282,13 +4901,23 @@
             .join("");
         } else if (state.screen === 9) {
           pills = [
-            ["notifications", "Thông báo"],
-            ["profile", "Tài khoản"],
+            ["notifications", "", "Thông báo"],
+            ["profile", "high", "Tài khoản · Uy tín cao"],
+            ["profile", "improve", "Tài khoản · Cần cải thiện"],
+            ["profile", "new", "Tài khoản · Mới"],
           ]
-            .map(
-              ([k, l]) =>
-                `<button class="sub-pill ${state.s9View === k ? "active" : ""}" onclick="state.s9View='${k}';render()">${l}</button>`,
-            )
+            .map(([vw, sc, l]) => {
+              const active =
+                vw === "notifications"
+                  ? state.s9View === "notifications"
+                  : state.s9View === "profile" &&
+                    state.s9ProfileScenario === sc;
+              const handler =
+                vw === "notifications"
+                  ? `state.s9View='notifications';render()`
+                  : `state.s9View='profile';state.s9ProfileScenario='${sc}';render()`;
+              return `<button class="sub-pill ${active ? "active" : ""}" onclick="${handler}">${l}</button>`;
+            })
             .join("");
         } else if (state.screen === 10) {
           pills = [
@@ -4329,8 +4958,11 @@
               (s) => `
         <button class="sb-item ${state.previewMode === "screens" && state.screen === s.id ? "active" : ""}" onclick="switchScreen(${s.id})">
           <span class="sb-num">${s.id}</span>
-          <div style="min-width:0">
-            <div class="sb-item-name">${s.name}</div>
+          <div style="min-width:0;flex:1">
+            <div class="sb-item-name">
+              <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.name}</span>
+              ${s.updated ? '<span class="sb-updated-pill">Uy tín</span>' : ""}
+            </div>
             <div class="sb-item-sub">${s.sub}</div>
           </div>
         </button>
@@ -4403,6 +5035,61 @@
         state.previewMode = "screens";
         state.screen = id;
         render();
+      }
+
+      function openReputationInfoSheet() {
+        const ov = document.getElementById("phoneOverlay");
+        ov.classList.remove("center");
+        ov.innerHTML = `
+          <div class="sheet" onclick="event.stopPropagation()">
+            <div class="sheet-handle"></div>
+            <div class="sheet-title" style="display:flex;align-items:center;gap:6px">
+              <span class="material-symbols-outlined" style="color:var(--primary);font-size:20px">verified_user</span>
+              Cách tính Chỉ số uy tín Revo
+            </div>
+            <div class="sheet-list" style="gap:10px;padding-bottom:6px">
+              <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:11px 12px">
+                <div style="font-size:13px;font-weight:700;color:var(--text-primary);margin-bottom:4px">1. Tỷ lệ giao thành công (Người bán)</div>
+                <div style="font-size:12px;color:var(--primary);font-weight:600;margin-bottom:4px">Bán thành công / (Bán thành công + Trả hàng + Hủy lỗi người bán)</div>
+                <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.45">
+                  Lỗi người bán gồm: tự hủy trước khi lấy hàng, quá hạn lấy hàng, lấy hàng thất bại. <b>Không bị trừ</b> khi người mua tự hủy hoặc do hệ thống.
+                </div>
+              </div>
+
+              <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:11px 12px">
+                <div style="font-size:13px;font-weight:700;color:var(--text-primary);margin-bottom:4px">2. Tỷ lệ nhận hàng (Người mua)</div>
+                <div style="font-size:12px;color:var(--primary);font-weight:600;margin-bottom:4px">Mua thành công / (Mua thành công + Hủy lỗi người mua)</div>
+                <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.45">
+                  Lỗi người mua gồm: giao thất bại, hủy khi đang vận chuyển, quá hạn thanh toán VNPay (15 phút). <b>Không phạt</b> hủy sớm trước khi lấy hàng.
+                </div>
+              </div>
+
+              <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:12px;padding:11px 12px">
+                <div style="font-size:13px;font-weight:700;color:var(--text-primary);margin-bottom:6px">3. Thang màu nhận diện</div>
+                <div style="display:flex;flex-direction:column;gap:5px;font-size:11.5px">
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <span class="badge b-success"><span class="badge-dot"></span>Rất uy tín</span>
+                    <span style="color:var(--text-secondary)">≥ 90% (từ 3 đơn trở lên)</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <span class="badge b-warning"><span class="badge-dot"></span>Khá tốt</span>
+                    <span style="color:var(--text-secondary)">75% – 89,9% (từ 3 đơn)</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <span class="badge b-danger"><span class="badge-dot"></span>Cần lưu ý</span>
+                    <span style="color:var(--text-secondary)">&lt; 75% (từ 3 đơn)</span>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <span class="badge b-neutral"><span class="badge-dot"></span>Ít lịch sử / Mới</span>
+                    <span style="color:var(--text-secondary)">Dưới 3 đơn hoặc chưa giao dịch</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-full" style="margin-top:10px;height:42px" onclick="closeOverlay()">Đã hiểu</button>
+          </div>
+        `;
+        ov.classList.add("show");
       }
 
       function onFormattedPrice(inputEl, stateKey) {
@@ -4674,8 +5361,17 @@
 
       let copyTimer;
       function copyText(t) {
-        if (navigator.clipboard)
-          navigator.clipboard.writeText(t).catch(() => {});
+        const ta = document.createElement("textarea");
+        ta.value = t;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+        } catch (_) {}
+        document.body.removeChild(ta);
+
         const el = document.getElementById("copyToast");
         el.textContent = `Đã copy ${t}`;
         el.classList.add("show");

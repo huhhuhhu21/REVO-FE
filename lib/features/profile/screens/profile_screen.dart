@@ -8,6 +8,7 @@ import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../listing/models/listing_models.dart';
 import '../../report/screens/my_reports_screen.dart';
 import '../models/user_profile.dart';
 import '../services/profile_service.dart';
@@ -15,25 +16,34 @@ import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback onChangePassword;
+  final ProfileService? service;
 
-  const ProfileScreen({super.key, required this.onChangePassword});
+  const ProfileScreen({
+    super.key,
+    required this.onChangePassword,
+    this.service,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final _service = ProfileService();
+  late final ProfileService _service;
 
   UserProfile? _profile;
+  UserReputation? _reputation;
 
   bool _isLoading = true;
+  bool _isReputationLoading = false;
 
   String? _errorMessage;
+  String? _reputationError;
 
   @override
   void initState() {
     super.initState();
+    _service = widget.service ?? ProfileService();
     _loadProfile();
   }
 
@@ -41,15 +51,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _reputationError = null;
     });
 
     try {
       final profile = await _service.getMyProfile();
 
+      UserReputation? reputation = profile.reputation;
+      String? reputationError;
+
+      if (!profile.isAdmin && reputation == null) {
+        try {
+          reputation = await _service.getUserReputation(profile.id);
+        } catch (e) {
+          reputationError = ApiError.message(e);
+        }
+      }
+
       if (!mounted) return;
 
       setState(() {
         _profile = profile;
+        _reputation = profile.isAdmin ? null : reputation;
+        _reputationError = profile.isAdmin ? null : reputationError;
       });
     } catch (e) {
       if (!mounted) return;
@@ -61,6 +85,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _retryReputation(int userId) async {
+    if (_isReputationLoading) return;
+
+    setState(() {
+      _isReputationLoading = true;
+      _reputationError = null;
+    });
+
+    try {
+      final reputation = await _service.getUserReputation(userId);
+
+      if (!mounted) return;
+
+      setState(() {
+        _reputation = reputation;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _reputationError = ApiError.message(e);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isReputationLoading = false;
         });
       }
     }
@@ -81,6 +136,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     setState(() {
       _profile = updated;
+      if (updated.reputation != null) {
+        _reputation = updated.reputation;
+        _reputationError = null;
+      }
       _errorMessage = null;
     });
 
@@ -286,10 +345,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           ),
-          if (trailing != null) ...[
-            const SizedBox(width: 8),
-            trailing,
-          ],
+          if (trailing != null) ...[const SizedBox(width: 8), trailing],
         ],
       ),
     );
@@ -382,8 +438,209 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _repCell(String value, String label, {bool muted = false}) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: AppRadius.innerBorder,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.tabularStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: muted
+                    ? Colors.white.withValues(alpha: 0.72)
+                    : Colors.white,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: Colors.white.withValues(alpha: 0.82),
+                height: 1.25,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _reputationBreakdownRow(String label, String value) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          value,
+          style: AppTheme.tabularStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget? _buildReputationSection(UserProfile profile) {
+    if (profile.isAdmin) return null;
+
+    final reputation = _reputation;
+    if (reputation == null &&
+        _reputationError == null &&
+        !_isReputationLoading) {
+      return null;
+    }
+
+    Widget content;
+    if (_isReputationLoading) {
+      content = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 14),
+        child: Center(
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.2),
+          ),
+        ),
+      );
+    } else if (_reputationError != null && reputation == null) {
+      content = Row(
+        children: [
+          const Icon(Icons.info_outline, size: 18, color: AppColors.textMuted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Không thể tải chỉ số uy tín lúc này.',
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => _retryReputation(profile.id),
+            child: const Text('Thử lại'),
+          ),
+        ],
+      );
+    } else {
+      final rep = reputation!;
+      final fulfillmentRate = rep.seller.fulfillmentRate;
+      final receiveRate = rep.buyer.receiveRate;
+      final noHistoryAtAll = fulfillmentRate == null && receiveRate == null;
+      final missingPartialHistory =
+          !noHistoryAtAll && (fulfillmentRate == null || receiveRate == null);
+
+      content = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _repCell(
+                  fulfillmentRate == null
+                      ? '—'
+                      : '${fulfillmentRate.toStringAsFixed(1)}%',
+                  'Tỷ lệ giao thành công',
+                  muted: fulfillmentRate == null,
+                ),
+                const SizedBox(width: 8),
+                _repCell(
+                  receiveRate == null
+                      ? '—'
+                      : '${receiveRate.toStringAsFixed(1)}%',
+                  'Tỷ lệ nhận hàng',
+                  muted: receiveRate == null,
+                ),
+                const SizedBox(width: 8),
+                _repCell('${rep.totalCompletedOrders}', 'Đơn hoàn thành'),
+              ],
+            ),
+          ),
+          if (noHistoryAtAll) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Chưa có lịch sử giao dịch để tính tỷ lệ uy tín.',
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
+          ] else if (missingPartialHistory) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Chưa có lịch sử giao dịch ở một số vai trò.',
+              style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceAlt,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.dividerSoft),
+            ),
+            child: Column(
+              children: [
+                _reputationBreakdownRow(
+                  'Bán thành công / Trả hàng / Hủy do người bán',
+                  '${rep.seller.completedSalesCount} / '
+                      '${rep.seller.returnedSalesCount} / '
+                      '${rep.seller.sellerFaultCanceledCount}',
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 7),
+                  child: Divider(height: 1),
+                ),
+                _reputationBreakdownRow(
+                  'Mua thành công / Giao thất bại / Hủy do người mua',
+                  '${rep.buyer.completedPurchasesCount} / '
+                      '${rep.buyer.deliveryFailedCount} / '
+                      '${rep.buyer.buyerFaultCanceledCount}',
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionLabel('Chỉ số uy tín'),
+        RevoSectionCard(padding: const EdgeInsets.all(14), child: content),
+      ],
+    );
+  }
+
   Widget _buildProfile(UserProfile profile, AuthProvider auth) {
     final address = profile.fullAddress;
+    final reputationSection = _buildReputationSection(profile);
 
     return RefreshIndicator(
       onRefresh: _loadProfile,
@@ -404,6 +661,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'Hãy cập nhật số điện thoại để có thể '
               'sử dụng các chức năng giao dịch.',
             ),
+
+          ?reputationSection,
 
           _sectionLabel('Thông tin liên hệ & Địa chỉ TP.HCM'),
 

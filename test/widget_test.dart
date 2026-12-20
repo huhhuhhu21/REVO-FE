@@ -4,10 +4,56 @@ import 'package:provider/provider.dart';
 
 import 'package:revo/features/auth/providers/auth_provider.dart';
 import 'package:revo/features/chat/providers/chat_provider.dart';
+import 'package:revo/features/listing/models/listing_models.dart';
 import 'package:revo/features/location/models/location_models.dart';
 import 'package:revo/features/location/widgets/ward_picker_field.dart';
+import 'package:revo/features/profile/models/user_profile.dart';
+import 'package:revo/features/profile/screens/profile_screen.dart';
+import 'package:revo/features/profile/services/profile_service.dart';
 import 'package:revo/main.dart';
 import 'package:revo/shared/widgets/pagination_bar.dart';
+
+class _FakeProfileService extends ProfileService {
+  final UserProfile profile;
+  final Future<UserReputation?> Function(int userId)? onGetReputation;
+
+  _FakeProfileService({required this.profile, this.onGetReputation});
+
+  @override
+  Future<UserProfile> getMyProfile() async => profile;
+
+  @override
+  Future<UserReputation?> getUserReputation(int userId) async {
+    if (onGetReputation != null) {
+      return onGetReputation!(userId);
+    }
+    return null;
+  }
+}
+
+UserProfile _sampleProfile({
+  int id = 10,
+  String role = 'USER',
+  UserReputation? reputation,
+}) {
+  return UserProfile(
+    id: id,
+    role: role,
+    status: 'ACTIVE',
+    fullName: 'Nguyễn Văn A',
+    email: 'a@example.com',
+    phone: '0912345678',
+    emailVerified: true,
+    phoneVerified: false,
+    avatarUrl: null,
+    addressLine: '123 Lê Lợi',
+    province: 'Thành phố Hồ Chí Minh',
+    ward: 'Phường Bến Thành',
+    createdAt: DateTime.parse('2026-12-13T07:00:00Z'),
+    updatedAt: DateTime.parse('2026-12-13T07:05:00Z'),
+    reputation: reputation,
+  );
+}
 
 void main() {
   testWidgets(
@@ -178,6 +224,166 @@ void main() {
       await tester.pump();
       expect(current, 9);
       expect(find.text('Trang 10 / 10'), findsOneWidget);
+    });
+  });
+
+  group('ProfileScreen - Chỉ số uy tín cá nhân', () {
+    testWidgets('Hiển thị đầy đủ chỉ số uy tín từ public-profile cho tài khoản USER', (
+      WidgetTester tester,
+    ) async {
+      final service = _FakeProfileService(
+        profile: _sampleProfile(),
+        onGetReputation: (_) async => const UserReputation(
+          totalCompletedOrders: 7,
+          seller: SellerReputation(
+            completedSalesCount: 4,
+            returnedSalesCount: 1,
+            sellerFaultCanceledCount: 0,
+            fulfillmentRate: 80.0,
+          ),
+          buyer: BuyerReputation(
+            completedPurchasesCount: 3,
+            deliveryFailedCount: 0,
+            buyerFaultCanceledCount: 0,
+            receiveRate: 100.0,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(),
+          child: MaterialApp(
+            home: ProfileScreen(onChangePassword: () {}, service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('CHỈ SỐ UY TÍN'), findsOneWidget);
+      expect(find.text('80.0%'), findsOneWidget);
+      expect(find.text('100.0%'), findsOneWidget);
+      expect(find.text('7'), findsOneWidget);
+      expect(find.text('4 / 1 / 0'), findsOneWidget);
+      expect(find.text('3 / 0 / 0'), findsOneWidget);
+    });
+
+    testWidgets('Hiển thị dấu gạch ngang và ghi chú khi chưa có lịch sử giao dịch', (
+      WidgetTester tester,
+    ) async {
+      final service = _FakeProfileService(
+        profile: _sampleProfile(),
+        onGetReputation: (_) async => const UserReputation(
+          totalCompletedOrders: 0,
+          seller: SellerReputation(
+            completedSalesCount: 0,
+            returnedSalesCount: 0,
+            sellerFaultCanceledCount: 0,
+            fulfillmentRate: null,
+          ),
+          buyer: BuyerReputation(
+            completedPurchasesCount: 0,
+            deliveryFailedCount: 0,
+            buyerFaultCanceledCount: 0,
+            receiveRate: null,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(),
+          child: MaterialApp(
+            home: ProfileScreen(onChangePassword: () {}, service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('—'), findsNWidgets(2));
+      expect(
+        find.text('Chưa có lịch sử giao dịch để tính tỷ lệ uy tín.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Ẩn khối chỉ số uy tín đối với tài khoản ADMIN', (
+      WidgetTester tester,
+    ) async {
+      bool reputationFetched = false;
+      final service = _FakeProfileService(
+        profile: _sampleProfile(role: 'ADMIN'),
+        onGetReputation: (_) async {
+          reputationFetched = true;
+          return null;
+        },
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(),
+          child: MaterialApp(
+            home: ProfileScreen(onChangePassword: () {}, service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(reputationFetched, isFalse);
+      expect(find.text('CHỈ SỐ UY TÍN'), findsNothing);
+    });
+
+    testWidgets('Vẫn hiển thị hồ sơ và nút Thử lại khi lỗi tải chỉ số uy tín', (
+      WidgetTester tester,
+    ) async {
+      var attempt = 0;
+      final service = _FakeProfileService(
+        profile: _sampleProfile(),
+        onGetReputation: (_) async {
+          attempt++;
+          if (attempt == 1) {
+            throw Exception('Network error');
+          }
+          return const UserReputation(
+            totalCompletedOrders: 2,
+            seller: SellerReputation(
+              completedSalesCount: 2,
+              returnedSalesCount: 0,
+              sellerFaultCanceledCount: 0,
+              fulfillmentRate: 100.0,
+            ),
+            buyer: BuyerReputation(
+              completedPurchasesCount: 0,
+              deliveryFailedCount: 0,
+              buyerFaultCanceledCount: 0,
+              receiveRate: null,
+            ),
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(),
+          child: MaterialApp(
+            home: ProfileScreen(onChangePassword: () {}, service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Nguyễn Văn A'), findsOneWidget);
+      expect(find.text('Không thể tải chỉ số uy tín lúc này.'), findsOneWidget);
+
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('100.0%'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+      expect(
+        find.text('Chưa có lịch sử giao dịch ở một số vai trò.'),
+        findsOneWidget,
+      );
     });
   });
 }

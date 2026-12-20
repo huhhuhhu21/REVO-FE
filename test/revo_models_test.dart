@@ -338,6 +338,42 @@ void main() {
       });
       expect(profile.phoneVerified, isFalse);
       expect(profile.emailVerified, isTrue);
+      expect(profile.reputation, isNull);
+
+      final profileWithReputation = UserProfile.fromJson({
+        'id': 2,
+        'role': 'USER',
+        'status': 'ACTIVE',
+        'fullName': 'Trần Thị B',
+        'email': 'b@example.com',
+        'phone': '0912345678',
+        'emailVerified': true,
+        'avatarUrl': null,
+        'addressLine': '123 Lê Lợi',
+        'province': 'Thành phố Hồ Chí Minh',
+        'ward': 'Phường Bến Thành',
+        'createdAt': '2026-12-13T07:00:00Z',
+        'updatedAt': '2026-12-13T07:05:00Z',
+        'reputation': {
+          'totalCompletedOrders': 5,
+          'seller': {
+            'completedSalesCount': 3,
+            'returnedSalesCount': 0,
+            'sellerFaultCanceledCount': 1,
+            'fulfillmentRate': 75.0,
+          },
+          'buyer': {
+            'completedPurchasesCount': 2,
+            'deliveryFailedCount': 0,
+            'buyerFaultCanceledCount': 0,
+            'receiveRate': 100.0,
+          },
+        },
+      });
+      expect(profileWithReputation.reputation, isNotNull);
+      expect(profileWithReputation.reputation!.totalCompletedOrders, 5);
+      expect(profileWithReputation.reputation!.seller.fulfillmentRate, 75.0);
+      expect(profileWithReputation.reputation!.buyer.receiveRate, 100.0);
     });
   });
 

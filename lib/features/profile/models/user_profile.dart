@@ -1,3 +1,5 @@
+import '../../listing/models/listing_models.dart';
+
 class UserProfile {
   final int id;
   final String role;
@@ -13,6 +15,7 @@ class UserProfile {
   final String? ward;
   final DateTime createdAt;
   final DateTime updatedAt;
+  final UserReputation? reputation;
 
   const UserProfile({
     required this.id,
@@ -29,6 +32,7 @@ class UserProfile {
     required this.ward,
     required this.createdAt,
     required this.updatedAt,
+    this.reputation,
   });
 
   bool get isAdmin => role == 'ADMIN';
@@ -68,6 +72,9 @@ class UserProfile {
       ward: json['ward'] as String?,
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
+      reputation: json['reputation'] is Map<String, dynamic>
+          ? UserReputation.fromJson(json['reputation'] as Map<String, dynamic>)
+          : null,
     );
   }
 }
