@@ -239,14 +239,30 @@ class _TransactionScreenState extends State<TransactionScreen> {
     }
   }
 
+  bool _hasCancellationPending(TransactionRecord? record) {
+    if (record == null) return false;
+    return record.flag('hasCancellationPending') ||
+        record.object('cancellation')['returnShippingPending'] == true;
+  }
+
   String _effectiveStatus(TransactionRecord item) {
-    if (!_orders && item.status == 'ACCEPTED') {
-      final orderStatus = item.text('orderStatus');
-      final cancelCode = item.text('cancelCode');
+    if (_orders) {
+      if (_hasCancellationPending(item)) {
+        return 'CANCEL_PENDING';
+      }
+      return item.status;
+    }
+
+    if (item.status == 'ACCEPTED') {
       final linked = item.orderId != null ? _linkedOrders[item.orderId!] : null;
-      if (orderStatus == 'CANCELED' ||
-          cancelCode == 'PAYMENT_EXPIRED' ||
-          linked?.status == 'CANCELED') {
+      if (_hasCancellationPending(linked)) {
+        return 'CANCEL_PENDING';
+      }
+      final orderStatus = linked?.status ?? item.text('orderStatus');
+      if (orderStatus != null && orderStatus.isNotEmpty) {
+        return orderStatus;
+      }
+      if (item.text('cancelCode') == 'PAYMENT_EXPIRED') {
         return 'CANCELED';
       }
     }
@@ -561,32 +577,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Đầu thẻ: chỉ giữ mã đơn hàng (nếu là Đơn hàng) + trạng thái chính
+              // Đầu thẻ: chỉ hiển thị thẻ trạng thái ở góc trên bên trái
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-                child: Row(
-                  children: [
-                    if (_orders) ...[
-                      Text(
-                        '#ĐH-${item.id}',
-                        style: AppTheme.tabularStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const Spacer(),
-                      const SizedBox(width: 8),
-                    ],
-                    Flexible(
-                      child: StatusBadge.fromStatus(
-                        effectiveStatus,
-                        label: effectiveStatusLabel,
-                        fontSize: 11,
-                      ),
-                    ),
-                    if (!_orders) const Spacer(),
-                  ],
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: StatusBadge.fromStatus(
+                    effectiveStatus,
+                    label: effectiveStatusLabel,
+                    fontSize: 11,
+                  ),
                 ),
               ),
               const Divider(height: 1, color: AppColors.dividerSoft),

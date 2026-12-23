@@ -172,9 +172,30 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     ).showSnackBar(SnackBar(content: Text(message)));
   }
 
-  String _resolvedCancelCodeLabel(String? code) {
+  String _resolvedCancelCodeLabel(String? code, {String? roleInOrder}) {
     if (code == 'PICKUP_FAILED') return 'Lấy hàng thất bại';
-    return cancelCodeLabel(code);
+    return cancelCodeLabel(code, roleInOrder: roleInOrder);
+  }
+
+  bool _shouldShowCancelReason(String? cancelCode, String? cancelReason) {
+    if (cancelReason == null || cancelReason.trim().isEmpty) return false;
+    final normalized = cancelCode?.trim().toUpperCase();
+    if (normalized == 'PAYMENT_EXPIRED' || normalized == 'PICKUP_EXPIRED') {
+      return false;
+    }
+    return true;
+  }
+
+  String? _resolveRoleInOrder({required bool isBuyer, required bool isSeller}) {
+    if (isBuyer) return 'BUYER';
+    if (isSeller) return 'SELLER';
+    return null;
+  }
+
+  bool _hasCancellationPending(TransactionRecord? record) {
+    if (record == null) return false;
+    return record.flag('hasCancellationPending') ||
+        record.object('cancellation')['returnShippingPending'] == true;
   }
 
   String _resolvedEventLabel(String event) {
@@ -533,12 +554,21 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   }
 
   String _effectiveStatus(TransactionRecord record) {
-    if (!widget.isOrder && record.status == 'ACCEPTED') {
-      final orderStatus = record.text('orderStatus');
-      final cancelCode = record.text('cancelCode');
-      if (orderStatus == 'CANCELED' ||
-          cancelCode == 'PAYMENT_EXPIRED' ||
-          _linkedOrder?.status == 'CANCELED') {
+    if (widget.isOrder) {
+      if (_hasCancellationPending(record)) {
+        return 'CANCEL_PENDING';
+      }
+      return record.status;
+    }
+    if (record.status == 'ACCEPTED') {
+      if (_hasCancellationPending(_linkedOrder)) {
+        return 'CANCEL_PENDING';
+      }
+      final orderStatus = _linkedOrder?.status ?? record.text('orderStatus');
+      if (orderStatus != null && orderStatus.isNotEmpty) {
+        return orderStatus;
+      }
+      if (record.text('cancelCode') == 'PAYMENT_EXPIRED') {
         return 'CANCELED';
       }
     }
@@ -562,29 +592,24 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   }
 
   Color _bannerColor(TransactionRecord record) {
-    final returnShippingPending =
-        record.object('cancellation')['returnShippingPending'] == true;
-    if (returnShippingPending) return AppColors.warningBanner;
-
     return switch (_effectiveStatus(record)) {
       'COMPLETED' || 'DELIVERED' || 'ACCEPTED' => AppColors.primary,
-      'IN_TRANSIT' => AppColors.infoText,
-      'PENDING_PAYMENT' || 'PENDING_PICKUP' || 'PENDING' =>
-        AppColors.warningBanner,
-      'CANCELED' || 'RETURNED' || 'REJECTED' => AppColors.dangerText,
+      'IN_TRANSIT' || 'PENDING_PICKUP' => AppColors.infoText,
+      'CANCEL_PENDING' ||
+      'PENDING_PAYMENT' ||
+      'PENDING' ||
+      'RETURNED' => AppColors.warningBanner,
+      'CANCELED' || 'REJECTED' => AppColors.dangerText,
       _ => AppColors.neutralText,
     };
   }
 
   IconData _bannerIcon(TransactionRecord record) {
-    final returnShippingPending =
-        record.object('cancellation')['returnShippingPending'] == true;
-    if (returnShippingPending) return Icons.undo_outlined;
-
     return switch (_effectiveStatus(record)) {
       'COMPLETED' || 'ACCEPTED' => Icons.check_circle_outline,
       'DELIVERED' => Icons.inventory_2_outlined,
       'IN_TRANSIT' => Icons.local_shipping_outlined,
+      'CANCEL_PENDING' => Icons.undo_outlined,
       'PENDING_PAYMENT' => Icons.account_balance_wallet_outlined,
       'PENDING_PICKUP' || 'PENDING' => Icons.schedule_outlined,
       'CANCELED' || 'REJECTED' => Icons.cancel_outlined,
@@ -598,18 +623,23 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     required bool isBuyer,
     required bool isSeller,
   }) {
-    final returnShippingPending =
-        record.object('cancellation')['returnShippingPending'] == true;
-    if (returnShippingPending) {
+    final status = _effectiveStatus(record);
+    final roleInOrder = _resolveRoleInOrder(
+      isBuyer: isBuyer,
+      isSeller: isSeller,
+    );
+
+    if (status == 'CANCEL_PENDING') {
       return 'Đã yêu cầu hủy. Đang chờ hàng được chuyển hoàn về người bán.';
     }
 
-    final status = _effectiveStatus(record);
-
     if (widget.isOrder) {
-      final cancelCode = _resolvedCancelCodeLabel(record.text('cancelCode'));
-      if (status == 'CANCELED' && cancelCode.isNotEmpty) {
-        return 'Phân loại hủy: $cancelCode';
+      if (status == 'CANCELED') {
+        final cancelLabel = _resolvedCancelCodeLabel(
+          record.text('cancelCode'),
+          roleInOrder: roleInOrder,
+        );
+        return cancelLabel.isNotEmpty ? cancelLabel : 'Đơn hàng đã bị hủy.';
       }
       if (status == 'PENDING_PAYMENT') {
         final exp = record.text('paymentExpiresAt');
@@ -641,6 +671,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       if (status == 'CANCELED') {
         final linkedCancel = _resolvedCancelCodeLabel(
           _linkedOrder?.text('cancelCode') ?? record.text('cancelCode'),
+          roleInOrder: roleInOrder,
         );
         if (linkedCancel.isNotEmpty) {
           return 'Đơn hàng liên kết đã bị hủy: $linkedCancel.';
@@ -661,6 +692,15 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     required bool isSeller,
   }) {
     final effectiveStatus = _effectiveStatus(record);
+    final rawCancelCode = widget.isOrder
+        ? record.text('cancelCode')
+        : (_linkedOrder?.text('cancelCode') ?? record.text('cancelCode'));
+    final rawCancelReason = widget.isOrder
+        ? record.text('cancelReason')
+        : (_linkedOrder?.text('cancelReason') ?? record.text('cancelReason'));
+    final showCancelReason =
+        effectiveStatus == 'CANCELED' &&
+        _shouldShowCancelReason(rawCancelCode, rawCancelReason);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -698,6 +738,17 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               height: 1.4,
             ),
           ),
+          if (showCancelReason) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Lý do: ${rawCancelReason!.trim()}',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.92),
+                fontSize: 12.5,
+                height: 1.4,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -708,50 +759,30 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final status = record.status;
     final isOnline = record.paymentMethod == 'ONLINE';
 
-    if (status == 'CANCELED' || status == 'RETURNED') {
-      final cancelCode = _resolvedCancelCodeLabel(record.text('cancelCode'));
-      final cancelReason = record.text('cancelReason');
-      return RevoSectionCard(
-        backgroundColor: AppColors.dangerBg,
+    if (status == 'CANCELED') {
+      return const SizedBox.shrink();
+    }
+
+    if (status == 'RETURNED') {
+      return const RevoSectionCard(
+        backgroundColor: AppColors.warningBg,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
-              status == 'RETURNED'
-                  ? Icons.assignment_return_outlined
-                  : Icons.cancel_outlined,
+              Icons.assignment_return_outlined,
               size: 20,
-              color: AppColors.dangerText,
+              color: AppColors.warningText,
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    status == 'RETURNED'
-                        ? 'Đơn hàng đã hoàn tất trả hàng'
-                        : (cancelCode.isNotEmpty
-                              ? cancelCode
-                              : 'Đơn hàng đã bị hủy'),
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.dangerText,
-                    ),
-                  ),
-                  if (cancelReason != null && cancelReason.trim().isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      'Lý do: ${cancelReason.trim()}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.dangerText,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ],
+              child: Text(
+                'Đơn hàng đã hoàn tất trả hàng',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.warningText,
+                ),
               ),
             ),
           ],
@@ -1237,15 +1268,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (offeredPrice != null)
-            ReceiptRow(
-              label: 'Giá đề xuất',
-              value: formatPrice(offeredPrice),
-            ),
+            ReceiptRow(label: 'Giá đề xuất', value: formatPrice(offeredPrice)),
           if (shippingFee != null)
-            ReceiptRow(
-              label: 'Phí giao hàng',
-              value: formatPrice(shippingFee),
-            ),
+            ReceiptRow(label: 'Phí giao hàng', value: formatPrice(shippingFee)),
           const ReceiptDivider(),
           if (totalAmount != null)
             ReceiptRow(
@@ -1294,10 +1319,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               value: formatPrice(transactionPrice),
             ),
           if (shippingFee != null)
-            ReceiptRow(
-              label: 'Phí giao hàng',
-              value: formatPrice(shippingFee),
-            ),
+            ReceiptRow(label: 'Phí giao hàng', value: formatPrice(shippingFee)),
           if (codAmount != null) ...[
             const ReceiptDivider(),
             ReceiptRow(
@@ -1410,7 +1432,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                 children: [
                   const Expanded(
                     child: Text(
-                      'Thực nhận người bán',
+                      'Thực nhận của bạn',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -1468,7 +1490,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
   }
 
-  Widget _shippingTimelineCard(TransactionRecord record) {
+  Widget _shippingTimelineCard(
+    TransactionRecord record, {
+    required String? roleInOrder,
+  }) {
     final rawEvents = record.objects('shippingTimeline');
     // Sắp xếp mới nhất lên trên nếu danh sách đang tăng dần theo thời gian
     final events = List<Map<String, dynamic>>.from(rawEvents);
@@ -1479,7 +1504,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       final lastDate = DateTime.tryParse(
         events.last['recordedAt'] as String? ?? '',
       );
-      if (firstDate != null && lastDate != null && firstDate.isBefore(lastDate)) {
+      if (firstDate != null &&
+          lastDate != null &&
+          firstDate.isBefore(lastDate)) {
         final reversed = events.reversed.toList();
         events
           ..clear()
@@ -1487,7 +1514,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       }
     }
 
-    final cancelCode = _resolvedCancelCodeLabel(record.text('cancelCode'));
+    final rawCancelCode = record.text('cancelCode');
+    final cancelCode = _resolvedCancelCodeLabel(
+      rawCancelCode,
+      roleInOrder: roleInOrder,
+    );
+    final rawCancelReason = record.text('cancelReason');
 
     return RevoSectionCard(
       title: 'Tiến trình giao vận',
@@ -1503,7 +1535,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           _dateRow(record, 'completedAt', 'Hoàn thành'),
           _dateRow(record, 'canceledAt', 'Đã hủy lúc'),
           if (cancelCode.isNotEmpty) _kvRow('Phân loại hủy', cancelCode),
-          _kvRow('Lý do hủy', record.text('cancelReason')),
+          if (_shouldShowCancelReason(rawCancelCode, rawCancelReason))
+            _kvRow('Lý do hủy', rawCancelReason),
 
           if (events.isNotEmpty) ...[
             const Padding(
@@ -2093,7 +2126,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         children: [
           _statusBanner(record, isBuyer: isBuyer, isSeller: isSeller),
 
-          if (widget.isOrder) ...[
+          if (widget.isOrder && record.status != 'CANCELED') ...[
             const SizedBox(height: 12),
             _orderStepper(record),
           ],
@@ -2116,15 +2149,19 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           const SizedBox(height: 12),
 
           if (widget.isOrder)
-            isSeller
-                ? _sellerSettlementCard(record)
-                : _buyerPaymentCard(record)
+            isSeller ? _sellerSettlementCard(record) : _buyerPaymentCard(record)
           else
             _purchaseReceiptCard(record),
 
           if (widget.isOrder) ...[
             const SizedBox(height: 12),
-            _shippingTimelineCard(record),
+            _shippingTimelineCard(
+              record,
+              roleInOrder: _resolveRoleInOrder(
+                isBuyer: isBuyer,
+                isSeller: isSeller,
+              ),
+            ),
           ],
 
           if (widget.isOrder && _returnRequest != null) ...[

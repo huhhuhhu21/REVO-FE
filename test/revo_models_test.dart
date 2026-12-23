@@ -1,8 +1,11 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:revo/core/config/api_config.dart';
 import 'package:revo/core/network/api_error.dart';
+import 'package:revo/core/theme/app_colors.dart';
+import 'package:revo/core/utils/thousands_dot_formatter.dart';
 import 'package:revo/core/utils/uuid_v4.dart';
 import 'package:revo/features/admin/models/admin_models.dart';
 import 'package:revo/features/admin/models/admin_statistics.dart';
@@ -165,6 +168,132 @@ void main() {
       expect(session.txnRef, 'REVO32T123');
       expect(session.amount, 6035000);
       expect(session.paymentUrl, contains('vnpayment.vn'));
+    });
+
+    test('cancelCodeLabel phân biệt đúng góc nhìn BUYER, SELLER và ADMIN', () {
+      // PAYMENT_EXPIRED
+      expect(
+        cancelCodeLabel('PAYMENT_EXPIRED', roleInOrder: 'BUYER'),
+        'Bạn đã quá hạn thanh toán',
+      );
+      expect(
+        cancelCodeLabel('PAYMENT_EXPIRED', roleInOrder: ' buyer '),
+        'Bạn đã quá hạn thanh toán',
+      );
+      expect(
+        cancelCodeLabel('PAYMENT_EXPIRED', roleInOrder: 'SELLER'),
+        'Người mua quá hạn thanh toán',
+      );
+      expect(
+        cancelCodeLabel('PAYMENT_EXPIRED', roleInOrder: 'ADMIN'),
+        'Quá hạn thanh toán',
+      );
+      expect(cancelCodeLabel('PAYMENT_EXPIRED'), 'Quá hạn thanh toán');
+
+      // PICKUP_EXPIRED
+      expect(
+        cancelCodeLabel('PICKUP_EXPIRED', roleInOrder: 'SELLER'),
+        'Bạn quá hạn bàn giao vận chuyển',
+      );
+      expect(
+        cancelCodeLabel('PICKUP_EXPIRED', roleInOrder: 'BUYER'),
+        'Người bán quá hạn bàn giao vận chuyển',
+      );
+      expect(
+        cancelCodeLabel('PICKUP_EXPIRED', roleInOrder: 'ADMIN'),
+        'Quá hạn bàn giao vận chuyển',
+      );
+      expect(cancelCodeLabel('PICKUP_EXPIRED'), 'Quá hạn bàn giao vận chuyển');
+
+      // BUYER_CANCEL_BEFORE_PICKUP
+      expect(
+        cancelCodeLabel('BUYER_CANCEL_BEFORE_PICKUP', roleInOrder: 'BUYER'),
+        'Bạn đã hủy trước khi lấy hàng',
+      );
+      expect(
+        cancelCodeLabel('BUYER_CANCEL_BEFORE_PICKUP', roleInOrder: 'SELLER'),
+        'Người mua hủy trước khi lấy hàng',
+      );
+      expect(
+        cancelCodeLabel('BUYER_CANCEL_BEFORE_PICKUP', roleInOrder: 'ADMIN'),
+        'Người mua hủy trước khi lấy hàng',
+      );
+      expect(
+        cancelCodeLabel('BUYER_CANCEL_BEFORE_PICKUP'),
+        'Người mua hủy trước khi lấy hàng',
+      );
+
+      // SELLER_CANCEL_BEFORE_PICKUP
+      expect(
+        cancelCodeLabel('SELLER_CANCEL_BEFORE_PICKUP', roleInOrder: 'SELLER'),
+        'Bạn đã hủy trước khi lấy hàng',
+      );
+      expect(
+        cancelCodeLabel('SELLER_CANCEL_BEFORE_PICKUP', roleInOrder: 'BUYER'),
+        'Người bán hủy trước khi lấy hàng',
+      );
+      expect(
+        cancelCodeLabel('SELLER_CANCEL_BEFORE_PICKUP', roleInOrder: 'ADMIN'),
+        'Người bán hủy trước khi lấy hàng',
+      );
+      expect(
+        cancelCodeLabel('SELLER_CANCEL_BEFORE_PICKUP'),
+        'Người bán hủy trước khi lấy hàng',
+      );
+
+      // BUYER_CANCEL_IN_TRANSIT
+      expect(
+        cancelCodeLabel('BUYER_CANCEL_IN_TRANSIT', roleInOrder: 'BUYER'),
+        'Bạn đã hủy khi đang giao hàng',
+      );
+      expect(
+        cancelCodeLabel('BUYER_CANCEL_IN_TRANSIT', roleInOrder: 'SELLER'),
+        'Người mua hủy khi đang giao hàng',
+      );
+      expect(
+        cancelCodeLabel('BUYER_CANCEL_IN_TRANSIT', roleInOrder: 'ADMIN'),
+        'Người mua hủy khi đang giao hàng',
+      );
+      expect(
+        cancelCodeLabel('BUYER_CANCEL_IN_TRANSIT'),
+        'Người mua hủy khi đang giao hàng',
+      );
+
+      // Các mã trung lập
+      expect(
+        cancelCodeLabel('DELIVERY_FAILED', roleInOrder: 'BUYER'),
+        'Giao hàng thất bại',
+      );
+      expect(
+        cancelCodeLabel('ADMIN_HIDE', roleInOrder: 'SELLER'),
+        'Bài đăng bị quản trị viên ẩn',
+      );
+      expect(
+        cancelCodeLabel('USER_RESTRICTED', roleInOrder: 'ADMIN'),
+        'Tài khoản bị hạn chế',
+      );
+      expect(cancelCodeLabel(null), '');
+      expect(cancelCodeLabel(''), '');
+    });
+
+    test('transactionStatusLabel và AppColors.toneForStatus hỗ trợ đầy đủ trạng thái đơn hàng', () {
+      expect(transactionStatusLabel('CANCEL_PENDING'), 'Chờ chuyển hoàn');
+      expect(transactionStatusLabel('PENDING_PAYMENT'), 'Chờ thanh toán');
+      expect(transactionStatusLabel('PENDING_PICKUP'), 'Chờ lấy hàng');
+      expect(transactionStatusLabel('IN_TRANSIT'), 'Đang vận chuyển');
+      expect(transactionStatusLabel('DELIVERED'), 'Giao hàng thành công');
+      expect(transactionStatusLabel('COMPLETED'), 'Hoàn thành');
+      expect(transactionStatusLabel('CANCELED'), 'Đã hủy');
+      expect(transactionStatusLabel('RETURNED'), 'Đã trả hàng');
+
+      expect(AppColors.toneForStatus('COMPLETED'), StatusTone.success);
+      expect(AppColors.toneForStatus('DELIVERED'), StatusTone.success);
+      expect(AppColors.toneForStatus('CANCELED'), StatusTone.danger);
+      expect(AppColors.toneForStatus('RETURNED'), StatusTone.warning);
+      expect(AppColors.toneForStatus('CANCEL_PENDING'), StatusTone.warning);
+      expect(AppColors.toneForStatus('PENDING_PAYMENT'), StatusTone.warning);
+      expect(AppColors.toneForStatus('IN_TRANSIT'), StatusTone.info);
+      expect(AppColors.toneForStatus('PENDING_PICKUP'), StatusTone.info);
     });
   });
 
@@ -883,6 +1012,29 @@ void main() {
       final step2 = ChatMessage.mergeMessages(step1, [duplicateById]);
       expect(step2, hasLength(1));
       expect(step2.first.isSeen, isTrue);
+    });
+  });
+
+  group('ThousandsDotInputFormatter', () {
+    test('Định dạng và phân tích giá tiền có dấu chấm phân cách hàng nghìn', () {
+      final formatter = ThousandsDotInputFormatter();
+
+      expect(ThousandsDotInputFormatter.formatInt(500), '500');
+      expect(ThousandsDotInputFormatter.formatInt(1000), '1.000');
+      expect(ThousandsDotInputFormatter.formatInt(1500000), '1.500.000');
+      expect(ThousandsDotInputFormatter.parse('1.500.000'), 1500000);
+      expect(ThousandsDotInputFormatter.parse('  250.000 đ '), 250000);
+      expect(ThousandsDotInputFormatter.parse(''), isNull);
+
+      final result = formatter.formatEditUpdate(
+        const TextEditingValue(text: '100'),
+        const TextEditingValue(
+          text: '1000000',
+          selection: TextSelection.collapsed(offset: 7),
+        ),
+      );
+      expect(result.text, '1.000.000');
+      expect(result.selection.baseOffset, 9);
     });
   });
 }

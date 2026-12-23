@@ -138,6 +138,7 @@ String transactionStatusLabel(String status) {
     'IN_TRANSIT' => 'Đang vận chuyển',
     'DELIVERED' => 'Giao hàng thành công',
     'COMPLETED' => 'Hoàn thành',
+    'CANCEL_PENDING' => 'Chờ chuyển hoàn',
     'CANCELED' => 'Đã hủy',
     'RETURNED' => 'Đã trả hàng',
 
@@ -163,13 +164,31 @@ String paymentMethodShortLabel(String? method) {
   };
 }
 
-String cancelCodeLabel(String? code) {
+String cancelCodeLabel(String? code, {String? roleInOrder}) {
+  final role = roleInOrder?.trim().toUpperCase();
   return switch (code) {
-    'BUYER_CANCEL_BEFORE_PICKUP' => 'Người mua hủy trước khi lấy hàng',
-    'SELLER_CANCEL_BEFORE_PICKUP' => 'Người bán hủy trước khi lấy hàng',
-    'BUYER_CANCEL_IN_TRANSIT' => 'Người mua hủy khi đang giao hàng',
-    'PAYMENT_EXPIRED' => 'Quá hạn thanh toán',
-    'PICKUP_EXPIRED' => 'Quá hạn bàn giao vận chuyển',
+    'PAYMENT_EXPIRED' => switch (role) {
+      'BUYER' => 'Bạn đã quá hạn thanh toán',
+      'SELLER' => 'Người mua quá hạn thanh toán',
+      _ => 'Quá hạn thanh toán',
+    },
+    'BUYER_CANCEL_BEFORE_PICKUP' =>
+      role == 'BUYER'
+          ? 'Bạn đã hủy trước khi lấy hàng'
+          : 'Người mua hủy trước khi lấy hàng',
+    'SELLER_CANCEL_BEFORE_PICKUP' =>
+      role == 'SELLER'
+          ? 'Bạn đã hủy trước khi lấy hàng'
+          : 'Người bán hủy trước khi lấy hàng',
+    'BUYER_CANCEL_IN_TRANSIT' =>
+      role == 'BUYER'
+          ? 'Bạn đã hủy khi đang giao hàng'
+          : 'Người mua hủy khi đang giao hàng',
+    'PICKUP_EXPIRED' => switch (role) {
+      'SELLER' => 'Bạn quá hạn bàn giao vận chuyển',
+      'BUYER' => 'Người bán quá hạn bàn giao vận chuyển',
+      _ => 'Quá hạn bàn giao vận chuyển',
+    },
     'DELIVERY_FAILED' => 'Giao hàng thất bại',
     'ADMIN_HIDE' => 'Bài đăng bị quản trị viên ẩn',
     'USER_RESTRICTED' => 'Tài khoản bị hạn chế',

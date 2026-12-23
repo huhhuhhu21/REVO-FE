@@ -99,27 +99,27 @@ abstract final class AppColors {
       'SUCCESS' ||
       'APPROVED' => StatusTone.success,
 
-      // Chờ xử lý / Chờ thanh toán / Chờ lấy hàng / Chờ bàn giao
+      // Chờ xử lý / Chờ thanh toán / Chờ chuyển hoàn / Đã trả hàng / Chờ bàn giao
       'PENDING' ||
       'PENDING_PAYMENT' ||
-      'PENDING_PICKUP' ||
       'PROCESSING' ||
       'AWAITING_HANDOVER' ||
       'CANCEL_PENDING' ||
+      'RETURNED' ||
       'OPEN' ||
       'PENDING_VERIFICATION' => StatusTone.warning,
 
-      // Đang giao / Đang chuyển hoàn / Đang giữ tiền / VNPay / Đang giao dịch
+      // Chờ lấy hàng / Đang giao / Đang chuyển hoàn / Đang giữ tiền / VNPay / Đang giao dịch
+      'PENDING_PICKUP' ||
       'IN_TRANSIT' ||
       'RETURNING' ||
       'HELD' ||
       'ONLINE' ||
       'IN_TRANSACTION' => StatusTone.info,
 
-      // Hủy / Từ chối / Trả hàng / Thất bại / Bị ẩn hoặc hạn chế
+      // Hủy / Từ chối / Thất bại / Bị ẩn hoặc hạn chế
       'REJECTED' ||
       'CANCELED' ||
-      'RETURNED' ||
       'HANDOVER_EXPIRED' ||
       'DELIVERY_FAILED' ||
       'PICKUP_FAILED' ||

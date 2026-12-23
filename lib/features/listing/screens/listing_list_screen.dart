@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/thousands_dot_formatter.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../shared/widgets/pagination_bar.dart';
 import '../../../shared/widgets/reputation_widgets.dart';
@@ -107,8 +108,8 @@ class _ListingListScreenState extends State<ListingListScreen> {
     final minText = _minPrice.text.trim();
     final maxText = _maxPrice.text.trim();
 
-    final min = int.tryParse(minText);
-    final max = int.tryParse(maxText);
+    final min = ThousandsDotInputFormatter.parse(minText);
+    final max = ThousandsDotInputFormatter.parse(maxText);
 
     if ((minText.isNotEmpty && (min == null || min <= 0)) ||
         (maxText.isNotEmpty && (max == null || max <= 0)) ||
@@ -315,10 +316,18 @@ class _ListingListScreenState extends State<ListingListScreen> {
       controller: controller,
       enabled: !_loading,
       keyboardType: number ? TextInputType.number : TextInputType.text,
-      maxLength: number ? null : 100,
+      inputFormatters: number ? [ThousandsDotInputFormatter()] : null,
+      maxLength: number ? 23 : 100,
+      style: number ? AppTheme.tabularStyle(fontSize: 14) : null,
       decoration: InputDecoration(
         labelText: label,
         suffixText: number ? 'đ' : null,
+        suffixStyle: number
+            ? const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.textSecondary,
+              )
+            : null,
         counterText: '',
       ),
     );
