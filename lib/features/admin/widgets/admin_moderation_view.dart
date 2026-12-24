@@ -5,6 +5,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../shared/widgets/status_filter_bottom_sheet.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../transaction/models/transaction_models.dart';
@@ -36,6 +38,56 @@ class AdminModerationViewState extends State<AdminModerationView> {
   String _status = 'ALL';
   String _adminHiddenFilter = 'ALL'; // ALL, TRUE, FALSE
   bool _includeDeleted = false;
+
+  static const List<StatusFilterOption> _listingStatusOptions = [
+    StatusFilterOption(
+      value: 'ALL',
+      label: 'Tất cả trạng thái',
+      tone: StatusTone.neutral,
+    ),
+    StatusFilterOption(
+      value: 'AVAILABLE',
+      label: 'Đang mở bán (AVAILABLE)',
+      tone: StatusTone.success,
+    ),
+    StatusFilterOption(
+      value: 'IN_TRANSACTION',
+      label: 'Đang giao dịch',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'HIDDEN',
+      label: 'Đang ẩn (HIDDEN)',
+      tone: StatusTone.warning,
+    ),
+    StatusFilterOption(
+      value: 'SOLD',
+      label: 'Đã bán / Đóng tin',
+      tone: StatusTone.neutral,
+    ),
+  ];
+
+  StatusFilterOption _selectedStatusOption() {
+    for (final opt in _listingStatusOptions) {
+      if (opt.value == _status) return opt;
+    }
+    return _listingStatusOptions.first;
+  }
+
+  Future<void> _openStatusDropdown() async {
+    if (_loading) return;
+    final chosen = await StatusFilterBottomSheet.show(
+      context,
+      title: 'Lọc trạng thái bài đăng',
+      options: _listingStatusOptions,
+      selectedValue: _status,
+    );
+    if (chosen == null || chosen == _status || !mounted) return;
+    setState(() {
+      _status = chosen;
+    });
+    _load(reset: true);
+  }
 
   @override
   void initState() {
@@ -158,9 +210,20 @@ class AdminModerationViewState extends State<AdminModerationView> {
   }
 
   Future<void> _openDetail(int listingId) async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => AdminListingDetailScreen(listingId: listingId),
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
+      ),
+      builder: (_) => _AdminListingDetailBottomSheet(
+        listingId: listingId,
+        service: _service,
       ),
     );
 
@@ -208,12 +271,8 @@ class AdminModerationViewState extends State<AdminModerationView> {
   }
 
   Widget _filters() {
-    const statuses = ['ALL', 'AVAILABLE', 'IN_TRANSACTION', 'HIDDEN', 'SOLD'];
-    const hiddenOpts = [
-      ('ALL', 'Tất cả kiểm duyệt'),
-      ('TRUE', 'ADMIN đã ẩn'),
-      ('FALSE', 'Chưa bị ẩn'),
-    ];
+    final selectedOpt = _selectedStatusOption();
+    final isAdminHiddenOnly = _adminHiddenFilter == 'TRUE';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -280,6 +339,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
           ),
         ),
         Container(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
           decoration: const BoxDecoration(
             color: AppColors.surface,
             border: Border(
@@ -289,72 +349,118 @@ class AdminModerationViewState extends State<AdminModerationView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Row(
-                  children: [
-                    for (int i = 0; i < statuses.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      _chip(
-                        label: adminListingStatusLabel(statuses[i]),
-                        selected: _status == statuses[i],
-                        onTap: _loading
-                            ? null
-                            : () {
-                                if (_status == statuses[i]) return;
-                                setState(() {
-                                  _status = statuses[i];
-                                });
-                                _load(reset: true);
-                              },
+              Row(
+                children: [
+                  Expanded(
+                    child: StatusFilterDropdownButton(
+                      label: _status == 'ALL'
+                          ? 'Trạng thái: Tất cả'
+                          : selectedOpt.label,
+                      active: _status != 'ALL',
+                      dotTone: _status == 'ALL' ? null : selectedOpt.tone,
+                      onTap: _loading ? null : _openStatusDropdown,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: isAdminHiddenOnly
+                        ? AppColors.dangerBg
+                        : AppColors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.inputBorder,
+                      side: BorderSide(
+                        color: isAdminHiddenOnly
+                            ? AppColors.dangerText
+                            : AppColors.borderStrong,
+                        width: isAdminHiddenOnly ? 1.25 : 1,
                       ),
-                    ],
-                  ],
-                ),
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: Row(
-                  children: [
-                    for (int i = 0; i < hiddenOpts.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 6),
-                      _chip(
-                        label: hiddenOpts[i].$2,
-                        selected: _adminHiddenFilter == hiddenOpts[i].$1,
-                        soft: true,
-                        onTap: _loading
-                            ? null
-                            : () {
-                                if (_adminHiddenFilter == hiddenOpts[i].$1) {
-                                  return;
-                                }
-                                setState(() {
-                                  _adminHiddenFilter = hiddenOpts[i].$1;
-                                });
-                                _load(reset: true);
-                              },
-                      ),
-                    ],
-                    const SizedBox(width: 6),
-                    _chip(
-                      label: _includeDeleted
-                          ? '✓ Gồm bài đã xóa'
-                          : 'Gồm bài đã xóa',
-                      selected: _includeDeleted,
-                      soft: true,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
                       onTap: _loading
                           ? null
                           : () {
                               setState(() {
-                                _includeDeleted = !_includeDeleted;
+                                _adminHiddenFilter = isAdminHiddenOnly
+                                    ? 'ALL'
+                                    : 'TRUE';
                               });
                               _load(reset: true);
                             },
+                      child: SizedBox(
+                        height: 38,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.visibility_off_outlined,
+                                size: 15,
+                                color: isAdminHiddenOnly
+                                    ? AppColors.dangerText
+                                    : AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'ADMIN đã ẩn',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: isAdminHiddenOnly
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: isAdminHiddenOnly
+                                      ? AppColors.dangerText
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _chip(
+                    label: _adminHiddenFilter == 'FALSE'
+                        ? '✓ Chưa bị ADMIN ẩn'
+                        : 'Chưa bị ADMIN ẩn',
+                    selected: _adminHiddenFilter == 'FALSE',
+                    soft: true,
+                    onTap: _loading
+                        ? null
+                        : () {
+                            setState(() {
+                              _adminHiddenFilter =
+                                  _adminHiddenFilter == 'FALSE'
+                                  ? 'ALL'
+                                  : 'FALSE';
+                            });
+                            _load(reset: true);
+                          },
+                  ),
+                  _chip(
+                    label: _includeDeleted
+                        ? '✓ Gồm bài đã xóa'
+                        : 'Gồm bài đã xóa',
+                    selected: _includeDeleted,
+                    soft: true,
+                    onTap: _loading
+                        ? null
+                        : () {
+                            setState(() {
+                              _includeDeleted = !_includeDeleted;
+                            });
+                            _load(reset: true);
+                          },
+                  ),
+                ],
               ),
             ],
           ),
@@ -659,6 +765,404 @@ class _LookupListingDialogState extends State<_LookupListingDialog> {
         ),
         FilledButton(onPressed: _submit, child: const Text('Xem chi tiết')),
       ],
+    );
+  }
+}
+
+/// Bottom Sheet chi tiết bài đăng `E10` cho ADMIN (đủ 8 thông số + phát `videoUrl` + Ẩn/Bỏ ẩn).
+class _AdminListingDetailBottomSheet extends StatefulWidget {
+  final int listingId;
+  final AdminService service;
+
+  const _AdminListingDetailBottomSheet({
+    required this.listingId,
+    required this.service,
+  });
+
+  @override
+  State<_AdminListingDetailBottomSheet> createState() =>
+      _AdminListingDetailBottomSheetState();
+}
+
+class _AdminListingDetailBottomSheetState
+    extends State<_AdminListingDetailBottomSheet> {
+  AdminListingDetail? _detail;
+  bool _loading = true;
+  bool _changed = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.service.getAdminListingDetail(
+        widget.listingId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _detail = result;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = ApiError.message(e);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _runModeration(AdminAction action) async {
+    final result = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) =>
+            AdminActionScreen(action: action, targetId: widget.listingId),
+      ),
+    );
+    if (!mounted) return;
+    if (result != null) {
+      _changed = true;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(result)));
+      await _load();
+    }
+  }
+
+  Widget _kv(String label, String? value, {bool tabular = false}) {
+    if (value == null || value.trim().isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3.5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: tabular
+                  ? AppTheme.tabularStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    )
+                  : const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = _detail;
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.86;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          Navigator.pop(context, _changed);
+        }
+      },
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Chi tiết kiểm duyệt bài #${widget.listingId}',
+                        style: AppTheme.tabularStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final nav = Navigator.of(context);
+                        final updated = await nav.push<bool>(
+                          MaterialPageRoute(
+                            builder: (_) => AdminListingDetailScreen(
+                              listingId: widget.listingId,
+                            ),
+                          ),
+                        );
+                        if (updated == true && mounted) {
+                          _changed = true;
+                          await _load();
+                        }
+                      },
+                      child: const Text('Toàn màn hình'),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context, _changed),
+                      icon: const Icon(Icons.close, size: 20),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: _loading
+                    ? const Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    : detail == null
+                    ? Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _error ?? 'Không tìm thấy bài đăng.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AppColors.dangerText,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton(
+                              onPressed: _load,
+                              child: const Text('Thử lại'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                StatusBadge.fromStatus(
+                                  detail.status,
+                                  label: detail.statusLabel,
+                                ),
+                                StatusBadge(
+                                  label: detail.conditionLabel,
+                                  tone: StatusTone.neutral,
+                                  showDot: false,
+                                ),
+                                if (detail.isAdminHidden)
+                                  StatusBadge.fromStatus(
+                                    'ADMIN_HIDDEN',
+                                    label: 'ADMIN đã ẩn',
+                                    showDot: false,
+                                  ),
+                                if (detail.isDeleted)
+                                  const StatusBadge(
+                                    label: 'Đã xóa mềm',
+                                    tone: StatusTone.neutral,
+                                    showDot: false,
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              detail.title,
+                              style: const TextStyle(
+                                fontSize: 16.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatPrice(detail.listedPrice),
+                              style: AppTheme.tabularStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            if (detail.images.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                height: 84,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: detail.images.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 8),
+                                  itemBuilder: (_, idx) => ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: SizedBox(
+                                      width: 84,
+                                      height: 84,
+                                      child: ListingPhoto(
+                                        url: detail.images[idx].url,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (detail.videoUrl != null &&
+                                detail.videoUrl!.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              VideoPreviewCard(
+                                videoUrl: detail.videoUrl!,
+                                label: 'Video sản phẩm',
+                                subtitle: 'Bấm để phát video đính kèm',
+                              ),
+                            ],
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 10),
+                              child: Divider(height: 1),
+                            ),
+                            _kv('Danh mục', detail.category.name),
+                            _kv(
+                              'Người bán',
+                              '${detail.seller.fullName} (#${detail.seller.id})',
+                              tabular: true,
+                            ),
+                            _kv('Địa điểm', detail.location),
+                            _kv(
+                              'Mức độ tình trạng',
+                              conditionGradeLongLabel(detail.conditionGrade),
+                            ),
+                            _kv(
+                              'Thương hiệu',
+                              (detail.brand != null &&
+                                      detail.brand!.trim().isNotEmpty)
+                                  ? detail.brand
+                                  : 'Không có',
+                            ),
+                            _kv(
+                              'Bảo hành',
+                              warrantyTypeLabel(detail.warrantyType),
+                            ),
+                            if (detail.warrantyUntil != null &&
+                                detail.warrantyUntil!.trim().isNotEmpty)
+                              _kv(
+                                'Hạn bảo hành',
+                                formatIsoDateOnly(detail.warrantyUntil),
+                                tabular: true,
+                              ),
+                            _kv(
+                              'Phụ kiện đi kèm',
+                              (detail.includedAccessories != null &&
+                                      detail.includedAccessories!
+                                          .trim()
+                                          .isNotEmpty)
+                                  ? detail.includedAccessories
+                                  : 'Không có',
+                            ),
+                            _kv(
+                              'Có lỗi / khuyết điểm',
+                              detail.hasDefects ? 'Có' : 'Không',
+                            ),
+                            if (detail.hasDefects &&
+                                detail.knownDefects != null &&
+                                detail.knownDefects!.trim().isNotEmpty)
+                              _kv('Mô tả lỗi', detail.knownDefects),
+                            _kv(
+                              'Trả giá',
+                              detail.allowNegotiation
+                                  ? 'Cho phép trả giá'
+                                  : 'Giá cố định',
+                            ),
+                            if (detail.description != null &&
+                                detail.description!.trim().isNotEmpty) ...[
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 8),
+                                child: Divider(height: 1),
+                              ),
+                              const Text(
+                                'Mô tả sản phẩm',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                detail.description!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textPrimary,
+                                  height: 1.45,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+              ),
+              if (detail != null && (detail.canHide || detail.canUnhide)) ...[
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                  child: detail.canHide
+                      ? FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.dangerText,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () =>
+                              _runModeration(AdminAction.hideListing),
+                          icon: const Icon(
+                            Icons.visibility_off_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Ẩn bài đăng'),
+                        )
+                      : FilledButton.icon(
+                          onPressed: () =>
+                              _runModeration(AdminAction.unhideListing),
+                          icon: const Icon(Icons.visibility_outlined, size: 18),
+                          label: const Text('Bỏ ẩn bài đăng'),
+                        ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

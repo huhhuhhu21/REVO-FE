@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/widgets/status_badge.dart';
+import '../../../shared/widgets/ward_picker_bottom_sheet.dart';
 import '../models/location_models.dart';
-import '../services/location_service.dart';
 
 class WardPickerField extends StatelessWidget {
   final String? value;
@@ -13,9 +11,13 @@ class WardPickerField extends StatelessWidget {
   final String? hintText;
   final bool enabled;
   final bool allowClear;
+  final bool allowAllOption;
   final FormFieldValidator<String>? validator;
   final List<ServiceWard>? wards;
   final IconData icon;
+  final String? fromWard;
+  final String? fromZone;
+  final ShippingFeeQuote? currentQuote;
 
   const WardPickerField({
     super.key,
@@ -25,9 +27,13 @@ class WardPickerField extends StatelessWidget {
     this.hintText,
     this.enabled = true,
     this.allowClear = false,
+    this.allowAllOption = false,
     this.validator,
     this.wards,
     this.icon = Icons.map_outlined,
+    this.fromWard,
+    this.fromZone,
+    this.currentQuote,
   });
 
   Future<void> _openSheet(
@@ -38,24 +44,19 @@ class WardPickerField extends StatelessWidget {
 
     FocusScope.of(context).unfocus();
 
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-      ),
-      builder: (_) =>
-          _WardPickerSheet(selectedWard: value, initialWards: wards),
+    final selection = await WardPickerBottomSheet.show(
+      context,
+      selectedWard: value,
+      initialWards: wards,
+      allowAllOption: allowAllOption,
+      fromWard: fromWard,
+      fromZone: fromZone,
+      currentQuote: currentQuote,
     );
 
-    if (selected != null) {
-      field.didChange(selected);
-      onChanged(selected);
+    if (selection != null) {
+      field.didChange(selection.ward);
+      onChanged(selection.ward);
     }
   }
 
@@ -142,254 +143,6 @@ class WardPickerField extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-class _WardPickerSheet extends StatefulWidget {
-  final String? selectedWard;
-  final List<ServiceWard>? initialWards;
-
-  const _WardPickerSheet({this.selectedWard, this.initialWards});
-
-  @override
-  State<_WardPickerSheet> createState() => _WardPickerSheetState();
-}
-
-class _WardPickerSheetState extends State<_WardPickerSheet> {
-  final _service = LocationService();
-  final _searchController = TextEditingController();
-
-  List<ServiceWard> _wards = [];
-  bool _loading = true;
-  String? _error;
-  String _query = '';
-
-  @override
-  void initState() {
-    super.initState();
-    final initial = widget.initialWards;
-    if (initial != null && initial.isNotEmpty) {
-      _wards = initial;
-      _loading = false;
-    } else {
-      _loadWards();
-    }
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadWards({bool forceRefresh = false}) async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-
-    try {
-      final result = await _service.getWards(forceRefresh: forceRefresh);
-      if (!mounted) return;
-      setState(() {
-        _wards = result.items;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = ApiError.message(e);
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-        });
-      }
-    }
-  }
-
-  List<ServiceWard> get _filteredWards {
-    final normalized = _query.trim().toLowerCase();
-    if (normalized.isEmpty) return _wards;
-    return _wards.where((ward) {
-      return ward.name.toLowerCase().contains(normalized) ||
-          ward.zoneLabel.toLowerCase().contains(normalized);
-    }).toList();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final filtered = _filteredWards;
-    final viewInsets = MediaQuery.viewInsetsOf(context);
-    final height = MediaQuery.sizeOf(context).height * 0.78;
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: viewInsets.bottom),
-      child: SizedBox(
-        height: height,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Chọn Phường / Xã (TP.HCM)',
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'Phạm vi phục vụ 102 phường/xã thuộc TP.HCM',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _searchController,
-                    textInputAction: TextInputAction.search,
-                    onChanged: (value) {
-                      setState(() {
-                        _query = value;
-                      });
-                    },
-                    decoration: InputDecoration(
-                      hintText: 'Tìm theo tên phường / xã...',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() {
-                                  _query = '';
-                                });
-                              },
-                              icon: const Icon(Icons.close, size: 19),
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _error != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _error!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: AppColors.dangerText,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            OutlinedButton(
-                              onPressed: () => _loadWards(forceRefresh: true),
-                              child: const Text('Thử lại'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : filtered.isEmpty
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Không tìm thấy phường / xã phù hợp.',
-                          style: TextStyle(color: AppColors.textSecondary),
-                        ),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
-                      itemBuilder: (context, index) {
-                        final ward = filtered[index];
-                        final selected = ward.name == widget.selectedWard;
-
-                        return Material(
-                          color: selected
-                              ? AppColors.primarySoft
-                              : AppColors.surface,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(11),
-                            side: BorderSide(
-                              color: selected
-                                  ? AppColors.primary
-                                  : AppColors.border,
-                              width: selected ? 1.5 : 1,
-                            ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => Navigator.pop(context, ward.name),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 11,
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      ward.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: selected
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  StatusBadge(
-                                    label: ward.zoneLabel,
-                                    tone: ward.isInner
-                                        ? StatusTone.success
-                                        : StatusTone.warning,
-                                    showDot: false,
-                                  ),
-                                  if (selected) ...[
-                                    const SizedBox(width: 8),
-                                    const Icon(
-                                      Icons.check_circle,
-                                      size: 19,
-                                      color: AppColors.primary,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

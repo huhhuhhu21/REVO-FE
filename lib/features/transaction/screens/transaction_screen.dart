@@ -7,6 +7,7 @@ import '../../../core/widgets/receipt_row.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/reputation_widgets.dart';
+import '../../../shared/widgets/status_filter_bottom_sheet.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../profile/services/profile_service.dart';
@@ -68,6 +69,136 @@ class _TransactionScreenState extends State<TransactionScreen> {
     }
   }
 
+  static const Set<String> _detailedOrderSubStatuses = {
+    'PENDING_PAYMENT',
+    'PENDING_PICKUP',
+    'IN_TRANSIT',
+    'DELIVERED',
+    'CANCEL_PENDING',
+  };
+
+  static const List<StatusFilterOption> _requestStatusOptions = [
+    StatusFilterOption(
+      value: 'ALL',
+      label: 'Tất cả trạng thái',
+      tone: StatusTone.neutral,
+    ),
+    StatusFilterOption(
+      value: 'PENDING',
+      label: 'Chờ phản hồi',
+      tone: StatusTone.warning,
+    ),
+    StatusFilterOption(
+      value: 'ACCEPTED',
+      label: 'Đã chấp nhận',
+      tone: StatusTone.success,
+    ),
+    StatusFilterOption(
+      value: 'REJECTED',
+      label: 'Đã từ chối',
+      tone: StatusTone.danger,
+    ),
+    StatusFilterOption(
+      value: 'EXPIRED',
+      label: 'Hết hạn',
+      tone: StatusTone.neutral,
+    ),
+    StatusFilterOption(
+      value: 'ENDED',
+      label: 'Đã kết thúc',
+      tone: StatusTone.neutral,
+    ),
+  ];
+
+  static const List<StatusFilterOption> _orderStatusOptions = [
+    StatusFilterOption(
+      value: 'ALL',
+      label: 'Tất cả trạng thái',
+      tone: StatusTone.neutral,
+    ),
+    StatusFilterOption(
+      value: 'PROCESSING',
+      label: 'Đang xử lý (tất cả)',
+      tone: StatusTone.info,
+      subtitle: 'Gồm chờ thanh toán, chờ lấy, đang giao, đã giao',
+    ),
+    StatusFilterOption(
+      value: 'PENDING_PAYMENT',
+      label: 'Chờ thanh toán',
+      tone: StatusTone.warning,
+    ),
+    StatusFilterOption(
+      value: 'PENDING_PICKUP',
+      label: 'Chờ lấy hàng',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'IN_TRANSIT',
+      label: 'Đang giao hàng',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'DELIVERED',
+      label: 'Đã giao hàng',
+      tone: StatusTone.success,
+    ),
+    StatusFilterOption(
+      value: 'CANCEL_PENDING',
+      label: 'Đang yêu cầu hủy',
+      tone: StatusTone.warning,
+    ),
+    StatusFilterOption(
+      value: 'COMPLETED',
+      label: 'Hoàn thành',
+      tone: StatusTone.success,
+    ),
+    StatusFilterOption(
+      value: 'CANCELED',
+      label: 'Đã hủy',
+      tone: StatusTone.danger,
+    ),
+    StatusFilterOption(
+      value: 'RETURNED',
+      label: 'Đã trả hàng',
+      tone: StatusTone.warning,
+    ),
+  ];
+
+  bool get _isClientOrderSubFilter =>
+      _orders && _detailedOrderSubStatuses.contains(_status);
+
+  String get _backendOrderStatus =>
+      _isClientOrderSubFilter ? 'PROCESSING' : _status;
+
+  List<TransactionRecord> get _visibleItems {
+    if (!_isClientOrderSubFilter) return _items;
+    return _items.where((item) => _effectiveStatus(item) == _status).toList();
+  }
+
+  StatusFilterOption _selectedStatusOption() {
+    final options = _orders ? _orderStatusOptions : _requestStatusOptions;
+    for (final opt in options) {
+      if (opt.value == _status) return opt;
+    }
+    return options.first;
+  }
+
+  Future<void> _openStatusFilterSheet() async {
+    if (_loading) return;
+    final options = _orders ? _orderStatusOptions : _requestStatusOptions;
+    final chosen = await StatusFilterBottomSheet.show(
+      context,
+      title: _orders ? 'Lọc trạng thái đơn hàng' : 'Lọc trạng thái yêu cầu mua',
+      options: options,
+      selectedValue: _status,
+    );
+    if (chosen == null || chosen == _status || !mounted) return;
+    setState(() {
+      _status = chosen;
+    });
+    _load(reset: true);
+  }
+
   Future<void> _load({required bool reset}) async {
     if (_loading) return;
 
@@ -94,7 +225,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
       final result = isOrdersTab
           ? await _service.getOrders(
               role: _role,
-              status: _status,
+              status: _backendOrderStatus,
               page: nextPage,
             )
           : await _service.getPurchaseRequests(
@@ -203,7 +334,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
     List<TransactionRecord> items,
     int seq,
   ) async {
+    // C03 V1.2 đã nhúng trực tiếp buyerReputation; chỉ fallback gọi A14 nếu item thiếu trường này.
     final buyerIds = items
+        .where((item) => item.object('buyerReputation').isEmpty)
         .map((item) => (item.object('buyer')['id'] as num?)?.toInt())
         .whereType<int>()
         .where((id) => !_buyerReputations.containsKey(id))
@@ -384,117 +517,103 @@ class _TransactionScreenState extends State<TransactionScreen> {
     );
   }
 
-  // Tầng 2: Hàng chip vai trò + chip trạng thái trượt ngang
+  // Tầng 2 (Phương án 1): Thanh 1 hàng gồm Segmented chọn Vai trò bên trái
+  // và nút Dropdown mở StatusFilterBottomSheet bên phải.
   Widget _tierTwoChipStrip() {
     final roleOptions = _orders
         ? const [
             ('ALL', 'Tất cả'),
-            ('BUYER', 'Đơn mua'),
-            ('SELLER', 'Đơn bán'),
+            ('BUYER', 'Mua'),
+            ('SELLER', 'Bán'),
           ]
-        : const [('SENT', 'Đã gửi'), ('RECEIVED', 'Đã nhận')];
+        : const [('RECEIVED', 'Đã nhận'), ('SENT', 'Đã gửi')];
 
     final activeRole = _orders ? _role : (_received ? 'RECEIVED' : 'SENT');
-
-    final statuses = _orders
-        ? const ['ALL', 'PROCESSING', 'COMPLETED', 'CANCELED', 'RETURNED']
-        : const ['ALL', 'PENDING', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'ENDED'];
+    final selectedStatus = _selectedStatusOption();
+    final hasStatusFilter = _status != 'ALL';
 
     return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: const BoxDecoration(
         color: AppColors.surface,
         border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          children: [
-            for (int i = 0; i < roleOptions.length; i++) ...[
-              if (i > 0) const SizedBox(width: 7),
-              _filterChip(
-                label: roleOptions[i].$2,
-                selected: activeRole == roleOptions[i].$1,
-                isRole: true,
-                onTap: _loading
-                    ? null
-                    : () {
-                        final key = roleOptions[i].$1;
-                        if (activeRole == key) return;
-                        setState(() {
-                          _status = 'ALL';
-                          if (_orders) {
-                            _role = key;
-                          } else {
-                            _received = key == 'RECEIVED';
-                          }
-                        });
-                        _load(reset: true);
-                      },
-              ),
-            ],
-            Container(
-              width: 1,
-              height: 20,
-              margin: const EdgeInsets.symmetric(horizontal: 10),
-              color: AppColors.borderStrong,
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: AppColors.border),
             ),
-            for (int i = 0; i < statuses.length; i++) ...[
-              if (i > 0) const SizedBox(width: 7),
-              _filterChip(
-                label: statuses[i] == 'ALL'
-                    ? 'Mọi trạng thái'
-                    : transactionStatusLabel(statuses[i]),
-                selected: _status == statuses[i],
-                isRole: false,
-                onTap: _loading
-                    ? null
-                    : () {
-                        if (_status == statuses[i]) return;
-                        setState(() {
-                          _status = statuses[i];
-                        });
-                        _load(reset: true);
-                      },
-              ),
-            ],
-          ],
-        ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final option in roleOptions)
+                  _roleSegmentButton(
+                    label: option.$2,
+                    selected: activeRole == option.$1,
+                    onTap: _loading
+                        ? null
+                        : () {
+                            final key = option.$1;
+                            if (activeRole == key) return;
+                            setState(() {
+                              _status = 'ALL';
+                              if (_orders) {
+                                _role = key;
+                              } else {
+                                _received = key == 'RECEIVED';
+                              }
+                            });
+                            _load(reset: true);
+                          },
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: StatusFilterDropdownButton(
+              label: hasStatusFilter
+                  ? selectedStatus.label
+                  : 'Trạng thái: Tất cả',
+              active: hasStatusFilter,
+              dotTone: hasStatusFilter ? selectedStatus.tone : null,
+              onTap: _loading ? null : _openStatusFilterSheet,
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _filterChip({
+  Widget _roleSegmentButton({
     required String label,
     required bool selected,
-    required bool isRole,
     required VoidCallback? onTap,
   }) {
-    final bg = selected
-        ? (isRole ? AppColors.primarySoft : AppColors.primary)
-        : AppColors.surface;
-    final fg = selected
-        ? (isRole ? AppColors.primary : Colors.white)
-        : AppColors.textSecondary;
-    final border = selected ? AppColors.primary : AppColors.border;
-
     return Material(
-      color: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.pillBorder,
-        side: BorderSide(color: border, width: 1),
-      ),
+      color: selected ? AppColors.surface : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: selected
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.border),
+                )
+              : null,
           child: Text(
             label,
             style: TextStyle(
               fontSize: 12.5,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: fg,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
             ),
           ),
         ),
@@ -549,6 +668,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
     final shippingFee = item.number('shippingFee');
     final total = item.number(_orders ? 'codAmount' : 'totalAmount') ?? price;
     final sellerPayout = item.number('sellerPayoutAmount');
+    final estimatedFee = item.number('estimatedPlatformFeeAmount');
+    final estimatedPayout = item.number('estimatedSellerPayoutAmount');
     final method = item.text('paymentMethod');
     final isOnline = method == 'ONLINE';
     final role = item.text('roleInOrder');
@@ -558,10 +679,25 @@ class _TransactionScreenState extends State<TransactionScreen> {
     final String? paymentExpiresAt = item.text('paymentExpiresAt');
     final String? expiresAt = item.text('expiresAt');
     final buyerId = (item.object('buyer')['id'] as num?)?.toInt();
-    final buyerReputation =
-        !_orders && _received && buyerId != null
-            ? _buyerReputations[buyerId]
-            : null;
+    UserReputation? buyerReputation;
+    if (!_orders && _received) {
+      final embeddedBuyerRep = item.object('buyerReputation');
+      if (embeddedBuyerRep.isNotEmpty) {
+        final buyerRep = BuyerReputation.fromJson(embeddedBuyerRep);
+        buyerReputation = UserReputation(
+          totalCompletedOrders: buyerRep.completedPurchasesCount,
+          seller: const SellerReputation(
+            completedSalesCount: 0,
+            returnedSalesCount: 0,
+            sellerFaultCanceledCount: 0,
+            fulfillmentRate: null,
+          ),
+          buyer: buyerRep,
+        );
+      } else if (buyerId != null) {
+        buyerReputation = _buyerReputations[buyerId];
+      }
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
@@ -669,11 +805,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                       ? (price != null
                                             ? 'Giá bán ${formatPrice(price)}'
                                             : '')
-                                      : (price != null && shippingFee != null
-                                            ? '${_orders ? 'SP' : 'Đề xuất'} ${formatPrice(price)} + Ship ${formatPrice(shippingFee)}'
-                                            : price != null
-                                            ? '${_orders ? 'Giá SP' : 'Đề xuất'} ${formatPrice(price)}'
-                                            : ''),
+                                      : (!_orders &&
+                                                _received &&
+                                                estimatedFee != null
+                                            ? 'Phí sàn ~${formatPrice(estimatedFee)}'
+                                            : (price != null &&
+                                                      shippingFee != null
+                                                  ? '${_orders ? 'SP' : 'Đề xuất'} ${formatPrice(price)} + Ship ${formatPrice(shippingFee)}'
+                                                  : price != null
+                                                  ? '${_orders ? 'Giá SP' : 'Đề xuất'} ${formatPrice(price)}'
+                                                  : '')),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTheme.tabularStyle(
@@ -688,6 +829,18 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                   formatPrice(sellerPayout),
                                   style: AppTheme.tabularStyle(
                                     fontSize: 15.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ] else if (!_orders &&
+                                  _received &&
+                                  estimatedPayout != null) ...[
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Nhận ~${formatPrice(estimatedPayout)}',
+                                  style: AppTheme.tabularStyle(
+                                    fontSize: 14.5,
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.primary,
                                   ),
@@ -912,27 +1065,44 @@ class _TransactionScreenState extends State<TransactionScreen> {
       );
     }
 
-    if (_items.isEmpty) {
+    final visibleItems = _visibleItems;
+
+    if (visibleItems.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
         child: RevoSectionCard(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 34),
-          child: const Column(
+          child: Column(
             children: [
-              Icon(
+              const Icon(
                 Icons.inventory_2_outlined,
                 size: 46,
                 color: AppColors.textMuted,
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               Text(
-                'Chưa có giao dịch phù hợp.',
-                style: TextStyle(
+                _status == 'ALL'
+                    ? 'Chưa có giao dịch phù hợp.'
+                    : 'Không có ${_orders ? 'đơn hàng' : 'yêu cầu mua'} ở trạng thái "${_selectedStatusOption().label}".',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textSecondary,
                 ),
               ),
+              if (_status != 'ALL') ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () {
+                    setState(() {
+                      _status = 'ALL';
+                    });
+                    _load(reset: true);
+                  },
+                  child: const Text('Xem tất cả'),
+                ),
+              ],
             ],
           ),
         ),
@@ -955,33 +1125,68 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   Widget _content() {
+    final visibleItems = _visibleItems;
+    final displayCount = _isClientOrderSubFilter ? visibleItems.length : _total;
+
     return RefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: ListView.builder(
         controller: _scrollController,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: _items.length + 2,
+        itemCount: visibleItems.length + 2,
         itemBuilder: (context, index) {
           if (index == 0) {
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                '$_total ${_orders ? 'đơn hàng' : 'yêu cầu mua'}',
-                style: AppTheme.tabularStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
-                ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$displayCount ${_orders ? 'đơn hàng' : 'yêu cầu mua'}',
+                      style: AppTheme.tabularStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (_status != 'ALL')
+                    InkWell(
+                      onTap: _loading
+                          ? null
+                          : () {
+                              setState(() {
+                                _status = 'ALL';
+                              });
+                              _load(reset: true);
+                            },
+                      borderRadius: BorderRadius.circular(6),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          'Xóa lọc trạng thái',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             );
           }
 
-          if (index == _items.length + 1) {
+          if (index == visibleItems.length + 1) {
             return _footer();
           }
 
-          return _card(_items[index - 1]);
+          return _card(visibleItems[index - 1]);
         },
       ),
     );

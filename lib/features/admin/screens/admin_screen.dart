@@ -8,6 +8,8 @@ import '../../../core/widgets/receipt_row.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/status_filter_bottom_sheet.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../notification/widgets/notification_bell_button.dart';
@@ -18,6 +20,7 @@ import '../widgets/admin_category_view.dart';
 import '../widgets/admin_dashboard_view.dart';
 import '../widgets/admin_moderation_view.dart';
 import '../widgets/admin_report_view.dart';
+import '../widgets/admin_user_view.dart';
 import 'admin_action_screen.dart';
 
 class AdminScreen extends StatefulWidget {
@@ -36,13 +39,14 @@ class _AdminScreenState extends State<AdminScreen> {
   final _dashboardKey = GlobalKey<AdminDashboardViewState>();
   final _moderationKey = GlobalKey<AdminModerationViewState>();
   final _reportKey = GlobalKey<AdminReportViewState>();
+  final _userKey = GlobalKey<AdminUserViewState>();
   final _categoryKey = GlobalKey<AdminCategoryViewState>();
   final _bellKey = GlobalKey<NotificationBellButtonState>();
 
   final List<TransactionRecord> _items = [];
 
   int _tab = 0; // 0: Tổng quan, 1: Đơn hàng, 2: Trả hàng, 3: Kiểm duyệt, 4: Quản trị
-  int _moderationSubTab = 0; // 0: Bài đăng, 1: Báo cáo
+  int _moderationSubTab = 0; // 0: Báo cáo, 1: Người dùng, 2: Bài đăng
   int _manageSubTab = 0; // 0: Hạn chế, 1: Danh mục
   int _page = 0;
   int _total = 0;
@@ -50,12 +54,139 @@ class _AdminScreenState extends State<AdminScreen> {
   bool _loading = false;
   bool _hasNext = false;
   bool _activeOnly = true;
+  bool _onlySettleable = false;
 
   String _status = 'ALL';
   String _codStatus = 'ALL';
 
   String? _idFilter;
   String? _error;
+
+  static const List<StatusFilterOption> _orderStatusOptions = [
+    StatusFilterOption(
+      value: 'ALL',
+      label: 'Tất cả trạng thái',
+      tone: StatusTone.neutral,
+    ),
+    StatusFilterOption(
+      value: 'PENDING_PAYMENT',
+      label: 'Chờ thanh toán',
+      tone: StatusTone.warning,
+    ),
+    StatusFilterOption(
+      value: 'PENDING_PICKUP',
+      label: 'Chờ lấy hàng',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'IN_TRANSIT',
+      label: 'Đang giao hàng',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'DELIVERED',
+      label: 'Đã giao hàng',
+      tone: StatusTone.success,
+    ),
+    StatusFilterOption(
+      value: 'COMPLETED',
+      label: 'Hoàn thành',
+      tone: StatusTone.success,
+    ),
+    StatusFilterOption(
+      value: 'CANCELED',
+      label: 'Đã hủy',
+      tone: StatusTone.danger,
+    ),
+    StatusFilterOption(
+      value: 'RETURNED',
+      label: 'Đã trả hàng',
+      tone: StatusTone.warning,
+    ),
+  ];
+
+  static const List<StatusFilterOption> _codStatusOptions = [
+    StatusFilterOption(
+      value: 'ALL',
+      label: 'COD: Tất cả',
+      tone: StatusTone.neutral,
+    ),
+    StatusFilterOption(
+      value: 'NOT_COLLECTED',
+      label: 'Chưa thu COD',
+      tone: StatusTone.neutral,
+    ),
+    StatusFilterOption(
+      value: 'HELD',
+      label: 'Đang giữ tiền (HELD)',
+      tone: StatusTone.warning,
+    ),
+    StatusFilterOption(
+      value: 'SETTLED',
+      label: 'Đã quyết toán (SETTLED)',
+      tone: StatusTone.success,
+    ),
+    StatusFilterOption(
+      value: 'REFUNDED',
+      label: 'Đã hoàn tiền (REFUNDED)',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'NO_COLLECTION',
+      label: 'Không thu COD',
+      tone: StatusTone.neutral,
+    ),
+  ];
+
+  static const List<StatusFilterOption> _returnStatusOptions = [
+    StatusFilterOption(
+      value: 'ALL',
+      label: 'Tất cả trạng thái',
+      tone: StatusTone.neutral,
+    ),
+    StatusFilterOption(
+      value: 'PENDING_SELLER_RESPONSE',
+      label: 'Chờ người bán phản hồi (24h)',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'PENDING',
+      label: 'Chờ ADMIN duyệt (PENDING)',
+      tone: StatusTone.warning,
+    ),
+    StatusFilterOption(
+      value: 'AWAITING_HANDOVER',
+      label: 'Chờ bàn giao hàng trả',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'RETURNING',
+      label: 'Đang chuyển hoàn',
+      tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'RETURNED',
+      label: 'Đã hoàn tất trả hàng',
+      tone: StatusTone.success,
+    ),
+    StatusFilterOption(
+      value: 'REJECTED',
+      label: 'Đã từ chối',
+      tone: StatusTone.danger,
+    ),
+    StatusFilterOption(
+      value: 'HANDOVER_EXPIRED',
+      label: 'Quá hạn bàn giao trả',
+      tone: StatusTone.neutral,
+    ),
+  ];
+
+  List<TransactionRecord> get _visibleItems {
+    if (_tab == 1 && _onlySettleable) {
+      return _items.where((o) => o.flag('canSettleCod')).toList();
+    }
+    return _items;
+  }
 
   bool get _usesRecordsList =>
       _tab == 1 || _tab == 2 || (_tab == 4 && _manageSubTab == 0);
@@ -79,9 +210,11 @@ class _AdminScreenState extends State<AdminScreen> {
       case 0:
         await _dashboardKey.currentState?.reload();
       case 3 when _moderationSubTab == 0:
-        await _moderationKey.currentState?.reload();
-      case 3:
         await _reportKey.currentState?.reload();
+      case 3 when _moderationSubTab == 1:
+        await _userKey.currentState?.reload();
+      case 3:
+        await _moderationKey.currentState?.reload();
       case 4 when _manageSubTab == 1:
         await _categoryKey.currentState?.reload();
       default:
@@ -110,8 +243,8 @@ class _AdminScreenState extends State<AdminScreen> {
       final result = await (switch (_tab) {
         1 => _service.getOrders(
           page: nextPage,
-          status: _status,
-          codStatus: _codStatus,
+          status: _onlySettleable ? 'COMPLETED' : _status,
+          codStatus: _onlySettleable ? 'HELD' : _codStatus,
           orderId: _idFilter,
         ),
         2 => _service.getReturns(
@@ -157,6 +290,7 @@ class _AdminScreenState extends State<AdminScreen> {
     _status = 'ALL';
     _codStatus = 'ALL';
     _activeOnly = true;
+    _onlySettleable = false;
     _searchController.clear();
     _idFilter = null;
     _error = null;
@@ -332,36 +466,179 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
+  Future<void> _openStatusDropdown(List<StatusFilterOption> options, String title) async {
+    if (_loading) return;
+    final chosen = await StatusFilterBottomSheet.show(
+      context,
+      title: title,
+      options: options,
+      selectedValue: _status,
+    );
+    if (chosen == null || !mounted) return;
+    if (chosen == _status && !_onlySettleable) return;
+    setState(() {
+      _status = chosen;
+      _onlySettleable = false;
+    });
+    _load(reset: true);
+  }
+
+  Future<void> _openCodDropdown() async {
+    if (_loading) return;
+    final chosen = await StatusFilterBottomSheet.show(
+      context,
+      title: 'Lọc trạng thái COD',
+      options: _codStatusOptions,
+      selectedValue: _codStatus,
+    );
+    if (chosen == null || !mounted) return;
+    if (chosen == _codStatus && !_onlySettleable) return;
+    setState(() {
+      _codStatus = chosen;
+      _onlySettleable = false;
+    });
+    _load(reset: true);
+  }
+
+  Future<void> _settleCodManually(TransactionRecord order) async {
+    if (_loading) return;
+    final noteController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: Text('Quyết toán COD đơn #${order.id}?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Quyết toán sớm ${formatPrice(order.number('sellerPayoutAmount') ?? 0)} cho người bán #${order.number('sellerId') ?? '—'} mà không cần chờ đủ 72h.',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteController,
+                maxLines: 3,
+                maxLength: 500,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi chú quyết toán (không bắt buộc)',
+                  hintText: 'VD: Quyết toán sớm theo đối soát',
+                  alignLabelWithHint: true,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Quyết toán'),
+            ),
+          ],
+        );
+      },
+    );
+
+    final note = noteController.text.trim();
+    noteController.dispose();
+
+    if (confirmed != true || !mounted || _loading) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      await _service.settleCod(order.id, note: note.isEmpty ? null : note);
+      if (!mounted) return;
+      _notify('Đã quyết toán COD thủ công cho đơn #${order.id}.');
+    } catch (e) {
+      if (!mounted) return;
+      _notify(ApiError.message(e));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+        await _load(reset: true);
+      }
+    }
+  }
+
+  StatusFilterOption _optionFor(
+    List<StatusFilterOption> options,
+    String value,
+  ) {
+    for (final opt in options) {
+      if (opt.value == value) return opt;
+    }
+    return options.first;
+  }
+
+  Widget _quickToggleButton({
+    required String label,
+    required bool active,
+    required IconData icon,
+    StatusTone tone = StatusTone.warning,
+    required VoidCallback? onTap,
+  }) {
+    final palette = AppColors.paletteFor(tone);
+    return Material(
+      color: active ? palette.background : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.inputBorder,
+        side: BorderSide(
+          color: active ? palette.foreground : AppColors.borderStrong,
+          width: active ? 1.25 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 38,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  icon,
+                  size: 15,
+                  color: active ? palette.foreground : AppColors.textSecondary,
+                ),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                    color: active ? palette.foreground : AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _filters() {
-    const orderStatuses = [
-      'ALL',
-      'PENDING_PAYMENT',
-      'PENDING_PICKUP',
-      'IN_TRANSIT',
-      'DELIVERED',
-      'COMPLETED',
-      'CANCELED',
-      'RETURNED',
-    ];
-
-    const returnStatuses = [
-      'ALL',
-      'PENDING',
-      'AWAITING_HANDOVER',
-      'RETURNING',
-      'RETURNED',
-      'REJECTED',
-      'HANDOVER_EXPIRED',
-    ];
-
-    const codStatuses = [
-      'ALL',
-      'NOT_COLLECTED',
-      'HELD',
-      'SETTLED',
-      'REFUNDED',
-      'NO_COLLECTION',
-    ];
+    final orderOpt = _optionFor(_orderStatusOptions, _status);
+    final codOpt = _optionFor(_codStatusOptions, _codStatus);
+    final returnOpt = _optionFor(_returnStatusOptions, _status);
+    final visibleCount = _onlySettleable ? _visibleItems.length : _total;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -418,7 +695,7 @@ class _AdminScreenState extends State<AdminScreen> {
           ),
         ),
 
-        // Hàng chip trạng thái gọn
+        // Thanh Dropdown trạng thái + lọc nhanh (D03, D07, Hạn chế)
         Container(
           decoration: const BoxDecoration(
             color: AppColors.surface,
@@ -430,91 +707,103 @@ class _AdminScreenState extends State<AdminScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_tab == 1) ...[
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Row(
                     children: [
-                      for (int i = 0; i < orderStatuses.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        _chip(
-                          label: transactionStatusLabel(orderStatuses[i]),
-                          selected: _status == orderStatuses[i],
+                      Expanded(
+                        child: StatusFilterDropdownButton(
+                          label: _onlySettleable
+                              ? 'Hoàn thành (HELD)'
+                              : (_status == 'ALL'
+                                    ? 'Trạng thái: Tất cả'
+                                    : orderOpt.label),
+                          active: _onlySettleable || _status != 'ALL',
+                          dotTone: _onlySettleable
+                              ? StatusTone.success
+                              : (_status == 'ALL' ? null : orderOpt.tone),
                           onTap: _loading
                               ? null
-                              : () {
-                                  if (_status == orderStatuses[i]) return;
-                                  setState(() {
-                                    _status = orderStatuses[i];
-                                  });
-                                  _load(reset: true);
-                                },
+                              : () => _openStatusDropdown(
+                                  _orderStatusOptions,
+                                  'Lọc trạng thái đơn hàng',
+                                ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 8),
+                      _quickToggleButton(
+                        label: 'Chờ quyết toán',
+                        active: _onlySettleable,
+                        icon: Icons.payments_outlined,
+                        tone: StatusTone.success,
+                        onTap: _loading
+                            ? null
+                            : () {
+                                setState(() {
+                                  _onlySettleable = !_onlySettleable;
+                                  if (_onlySettleable) {
+                                    _status = 'COMPLETED';
+                                    _codStatus = 'HELD';
+                                  } else {
+                                    _status = 'ALL';
+                                    _codStatus = 'ALL';
+                                  }
+                                });
+                                _load(reset: true);
+                              },
+                      ),
                     ],
                   ),
                 ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Row(
-                    children: [
-                      const Text(
-                        'COD:',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      for (int i = 0; i < codStatuses.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        _chip(
-                          label: codStatuses[i] == 'ALL'
-                              ? 'Tất cả'
-                              : codStatusLabel(codStatuses[i]),
-                          selected: _codStatus == codStatuses[i],
-                          soft: true,
-                          onTap: _loading
-                              ? null
-                              : () {
-                                  if (_codStatus == codStatuses[i]) return;
-                                  setState(() {
-                                    _codStatus = codStatuses[i];
-                                  });
-                                  _load(reset: true);
-                                },
-                        ),
-                      ],
-                    ],
+                  child: StatusFilterDropdownButton(
+                    label: _codStatus == 'ALL'
+                        ? 'Trạng thái COD: Tất cả'
+                        : 'COD: ${codOpt.label}',
+                    active: _codStatus != 'ALL',
+                    dotTone: _codStatus == 'ALL' ? null : codOpt.tone,
+                    onTap: _loading ? null : _openCodDropdown,
                   ),
                 ),
               ],
               if (_tab == 2)
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
+                Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                   child: Row(
                     children: [
-                      for (int i = 0; i < returnStatuses.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        _chip(
-                          label: returnStatuses[i] == 'ALL'
-                              ? 'Tất cả'
-                              : returnStatusLabel(returnStatuses[i]),
-                          selected: _status == returnStatuses[i],
+                      Expanded(
+                        child: StatusFilterDropdownButton(
+                          label: _status == 'ALL'
+                              ? 'Trạng thái: Tất cả'
+                              : returnOpt.label,
+                          active: _status != 'ALL',
+                          dotTone: _status == 'ALL' ? null : returnOpt.tone,
                           onTap: _loading
                               ? null
-                              : () {
-                                  if (_status == returnStatuses[i]) return;
-                                  setState(() {
-                                    _status = returnStatuses[i];
-                                  });
-                                  _load(reset: true);
-                                },
+                              : () => _openStatusDropdown(
+                                  _returnStatusOptions,
+                                  'Lọc trạng thái trả hàng (7 mức)',
+                                ),
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 8),
+                      _quickToggleButton(
+                        label: 'Cần duyệt',
+                        active: _status == 'PENDING',
+                        icon: Icons.gavel_outlined,
+                        tone: StatusTone.warning,
+                        onTap: _loading
+                            ? null
+                            : () {
+                                setState(() {
+                                  _status = _status == 'PENDING'
+                                      ? 'ALL'
+                                      : 'PENDING';
+                                });
+                                _load(reset: true);
+                              },
+                      ),
                     ],
                   ),
                 ),
@@ -558,7 +847,7 @@ class _AdminScreenState extends State<AdminScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Text(
-            '$_total kết quả',
+            '$visibleCount kết quả',
             style: AppTheme.tabularStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -707,6 +996,8 @@ class _AdminScreenState extends State<AdminScreen> {
         order.text('pickedUpAt') != null &&
         pendingCancellation;
 
+    final canSettleCod = order.flag('canSettleCod');
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
       child: RevoSectionCard(
@@ -828,7 +1119,10 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
               ),
 
-            if (canPickup) _actionButton(order, AdminAction.pickup),
+            if (canPickup) ...[
+              _actionButton(order, AdminAction.pickup),
+              _actionButton(order, AdminAction.pickupFailed),
+            ],
 
             if (canDeliver) ...[
               _actionButton(order, AdminAction.deliver),
@@ -840,6 +1134,21 @@ class _AdminScreenState extends State<AdminScreen> {
                 order,
                 AdminAction.completeReturnShipping,
                 outlined: true,
+              ),
+
+            if (canSettleCod)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  height: 42,
+                  child: FilledButton.icon(
+                    onPressed: _loading
+                        ? null
+                        : () => _settleCodManually(order),
+                    icon: const Icon(Icons.payments_outlined, size: 17),
+                    label: const Text('Quyết toán COD thủ công'),
+                  ),
+                ),
               ),
           ],
         ),
@@ -880,50 +1189,40 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
-  Widget _evidenceImages(TransactionRecord request) {
-    final images = request.strings('evidenceImages');
-    if (images.isEmpty) return const SizedBox.shrink();
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Ảnh bằng chứng',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
+  Widget _evidenceGrid(List<String> images) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final url in images)
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _viewEvidence(url),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 78,
+                height: 78,
+                child: ListingPhoto(url: url),
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final url in images)
-                InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => _viewEvidence(url),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      width: 78,
-                      height: 78,
-                      child: ListingPhoto(url: url),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+      ],
     );
   }
 
   Widget _returnCard(TransactionRecord request) {
     final orderId = request.number('orderId');
+    final buyerImages = request.strings('evidenceImages');
+    final buyerVideoUrl = request.text('evidenceVideoUrl');
+    final sellerAction = request.text('sellerResponseAction');
+    final sellerResponse = request.text('sellerResponse');
+    final sellerImages = request.strings('sellerEvidenceImages');
+    final sellerVideoUrl = request.text('sellerEvidenceVideoUrl');
+    final waitingSeller =
+        request.status == 'PENDING_SELLER_RESPONSE' &&
+        !request.flag('canApprove') &&
+        !request.flag('canReject');
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
@@ -943,9 +1242,11 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                 ),
                 const Spacer(),
-                StatusBadge.fromStatus(
-                  request.status,
-                  label: returnStatusLabel(request.status),
+                Flexible(
+                  child: StatusBadge.fromStatus(
+                    request.status,
+                    label: returnStatusLabel(request.status),
+                  ),
                 ),
               ],
             ),
@@ -953,7 +1254,11 @@ class _AdminScreenState extends State<AdminScreen> {
               padding: EdgeInsets.symmetric(vertical: 10),
               child: Divider(height: 1),
             ),
-            _line('Mã đơn hàng', orderId != null ? '#$orderId' : null, tabular: true),
+            _line(
+              'Mã đơn hàng',
+              orderId != null ? '#$orderId' : null,
+              tabular: true,
+            ),
             _line(
               'ID người mua',
               request.number('buyerId') != null
@@ -962,37 +1267,161 @@ class _AdminScreenState extends State<AdminScreen> {
               tabular: true,
             ),
             _date(request, 'createdAt', 'Ngày yêu cầu'),
+            if (request.status == 'PENDING_SELLER_RESPONSE')
+              _date(
+                request,
+                'sellerResponseDeadline',
+                'Hạn người bán phản hồi',
+              ),
+
+            // Bằng chứng phía người mua
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: AppColors.background,
                 borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.border),
               ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Text(
-                    'Lý do trả hàng',
+                    '1. Khiếu nại & bằng chứng người mua',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textSecondary,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
-                    request.text('reason') ?? '',
+                    request.text('reason') ?? '—',
                     style: const TextStyle(
                       fontSize: 13,
                       color: AppColors.textPrimary,
                       height: 1.4,
                     ),
                   ),
+                  if (buyerImages.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _evidenceGrid(buyerImages),
+                  ],
+                  if (buyerVideoUrl != null && buyerVideoUrl.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    VideoPreviewCard(
+                      videoUrl: buyerVideoUrl,
+                      label: 'Video bằng chứng người mua',
+                      compact: true,
+                    ),
+                  ],
                 ],
               ),
             ),
-            _evidenceImages(request),
+
+            // Phản hồi / phản biện phía người bán
+            if (sellerAction != null && sellerAction.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: sellerAction == 'DISPUTE'
+                      ? AppColors.warningBg
+                      : AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: sellerAction == 'DISPUTE'
+                        ? AppColors.warningBorder
+                        : AppColors.successBorder,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '2. Phản hồi người bán',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        StatusBadge(
+                          label: sellerAction == 'AGREE'
+                              ? 'Đồng ý'
+                              : 'Phản biện',
+                          tone: sellerAction == 'AGREE'
+                              ? StatusTone.success
+                              : StatusTone.warning,
+                          showDot: false,
+                          fontSize: 10.5,
+                        ),
+                      ],
+                    ),
+                    if (request.text('sellerRespondedAt') != null) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        'Phản hồi lúc: ${formatTransactionDate(request.text('sellerRespondedAt'))}',
+                        style: AppTheme.tabularStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                    if (sellerResponse != null &&
+                        sellerResponse.trim().isNotEmpty) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        sellerResponse,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textPrimary,
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                    if (sellerImages.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      _evidenceGrid(sellerImages),
+                    ],
+                    if (sellerVideoUrl != null &&
+                        sellerVideoUrl.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      VideoPreviewCard(
+                        videoUrl: sellerVideoUrl,
+                        label: 'Video phản biện người bán',
+                        compact: true,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+
+            if (waitingSeller) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.infoBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.infoBorder),
+                ),
+                child: const Text(
+                  'Đang trong cửa sổ 24 giờ chờ người bán phản hồi. Quản trị viên chỉ duyệt sau khi người bán phản biện hoặc hết hạn 24h.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.infoText,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+
             const SizedBox(height: 8),
             _line('ADMIN xử lý', request.number('processedBy'), tabular: true),
             _line('Phản hồi ADMIN', request.text('adminReason')),
@@ -1191,7 +1620,7 @@ class _AdminScreenState extends State<AdminScreen> {
       );
     }
 
-    if (_items.isEmpty) {
+    if (_visibleItems.isEmpty) {
       return const RevoSectionCard(
         padding: EdgeInsets.symmetric(horizontal: 20, vertical: 32),
         child: Column(
@@ -1267,6 +1696,7 @@ class _AdminScreenState extends State<AdminScreen> {
   }
 
   Widget _recordsPage() {
+    final visible = _visibleItems;
     return RefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: CustomScrollView(
@@ -1277,8 +1707,8 @@ class _AdminScreenState extends State<AdminScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
-                (context, index) => _item(_items[index]),
-                childCount: _items.length,
+                (context, index) => _item(visible[index]),
+                childCount: visible.length,
               ),
             ),
           ),
@@ -1303,13 +1733,18 @@ class _AdminScreenState extends State<AdminScreen> {
               segments: const [
                 ButtonSegment(
                   value: 0,
-                  icon: Icon(Icons.inventory_2_outlined, size: 18),
-                  label: Text('Bài đăng'),
+                  icon: Icon(Icons.flag_outlined, size: 17),
+                  label: Text('Báo cáo'),
                 ),
                 ButtonSegment(
                   value: 1,
-                  icon: Icon(Icons.flag_outlined, size: 18),
-                  label: Text('Báo cáo'),
+                  icon: Icon(Icons.people_outline, size: 17),
+                  label: Text('Người dùng'),
+                ),
+                ButtonSegment(
+                  value: 2,
+                  icon: Icon(Icons.inventory_2_outlined, size: 17),
+                  label: Text('Bài đăng'),
                 ),
               ],
               selected: {_moderationSubTab},
@@ -1324,9 +1759,11 @@ class _AdminScreenState extends State<AdminScreen> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: _moderationSubTab == 0
-              ? AdminModerationView(key: _moderationKey)
-              : AdminReportView(key: _reportKey),
+          child: switch (_moderationSubTab) {
+            0 => AdminReportView(key: _reportKey),
+            1 => AdminUserView(key: _userKey),
+            _ => AdminModerationView(key: _moderationKey),
+          },
         ),
       ],
     );

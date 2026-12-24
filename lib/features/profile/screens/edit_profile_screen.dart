@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../location/models/location_models.dart';
 import '../../location/widgets/ward_picker_field.dart';
 import '../models/user_profile.dart';
 import '../services/profile_service.dart';
+import 'phone_otp_screen.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final UserProfile profile;
@@ -30,8 +35,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   final _service = ProfileService();
 
+  late UserProfile _currentProfile;
   late final TextEditingController _nameController;
-  late final TextEditingController _phoneController;
   late final TextEditingController _addressController;
 
   String? _selectedProvince;
@@ -45,21 +50,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void initState() {
     super.initState();
 
-    final profile = widget.profile;
+    _currentProfile = widget.profile;
 
-    _nameController = TextEditingController(text: profile.fullName);
-    _phoneController = TextEditingController(text: profile.phone ?? '');
+    _nameController = TextEditingController(text: _currentProfile.fullName);
 
-    _selectedProvince = profile.province;
-    _selectedWard = profile.ward;
+    _selectedProvince = _currentProfile.province;
+    _selectedWard = _currentProfile.ward;
 
-    _addressController = TextEditingController(text: profile.addressLine ?? '');
+    _addressController = TextEditingController(
+      text: _currentProfile.addressLine ?? '',
+    );
   }
 
   @override
   void dispose() {
     _nameController.dispose();
-    _phoneController.dispose();
     _addressController.dispose();
     super.dispose();
   }
@@ -70,20 +75,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     return text.isEmpty ? null : text;
   }
 
-  // Chỉ lấy những trường người dùng đã thay đổi.
-  // Riêng cặp province/ward luôn gửi đồng bộ cả hai khi có thay đổi.
+  // Chỉ lấy những trường được phép ở A11 (`fullName`, `avatarUrl`, `addressLine`, `province`, `ward`).
+  // SĐT đã bị loại khỏi A11, chỉ đổi/xác minh qua luồng OTP A12–A13.
   Map<String, dynamic> _buildChanges() {
-    final profile = widget.profile;
+    final profile = _currentProfile;
 
     final values = <String, dynamic>{
       'fullName': _nameController.text.trim(),
-      'phone': _nullableText(_phoneController.text),
       'addressLine': _nullableText(_addressController.text),
     };
 
     final original = <String, dynamic>{
       'fullName': profile.fullName,
-      'phone': profile.phone,
       'addressLine': profile.addressLine,
     };
 
@@ -102,6 +105,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
 
     return values;
+  }
+
+  Future<void> _openPhoneOtp() async {
+    if (_isSaving) return;
+    final updated = await Navigator.of(context).push<UserProfile>(
+      MaterialPageRoute(
+        builder: (_) => PhoneOtpScreen(
+          initialPhone: _currentProfile.phone,
+          currentlyVerified: _currentProfile.phoneVerified,
+        ),
+      ),
+    );
+    if (updated != null && mounted) {
+      setState(() {
+        _currentProfile = updated;
+      });
+    }
   }
 
   Future<void> _save() async {
@@ -133,6 +153,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       if (!mounted) return;
 
+      context.read<AuthProvider>().updateSessionUser(
+        fullName: updatedProfile.fullName,
+        phoneVerified: updatedProfile.phoneVerified,
+      );
       widget.onSaved(updatedProfile);
     } catch (e) {
       if (!mounted) return;
@@ -302,33 +326,63 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         ),
                         const SizedBox(height: 14),
 
-                        _field(
-                          label: 'Số điện thoại',
-                          hint: 'VD: 0908456789',
-                          controller: _phoneController,
-                          icon: Icons.phone_outlined,
-                          maxLength: 20,
-                          keyboardType: TextInputType.phone,
-                          bottomSpacing: 0,
-                          validator: (value) {
-                            final phone = value?.trim() ?? '';
-
-                            if (phone.isEmpty) {
-                              if (widget.profile.email == null) {
-                                return 'Tài khoản cần ít nhất một liên hệ.';
-                              }
-                              return null;
-                            }
-
-                            final pattern = RegExp(r'^(0\d{9}|\+84\d{9})$');
-
-                            if (!pattern.hasMatch(phone)) {
-                              return 'Số điện thoại không hợp lệ.';
-                            }
-
-                            return null;
-                          },
+                        // SĐT bị khóa chỉnh sửa trực tiếp theo A11 — chỉ xác minh/đổi qua OTP A12–A13.
+                        Row(
+                          children: [
+                            const Text(
+                              'Số điện thoại',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const Spacer(),
+                            StatusBadge(
+                              label: _currentProfile.phoneVerified
+                                  ? 'Đã xác minh OTP'
+                                  : 'Chưa xác minh',
+                              tone: _currentProfile.phoneVerified
+                                  ? StatusTone.success
+                                  : StatusTone.warning,
+                              showDot: false,
+                              fontSize: 10.5,
+                            ),
+                          ],
                         ),
+                        const SizedBox(height: 6),
+                        InputDecorator(
+                          textAlignVertical: TextAlignVertical.center,
+                          decoration: const InputDecoration(
+                            fillColor: AppColors.lockedFill,
+                            prefixIcon: Icon(Icons.phone_outlined),
+                            suffixIcon: Icon(Icons.lock_outline, size: 18),
+                          ),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              _currentProfile.phone ?? 'Chưa cập nhật số điện thoại',
+                              style: AppTheme.tabularStyle(
+                                fontSize: 14,
+                                color: _currentProfile.phone != null
+                                    ? AppColors.textSecondary
+                                    : AppColors.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (!_currentProfile.isAdmin) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: _isSaving ? null : _openPhoneOtp,
+                            icon: const Icon(Icons.sms_outlined, size: 17),
+                            label: Text(
+                              _currentProfile.phoneVerified
+                                  ? 'Đổi số điện thoại qua OTP'
+                                  : 'Xác minh số điện thoại qua OTP',
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

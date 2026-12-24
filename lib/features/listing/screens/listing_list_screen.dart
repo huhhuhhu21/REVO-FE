@@ -6,18 +6,21 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/thousands_dot_formatter.dart';
 import '../../../core/widgets/revo_section_card.dart';
+import '../../../core/widgets/status_badge.dart';
+import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/pagination_bar.dart';
+import '../../../shared/widgets/report_form_bottom_sheet.dart';
 import '../../../shared/widgets/reputation_widgets.dart';
+import '../../../shared/widgets/ward_picker_bottom_sheet.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../chat/widgets/chat_inbox_button.dart';
 import '../../location/models/location_models.dart';
-import '../../location/widgets/ward_picker_field.dart';
 import '../../notification/widgets/notification_bell_button.dart';
-import '../../report/screens/report_form_screen.dart';
 import '../models/listing_models.dart';
 import '../services/listing_service.dart';
 import '../widgets/listing_card.dart';
 import 'listing_detail_screen.dart';
+import 'listing_editor_screen.dart';
 
 class ListingListScreen extends StatefulWidget {
   final bool mine;
@@ -43,19 +46,18 @@ class _ListingListScreenState extends State<ListingListScreen> {
   final _scrollController = ScrollController();
 
   final _search = TextEditingController();
-  final _minPrice = TextEditingController();
-  final _maxPrice = TextEditingController();
 
   final List<Listing> _items = [];
   List<ProductCategory> _categories = [];
 
   ListingSeller? _seller;
 
-  final Set<int> _selectedCategoryIds = {};
-  Set<int> _appliedMultiCategoryIds = {};
+  int? _selectedCategoryId;
   String _condition = 'ALL';
   String _status = 'ALL';
   String? _selectedWard;
+  int? _minPriceValue;
+  int? _maxPriceValue;
 
   Map<String, dynamic> _filters = {};
 
@@ -63,7 +65,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
   int _total = 0;
 
   bool _loading = false;
-  bool _showFilters = false;
+  bool _actionBusy = false;
 
   String? _error;
 
@@ -71,15 +73,13 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
   int get _totalPages => _total <= 0 ? 0 : (_total / _pageSize).ceil();
 
-  bool get _hasExtraFilters =>
-      _selectedCategoryIds.isNotEmpty ||
-      _minPrice.text.trim().isNotEmpty ||
-      _maxPrice.text.trim().isNotEmpty ||
-      _condition != 'ALL' ||
-      (_selectedWard != null && _selectedWard!.trim().isNotEmpty);
+  int get _activeFilterCount =>
+      (_condition != 'ALL' ? 1 : 0) +
+      (_selectedWard != null && _selectedWard!.trim().isNotEmpty ? 1 : 0) +
+      (_minPriceValue != null || _maxPriceValue != null ? 1 : 0);
 
   bool get _hasActiveFilters =>
-      _filters.isNotEmpty || _appliedMultiCategoryIds.isNotEmpty;
+      _filters.isNotEmpty || _selectedCategoryId != null;
 
   @override
   void initState() {
@@ -91,8 +91,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
   void dispose() {
     _scrollController.dispose();
     _search.dispose();
-    _minPrice.dispose();
-    _maxPrice.dispose();
     super.dispose();
   }
 
@@ -105,29 +103,18 @@ class _ListingListScreenState extends State<ListingListScreen> {
   Future<void> _applyFilters() async {
     if (_loading) return;
 
-    final minText = _minPrice.text.trim();
-    final maxText = _maxPrice.text.trim();
-
-    final min = ThousandsDotInputFormatter.parse(minText);
-    final max = ThousandsDotInputFormatter.parse(maxText);
-
-    if ((minText.isNotEmpty && (min == null || min <= 0)) ||
-        (maxText.isNotEmpty && (max == null || max <= 0)) ||
-        (min != null && max != null && min > max)) {
-      _notify('Khoảng giá không hợp lệ.');
+    if (_minPriceValue != null &&
+        _maxPriceValue != null &&
+        _minPriceValue! > _maxPriceValue!) {
+      _notify('Giá tối thiểu không được lớn hơn giá tối đa.');
       return;
     }
 
-    _appliedMultiCategoryIds = _selectedCategoryIds.length > 1
-        ? Set<int>.from(_selectedCategoryIds)
-        : {};
-
     _filters = {
       if (_search.text.trim().isNotEmpty) 'q': _search.text.trim(),
-      if (_selectedCategoryIds.length == 1)
-        'categoryId': _selectedCategoryIds.first,
-      'minPrice': ?min,
-      'maxPrice': ?max,
+      if (_selectedCategoryId != null) 'categoryId': _selectedCategoryId,
+      if (_minPriceValue != null) 'minPrice': _minPriceValue,
+      if (_maxPriceValue != null) 'maxPrice': _maxPriceValue,
       if (_condition != 'ALL') 'condition': _condition,
       if (_selectedWard != null && _selectedWard!.trim().isNotEmpty) ...{
         'province': kHcmProvince,
@@ -143,13 +130,46 @@ class _ListingListScreenState extends State<ListingListScreen> {
   Future<void> _clearFilters() async {
     setState(() {
       _search.clear();
-      _minPrice.clear();
-      _maxPrice.clear();
-      _selectedCategoryIds.clear();
-      _appliedMultiCategoryIds = {};
+      _selectedCategoryId = null;
       _condition = 'ALL';
       _selectedWard = null;
-      _showFilters = false;
+      _minPriceValue = null;
+      _maxPriceValue = null;
+    });
+
+    await _applyFilters();
+  }
+
+  Future<void> _openHomeFilterSheet() async {
+    if (_loading) return;
+    FocusScope.of(context).unfocus();
+
+    final result = await showModalBottomSheet<_HomeFilterDraft>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
+        ),
+      ),
+      builder: (_) => _HomeFilterBottomSheet(
+        initialCondition: _condition,
+        initialWard: _selectedWard,
+        initialMinPrice: _minPriceValue,
+        initialMaxPrice: _maxPriceValue,
+      ),
+    );
+
+    if (result == null || !mounted) return;
+
+    setState(() {
+      _condition = result.condition;
+      _selectedWard = result.ward;
+      _minPriceValue = result.minPrice;
+      _maxPriceValue = result.maxPrice;
     });
 
     await _applyFilters();
@@ -208,55 +228,29 @@ class _ListingListScreenState extends State<ListingListScreen> {
       late final ListingPage result;
 
       if (widget.mine) {
-        result = await _service.getMyListings(
-          page: targetPage,
-          status: _status,
-        );
+        if (_status == 'ADMIN_HIDDEN') {
+          final raw = await _service.getMyListings(
+            page: targetPage,
+            status: 'ALL',
+          );
+          final hiddenOnly = raw.items.where((e) => e.isAdminHidden).toList();
+          result = ListingPage(
+            items: hiddenOnly,
+            page: raw.page,
+            hasNext: raw.hasNext,
+            totalElements: hiddenOnly.length,
+          );
+        } else {
+          result = await _service.getMyListings(
+            page: targetPage,
+            status: _status,
+          );
+        }
       } else if (widget.sellerId != null) {
         result = await _service.getSellerListings(
           widget.sellerId!,
           page: targetPage,
           status: _status,
-        );
-      } else if (_appliedMultiCategoryIds.length > 1) {
-        // Backend GET /listings chỉ nhận 1 categoryId -> truy vấn song song từng danh mục đã chọn rồi gộp & phân trang.
-        final categoryLists = await Future.wait(
-          _appliedMultiCategoryIds.map((catId) async {
-            final collected = <Listing>[];
-            int currentPage = 0;
-            while (currentPage < 3) {
-              final res = await _service.search(
-                page: currentPage,
-                filters: {..._filters, 'categoryId': catId},
-              );
-              collected.addAll(res.items);
-              if (!res.hasNext) break;
-              currentPage++;
-            }
-            return collected;
-          }),
-        );
-
-        final mergedMap = <int, Listing>{};
-        for (final list in categoryLists) {
-          for (final item in list) {
-            mergedMap[item.id] = item;
-          }
-        }
-        final merged = mergedMap.values.toList()
-          ..sort((a, b) => b.id.compareTo(a.id));
-
-        final start = targetPage * _pageSize;
-        final end = (start + _pageSize).clamp(0, merged.length);
-        final pageItems = start < merged.length
-            ? merged.sublist(start, end)
-            : <Listing>[];
-
-        result = ListingPage(
-          items: pageItems,
-          page: targetPage,
-          hasNext: end < merged.length,
-          totalElements: merged.length,
         );
       } else {
         result = await _service.search(page: targetPage, filters: _filters);
@@ -264,7 +258,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
 
       if (!mounted) return;
 
-      // Nếu trang hiện tại trở nên rỗng sau khi xóa/ẩn bài mà vẫn còn bài ở trang trước
       if (result.items.isEmpty && result.totalElements > 0 && targetPage > 0) {
         setState(() {
           _loading = false;
@@ -307,30 +300,79 @@ class _ListingListScreenState extends State<ListingListScreen> {
     }
   }
 
-  Widget _filterField(
-    TextEditingController controller,
-    String label, {
-    bool number = false,
-  }) {
-    return TextField(
-      controller: controller,
-      enabled: !_loading,
-      keyboardType: number ? TextInputType.number : TextInputType.text,
-      inputFormatters: number ? [ThousandsDotInputFormatter()] : null,
-      maxLength: number ? 23 : 100,
-      style: number ? AppTheme.tabularStyle(fontSize: 14) : null,
-      decoration: InputDecoration(
-        labelText: label,
-        suffixText: number ? 'đ' : null,
-        suffixStyle: number
-            ? const TextStyle(
-                fontWeight: FontWeight.w700,
-                color: AppColors.textSecondary,
-              )
-            : null,
-        counterText: '',
-      ),
+  Future<void> _openEditor({Listing? listing}) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => ListingEditorScreen(listing: listing)),
     );
+    if (mounted && changed == true) {
+      await _load(targetPage: 0, scrollToTop: true);
+    }
+  }
+
+  Future<void> _quickOwnerAction(Listing listing, String action) async {
+    if (_actionBusy || _loading) return;
+
+    final title = switch (action) {
+      'hide' => 'Ẩn tin đăng',
+      'restore' => 'Mở bán lại',
+      'mark_sold' => 'Đóng tin (không còn sẵn có)',
+      'delete' => 'Xóa tin đăng',
+      _ => '',
+    };
+
+    final message = switch (action) {
+      'hide' => 'Bài đăng sẽ tạm ẩn khỏi danh sách công khai.',
+      'restore' => 'Bài đăng sẽ hiển thị công khai trở lại.',
+      'mark_sold' =>
+        'Đóng tin khi sản phẩm không còn sẵn có. Tất cả yêu cầu mua đang chờ (PENDING) sẽ tự động kết thúc. Thao tác này không cộng vào điểm uy tín bán hàng.',
+      'delete' => 'Bài đăng sẽ bị xóa khỏi danh sách quản lý.',
+      _ => '',
+    };
+
+    final confirmed = await showConfirmDialog(
+      context,
+      title: '$title?',
+      message: message,
+      confirmText: switch (action) {
+        'hide' => 'Ẩn tin',
+        'restore' => 'Mở bán lại',
+        'mark_sold' => 'Đóng tin',
+        _ => 'Xóa tin',
+      },
+      destructive: action == 'delete',
+    );
+
+    if (!confirmed || !mounted) return;
+
+    setState(() {
+      _actionBusy = true;
+    });
+
+    try {
+      switch (action) {
+        case 'hide':
+          await _service.hideListing(listing.id);
+        case 'restore':
+          await _service.restoreListing(listing.id);
+        case 'mark_sold':
+          await _service.markSold(listing.id);
+        case 'delete':
+          await _service.deleteListing(listing.id);
+      }
+
+      if (!mounted) return;
+      _notify('$title thành công.');
+      await _load(targetPage: _page);
+    } catch (e) {
+      if (!mounted) return;
+      _notify(ApiError.message(e));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _actionBusy = false;
+        });
+      }
+    }
   }
 
   Widget _pillChip({
@@ -365,115 +407,30 @@ class _ListingListScreenState extends State<ListingListScreen> {
     );
   }
 
-  Future<void> _openCategoryPicker() async {
-    if (_loading || _categories.isEmpty) return;
-
-    FocusScope.of(context).unfocus();
-
-    final picked = await showModalBottomSheet<Set<int>>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.sheet),
-        ),
-      ),
-      builder: (_) => _CategoryMultiPickerSheet(
-        categories: _categories,
-        initialSelectedIds: _selectedCategoryIds,
-      ),
-    );
-
-    if (picked != null && mounted) {
-      setState(() {
-        _selectedCategoryIds
-          ..clear()
-          ..addAll(picked);
-      });
+  List<String> get _activeFilterParts {
+    final parts = <String>[];
+    if (_selectedWard != null && _selectedWard!.trim().isNotEmpty) {
+      parts.add(_selectedWard!.trim());
     }
-  }
-
-  Widget _categoryPickerField() {
-    final selectedNames = _categories
-        .where((c) => _selectedCategoryIds.contains(c.id))
-        .map((c) => c.name)
-        .toList();
-    final hasValue = selectedNames.isNotEmpty;
-    final displayText = hasValue ? selectedNames.join(', ') : 'Tất cả danh mục';
-
-    return InkWell(
-      onTap: _loading ? null : _openCategoryPicker,
-      borderRadius: AppRadius.inputBorder,
-      child: InputDecorator(
-        isEmpty: false,
-        textAlignVertical: TextAlignVertical.center,
-        decoration: InputDecoration(
-          prefixIcon: const Icon(Icons.category_outlined),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 44,
-            minHeight: 44,
-          ),
-          enabled: !_loading,
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 14,
-          ),
-          fillColor: !_loading ? AppColors.surface : AppColors.lockedFill,
-          suffixIconConstraints: const BoxConstraints(
-            minWidth: 40,
-            minHeight: 44,
-          ),
-          suffixIcon: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (hasValue && !_loading)
-                IconButton(
-                  tooltip: 'Xóa chọn',
-                  constraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 36,
-                  ),
-                  padding: EdgeInsets.zero,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () {
-                    setState(() {
-                      _selectedCategoryIds.clear();
-                    });
-                  },
-                  icon: const Icon(Icons.close, size: 19),
-                ),
-              const Padding(
-                padding: EdgeInsets.only(right: 12),
-                child: Icon(Icons.expand_more, color: AppColors.textSecondary),
-              ),
-            ],
-          ),
-        ),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            displayText,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.25,
-              fontWeight: hasValue ? FontWeight.w600 : FontWeight.w400,
-              color: !hasValue
-                  ? AppColors.textMuted
-                  : (!_loading ? AppColors.textPrimary : AppColors.textMuted),
-            ),
-          ),
-        ),
-      ),
-    );
+    if (_condition != 'ALL') {
+      parts.add(_condition == 'NEW' ? 'Mới' : 'Đã qua sử dụng');
+    }
+    if (_minPriceValue != null || _maxPriceValue != null) {
+      final minS = _minPriceValue != null
+          ? formatPrice(_minPriceValue!)
+          : '0 đ';
+      final maxS = _maxPriceValue != null
+          ? formatPrice(_maxPriceValue!)
+          : 'trở lên';
+      parts.add('$minS – $maxS');
+    }
+    return parts;
   }
 
   Widget _searchHeader() {
+    final filterCount = _activeFilterCount;
+    final activeParts = _activeFilterParts;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -512,7 +469,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                               color: AppColors.textPrimary,
                             ),
                             decoration: const InputDecoration(
-                              hintText: 'Tìm sản phẩm tại TP.HCM...',
+                              hintText: 'Tìm sản phẩm, thương hiệu...',
                               hintStyle: TextStyle(
                                 fontSize: 13.5,
                                 color: AppColors.textMuted,
@@ -546,43 +503,51 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   clipBehavior: Clip.none,
                   children: [
                     Material(
-                      color: _showFilters
+                      color: filterCount > 0
                           ? Colors.white
                           : Colors.white.withValues(alpha: 0.16),
                       shape: const CircleBorder(),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: () {
-                          setState(() {
-                            _showFilters = !_showFilters;
-                          });
-                        },
+                        onTap: _openHomeFilterSheet,
                         child: SizedBox(
                           width: 42,
                           height: 42,
                           child: Icon(
                             Icons.tune,
                             size: 21,
-                            color: _showFilters
+                            color: filterCount > 0
                                 ? AppColors.primary
                                 : Colors.white,
                           ),
                         ),
                       ),
                     ),
-                    if (_hasExtraFilters)
+                    if (filterCount > 0)
                       Positioned(
-                        right: 2,
-                        top: 2,
+                        right: -2,
+                        top: -2,
                         child: Container(
-                          width: 9,
-                          height: 9,
+                          constraints: const BoxConstraints(
+                            minWidth: 18,
+                            minHeight: 18,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFD93829),
+                            color: AppColors.surface,
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: AppColors.primary,
                               width: 1.5,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '$filterCount',
+                            style: AppTheme.tabularStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
                             ),
                           ),
                         ),
@@ -594,117 +559,69 @@ class _ListingListScreenState extends State<ListingListScreen> {
           ),
         ),
 
-        // Khối bộ lọc mở rộng gọn gàng (chọn nhiều danh mục + giá + tình trạng + phường/xã)
-        if (_showFilters)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: RevoSectionCard(
-              title: 'Bộ lọc sản phẩm',
-              icon: Icons.tune,
-              trailing: TextButton(
-                onPressed: _loading ? null : _clearFilters,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text('Đặt lại', style: TextStyle(fontSize: 12.5)),
+        // Thanh danh mục chip ngang (B01 GET /categories)
+        if (_categories.isNotEmpty)
+          Container(
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(
+                bottom: BorderSide(color: AppColors.border, width: 1),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _filterField(_minPrice, 'Giá từ', number: true),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _filterField(_maxPrice, 'Giá đến', number: true),
-                      ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.only(right: 7),
+                    child: _pillChip(
+                      label: 'Tất cả',
+                      selected: _selectedCategoryId == null,
+                      onTap: _loading
+                          ? null
+                          : () {
+                              if (_selectedCategoryId == null) return;
+                              setState(() {
+                                _selectedCategoryId = null;
+                              });
+                              _applyFilters();
+                            },
+                    ),
                   ),
-                  if (_categories.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    _categoryPickerField(),
-                  ],
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(_condition),
-                    initialValue: _condition,
-                    decoration: const InputDecoration(labelText: 'Tình trạng'),
-                    items: const [
-                      DropdownMenuItem(value: 'ALL', child: Text('Tất cả')),
-                      DropdownMenuItem(value: 'NEW', child: Text('Mới')),
-                      DropdownMenuItem(
-                        value: 'USED',
-                        child: Text('Đã qua sử dụng'),
+                  for (final cat in _categories)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 7),
+                      child: _pillChip(
+                        label: cat.name,
+                        selected: _selectedCategoryId == cat.id,
+                        onTap: _loading
+                            ? null
+                            : () {
+                                setState(() {
+                                  _selectedCategoryId =
+                                      _selectedCategoryId == cat.id
+                                      ? null
+                                      : cat.id;
+                                });
+                                _applyFilters();
+                              },
                       ),
-                    ],
-                    onChanged: _loading
-                        ? null
-                        : (value) {
-                            setState(() {
-                              _condition = value!;
-                            });
-                          },
-                  ),
-                  const SizedBox(height: 12),
-                  WardPickerField(
-                    value: _selectedWard,
-                    label: 'Phường / Xã (TP.HCM)',
-                    hintText: 'Tất cả khu vực TP.HCM',
-                    enabled: !_loading,
-                    allowClear: true,
-                    onChanged: (ward) {
-                      setState(() {
-                        _selectedWard = ward;
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _loading
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _showFilters = false;
-                                  });
-                                },
-                          child: const Text('Đóng'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _loading
-                              ? null
-                              : () {
-                                  setState(() {
-                                    _showFilters = false;
-                                  });
-                                  _applyFilters();
-                                },
-                          child: const Text('Áp dụng'),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
                 ],
               ),
             ),
           ),
 
-        // Thanh tóm tắt kết quả
+        // Thanh tóm tắt kết quả + tóm tắt bộ lọc
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
           child: Row(
             children: [
               Expanded(
                 child: Text.rich(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   TextSpan(
                     children: [
                       TextSpan(
@@ -722,6 +639,15 @@ class _ListingListScreenState extends State<ListingListScreen> {
                           color: AppColors.textSecondary,
                         ),
                       ),
+                      if (activeParts.isNotEmpty)
+                        TextSpan(
+                          text: ' · ${activeParts.join(' · ')}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -833,7 +759,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                     Text(
                       seller.joinedAt == null
                           ? 'Thành viên Revo · TP.HCM'
-                          : 'Tham gia: ${seller.joinedAt!.split('T').first}',
+                          : 'Tham gia: ${formatIsoDateOnly(seller.joinedAt!.split('T').first)}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -877,16 +803,16 @@ class _ListingListScreenState extends State<ListingListScreen> {
                 ),
                 onPressed: _loading
                     ? null
-                    : () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ReportFormScreen(
-                              reportType: 'USER_REPORT',
-                              reportedUserId: seller.id,
-                              reportedUserName: seller.fullName,
-                            ),
-                          ),
+                    : () async {
+                        final submitted = await ReportFormBottomSheet.show(
+                          context,
+                          reportType: 'USER_REPORT',
+                          reportedUserId: seller.id,
+                          reportedUserName: seller.fullName,
                         );
+                        if (submitted == true && mounted) {
+                          _notify('Đã gửi báo cáo người dùng thành công.');
+                        }
                       },
                 icon: const Icon(Icons.flag_outlined, size: 17),
                 label: const Text('Báo cáo người dùng'),
@@ -906,7 +832,8 @@ class _ListingListScreenState extends State<ListingListScreen> {
       'AVAILABLE': 'Đang bán',
       if (widget.mine) 'IN_TRANSACTION': 'Đang giao dịch',
       if (widget.mine) 'HIDDEN': 'Đã ẩn',
-      'SOLD': 'Đã bán',
+      if (widget.mine) 'ADMIN_HIDDEN': 'Quản trị ẩn',
+      'SOLD': 'Đã bán / Đóng',
     };
 
     return Column(
@@ -967,7 +894,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   ),
                 ),
                 const TextSpan(
-                  text: ' bài đăng',
+                  text: ' tin đăng',
                   style: TextStyle(
                     fontSize: 12.5,
                     color: AppColors.textSecondary,
@@ -978,6 +905,286 @@ class _ListingListScreenState extends State<ListingListScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _myListingCard(Listing listing) {
+    final metaParts = <String>[
+      if (listing.brand != null && listing.brand!.trim().isNotEmpty)
+        listing.brand!.trim(),
+      listing.conditionGradeShortLabel,
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: RevoSectionCard(
+        padding: const EdgeInsets.all(13),
+        onTap: () => _openDetail(listing),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    metaParts.join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                StatusBadge.fromStatus(
+                  listing.isAdminHidden ? 'ADMIN_HIDDEN' : listing.status,
+                  label: listing.statusLabel,
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: AppRadius.innerBorder,
+                  child: SizedBox(
+                    width: 64,
+                    height: 64,
+                    child: ListingPhoto(url: listing.coverUrl),
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        listing.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                          height: 1.32,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            formatPrice(listing.listedPrice),
+                            style: AppTheme.tabularStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          if (!listing.allowNegotiation)
+                            const StatusBadge(
+                              label: 'Giá cố định',
+                              tone: StatusTone.neutral,
+                              showDot: false,
+                              fontSize: 10,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                            ),
+                          if (listing.hasVideoMedia)
+                            const StatusBadge(
+                              label: 'Video',
+                              tone: StatusTone.info,
+                              icon: Icons.videocam_outlined,
+                              fontSize: 10,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (listing.isAdminHidden) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.dangerBg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.dangerBorder),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.shield_outlined,
+                      size: 16,
+                      color: AppColors.dangerText,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        listing.lockReason != null &&
+                                listing.lockReason!.trim().isNotEmpty
+                            ? 'Quản trị viên đã ẩn: ${listing.lockReason!.trim()}'
+                            : 'Quản trị viên đã ẩn bài đăng này. Không thể tự mở bán lại.',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.dangerText,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ] else if (listing.canEdit ||
+                listing.canHide ||
+                listing.canRestore ||
+                listing.canDelete ||
+                listing.canMarkSold) ...[
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10),
+                child: Divider(height: 1),
+              ),
+              Row(
+                children: [
+                  if (listing.canEdit)
+                    Expanded(
+                      child: SizedBox(
+                        height: 36,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            textStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: _actionBusy
+                              ? null
+                              : () => _openDetail(listing),
+                          icon: const Icon(Icons.edit_outlined, size: 15),
+                          label: const Text('Chi tiết'),
+                        ),
+                      ),
+                    ),
+                  if (listing.canHide) ...[
+                    if (listing.canEdit) const SizedBox(width: 7),
+                    Expanded(
+                      child: SizedBox(
+                        height: 36,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            textStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: _actionBusy
+                              ? null
+                              : () => _quickOwnerAction(listing, 'hide'),
+                          icon: const Icon(
+                            Icons.visibility_off_outlined,
+                            size: 15,
+                          ),
+                          label: const Text('Ẩn'),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (listing.canRestore && !listing.isAdminHidden) ...[
+                    if (listing.canEdit) const SizedBox(width: 7),
+                    Expanded(
+                      child: SizedBox(
+                        height: 36,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: const BorderSide(color: AppColors.primary),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            textStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: _actionBusy
+                              ? null
+                              : () => _quickOwnerAction(listing, 'restore'),
+                          icon: const Icon(Icons.visibility_outlined, size: 15),
+                          label: const Text('Mở bán lại'),
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (listing.canDelete) ...[
+                    if (listing.canEdit ||
+                        listing.canHide ||
+                        (listing.canRestore && !listing.isAdminHidden))
+                      const SizedBox(width: 7),
+                    Expanded(
+                      child: SizedBox(
+                        height: 36,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.dangerText,
+                            side: const BorderSide(
+                              color: AppColors.dangerBorder,
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            textStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: _actionBusy
+                              ? null
+                              : () => _quickOwnerAction(listing, 'delete'),
+                          icon: const Icon(Icons.delete_outline, size: 15),
+                          label: const Text('Xóa'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (listing.canMarkSold) ...[
+                const SizedBox(height: 7),
+                SizedBox(
+                  height: 36,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: _actionBusy
+                        ? null
+                        : () => _quickOwnerAction(listing, 'mark_sold'),
+                    icon: const Icon(Icons.block_outlined, size: 15),
+                    label: const Text('Đóng tin (không còn sẵn có)'),
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -1092,7 +1299,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   ],
                 ),
               )
-            : Text(widget.mine ? 'Bài đăng của tôi' : 'Hồ sơ thành viên'),
+            : Text(widget.mine ? 'Tin đăng của tôi' : 'Hồ sơ thành viên'),
         backgroundColor: _isHome ? AppColors.primary : AppColors.surface,
         foregroundColor: _isHome ? Colors.white : AppColors.textPrimary,
         shape: _isHome
@@ -1103,6 +1310,15 @@ class _ListingListScreenState extends State<ListingListScreen> {
         actions: [
           if (_isHome && isAuthenticated) const ChatInboxButton(),
           if (_isHome && isAuthenticated) NotificationBellButton(key: _bellKey),
+          if (widget.mine)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: TextButton.icon(
+                onPressed: _loading ? null : () => _openEditor(),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Đăng bán'),
+              ),
+            ),
           IconButton(
             tooltip: 'Làm mới',
             onPressed: _loading
@@ -1123,27 +1339,40 @@ class _ListingListScreenState extends State<ListingListScreen> {
                 child: _isHome ? _searchHeader() : _managementHeader(),
               ),
               if (_items.isNotEmpty)
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  sliver: SliverGrid(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisExtent: 274,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
+                widget.mine
+                    ? SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) => _myListingCard(_items[index]),
+                            childCount: _items.length,
+                          ),
                         ),
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final listing = _items[index];
+                      )
+                    : SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisExtent: 278,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                              ),
+                          delegate: SliverChildBuilderDelegate((
+                            context,
+                            index,
+                          ) {
+                            final listing = _items[index];
 
-                      return ListingCard(
-                        listing: listing,
-                        showStatus: !_isHome,
-                        onTap: () => _openDetail(listing),
-                      );
-                    }, childCount: _items.length),
-                  ),
-                ),
+                            return ListingCard(
+                              listing: listing,
+                              showStatus: !_isHome,
+                              onTap: () => _openDetail(listing),
+                            );
+                          }, childCount: _items.length),
+                        ),
+                      ),
               SliverToBoxAdapter(child: _footer()),
             ],
           ),
@@ -1202,162 +1431,371 @@ class _ListingListScreenState extends State<ListingListScreen> {
   }
 }
 
-class _CategoryMultiPickerSheet extends StatefulWidget {
-  final List<ProductCategory> categories;
-  final Set<int> initialSelectedIds;
+class _HomeFilterDraft {
+  final String condition;
+  final String? ward;
+  final int? minPrice;
+  final int? maxPrice;
 
-  const _CategoryMultiPickerSheet({
-    required this.categories,
-    required this.initialSelectedIds,
+  const _HomeFilterDraft({
+    required this.condition,
+    required this.ward,
+    required this.minPrice,
+    required this.maxPrice,
+  });
+}
+
+class _HomeFilterBottomSheet extends StatefulWidget {
+  final String initialCondition;
+  final String? initialWard;
+  final int? initialMinPrice;
+  final int? initialMaxPrice;
+
+  const _HomeFilterBottomSheet({
+    required this.initialCondition,
+    required this.initialWard,
+    required this.initialMinPrice,
+    required this.initialMaxPrice,
   });
 
   @override
-  State<_CategoryMultiPickerSheet> createState() =>
-      _CategoryMultiPickerSheetState();
+  State<_HomeFilterBottomSheet> createState() => _HomeFilterBottomSheetState();
 }
 
-class _CategoryMultiPickerSheetState extends State<_CategoryMultiPickerSheet> {
-  late final Set<int> _selected;
+class _HomeFilterBottomSheetState extends State<_HomeFilterBottomSheet> {
+  late String _condition;
+  String? _ward;
+  late final TextEditingController _minCtrl;
+  late final TextEditingController _maxCtrl;
 
   @override
   void initState() {
     super.initState();
-    _selected = Set<int>.from(widget.initialSelectedIds);
+    _condition = widget.initialCondition;
+    _ward = widget.initialWard;
+    _minCtrl = TextEditingController(
+      text: widget.initialMinPrice != null
+          ? ThousandsDotInputFormatter.formatInt(widget.initialMinPrice!)
+          : '',
+    );
+    _maxCtrl = TextEditingController(
+      text: widget.initialMaxPrice != null
+          ? ThousandsDotInputFormatter.formatInt(widget.initialMaxPrice!)
+          : '',
+    );
+    _minCtrl.addListener(_onPriceChanged);
+    _maxCtrl.addListener(_onPriceChanged);
   }
 
-  void _toggle(int id) {
-    setState(() {
-      if (_selected.contains(id)) {
-        _selected.remove(id);
-      } else {
-        _selected.add(id);
-      }
-    });
+  @override
+  void dispose() {
+    _minCtrl.removeListener(_onPriceChanged);
+    _maxCtrl.removeListener(_onPriceChanged);
+    _minCtrl.dispose();
+    _maxCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onPriceChanged() {
+    setState(() {});
+  }
+
+  int? get _parsedMin => ThousandsDotInputFormatter.parse(_minCtrl.text);
+
+  int? get _parsedMax => ThousandsDotInputFormatter.parse(_maxCtrl.text);
+
+  String? get _priceError {
+    final minText = _minCtrl.text.trim();
+    final maxText = _maxCtrl.text.trim();
+    if (minText.isNotEmpty && (_parsedMin == null || _parsedMin! <= 0)) {
+      return 'Giá từ phải là số nguyên dương.';
+    }
+    if (maxText.isNotEmpty && (_parsedMax == null || _parsedMax! <= 0)) {
+      return 'Giá đến phải là số nguyên dương.';
+    }
+    if (_parsedMin != null &&
+        _parsedMax != null &&
+        _parsedMin! > _parsedMax!) {
+      return 'Giá tối thiểu không được lớn hơn giá tối đa.';
+    }
+    return null;
+  }
+
+  Future<void> _pickWard() async {
+    FocusScope.of(context).unfocus();
+    final selection = await WardPickerBottomSheet.show(
+      context,
+      selectedWard: _ward,
+      allowAllOption: true,
+      allOptionLabel: 'Tất cả TP.HCM',
+    );
+    if (selection != null && mounted) {
+      setState(() {
+        _ward = selection.ward;
+      });
+    }
+  }
+
+  Widget _condButton(String value, String label) {
+    final selected = _condition == value;
+    return Expanded(
+      child: Material(
+        color: selected ? AppColors.primary : AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: selected ? AppColors.primary : AppColors.borderStrong,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            setState(() {
+              _condition = value;
+            });
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? Colors.white : AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.72;
+    final priceError = _priceError;
+    final viewInsets = MediaQuery.viewInsetsOf(context);
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Chọn danh mục',
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+    return Padding(
+      padding: EdgeInsets.only(bottom: viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Bộ lọc sản phẩm',
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
-                ),
-                if (_selected.isNotEmpty)
                   TextButton(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
                     onPressed: () {
                       setState(() {
-                        _selected.clear();
+                        _condition = 'ALL';
+                        _ward = null;
+                        _minCtrl.clear();
+                        _maxCtrl.clear();
                       });
                     },
-                    child: const Text(
-                      'Xóa chọn',
-                      style: TextStyle(fontSize: 13),
-                    ),
+                    child: const Text('Đặt lại'),
                   ),
-              ],
-            ),
-          ),
-          const Divider(height: 1),
-          Flexible(
-            child: ListView.separated(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-              itemCount: widget.categories.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 6),
-              itemBuilder: (context, index) {
-                final category = widget.categories[index];
-                final selected = _selected.contains(category.id);
-
-                return Material(
-                  color: selected ? AppColors.primarySoft : AppColors.surface,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(11),
-                    side: BorderSide(
-                      color: selected ? AppColors.primary : AppColors.border,
-                      width: selected ? 1.5 : 1,
-                    ),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => _toggle(category.id),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 11,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            selected
-                                ? Icons.check_box
-                                : Icons.check_box_outline_blank,
-                            size: 20,
-                            color: selected
-                                ? AppColors.primary
-                                : AppColors.textMuted,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              category.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-            decoration: const BoxDecoration(
-              color: AppColors.surface,
-              border: Border(top: BorderSide(color: AppColors.border)),
-            ),
-            child: SafeArea(
-              top: false,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context, _selected),
-                child: Text(
-                  _selected.isEmpty ? 'Xong' : 'Xong (${_selected.length})',
+                ],
+              ),
+              const Divider(height: 1),
+              const SizedBox(height: 14),
+              const Text(
+                'Tình trạng',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
                 ),
               ),
-            ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _condButton('ALL', 'Tất cả'),
+                  const SizedBox(width: 8),
+                  _condButton('NEW', 'Mới'),
+                  const SizedBox(width: 8),
+                  _condButton('USED', 'Đã dùng'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Khu vực (TP.HCM)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Material(
+                color: _ward != null ? AppColors.primarySoft : AppColors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.inputBorder,
+                  side: BorderSide(
+                    color: _ward != null
+                        ? AppColors.primary
+                        : AppColors.borderStrong,
+                    width: _ward != null ? 1.25 : 1,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _pickWard,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.location_on_outlined,
+                          size: 20,
+                          color: _ward != null
+                              ? AppColors.primary
+                              : AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _ward ?? 'Tất cả TP.HCM',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: _ward != null
+                                      ? AppColors.primary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                              const Text(
+                                'Chọn trong danh sách 102 phường/xã TP.HCM',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.search,
+                          size: 19,
+                          color: AppColors.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Khoảng giá (VND)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _minCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [ThousandsDotInputFormatter()],
+                      maxLength: 23,
+                      style: AppTheme.tabularStyle(fontSize: 14),
+                      decoration: const InputDecoration(
+                        labelText: 'Giá từ',
+                        suffixText: 'đ',
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _maxCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [ThousandsDotInputFormatter()],
+                      maxLength: 23,
+                      style: AppTheme.tabularStyle(fontSize: 14),
+                      decoration: const InputDecoration(
+                        labelText: 'Giá đến',
+                        suffixText: 'đ',
+                        counterText: '',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (priceError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  priceError,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.dangerText,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Đóng'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      onPressed: priceError != null
+                          ? null
+                          : () {
+                              Navigator.pop(
+                                context,
+                                _HomeFilterDraft(
+                                  condition: _condition,
+                                  ward: _ward,
+                                  minPrice: _parsedMin,
+                                  maxPrice: _parsedMax,
+                                ),
+                              );
+                            },
+                      child: const Text('Áp dụng bộ lọc'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

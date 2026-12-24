@@ -154,7 +154,9 @@ class TransactionService {
     required int orderId,
     required String reason,
     required List<String> imageTokens,
+    String? evidenceVideoUploadToken,
   }) async {
+    final videoToken = evidenceVideoUploadToken?.trim();
     await _dio.post(
       '/orders/$orderId/returns',
       data: {
@@ -162,7 +164,38 @@ class TransactionService {
         'evidenceImages': [
           for (final token in imageTokens) {'uploadToken': token},
         ],
+        if (videoToken != null && videoToken.isNotEmpty)
+          'evidenceVideoUploadToken': videoToken,
       },
     );
+  }
+
+  /// D01b: Người bán phản hồi yêu cầu trả hàng (`AGREE` hoặc `DISPUTE`).
+  Future<TransactionRecord> respondReturnRequest({
+    required int orderId,
+    required String action,
+    String? responseText,
+    List<String> imageTokens = const [],
+    String? evidenceVideoUploadToken,
+  }) async {
+    final trimmed = responseText?.trim();
+    final videoToken = evidenceVideoUploadToken?.trim();
+    final isDispute = action.toUpperCase() == 'DISPUTE';
+
+    final response = await _dio.post(
+      '/orders/$orderId/returns/seller-response',
+      data: {
+        'action': action.toUpperCase(),
+        'response': (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+        if (isDispute && imageTokens.isNotEmpty)
+          'evidenceImages': [
+            for (final token in imageTokens) {'uploadToken': token},
+          ],
+        if (isDispute && videoToken != null && videoToken.isNotEmpty)
+          'evidenceVideoUploadToken': videoToken,
+      },
+    );
+
+    return _record(response.data);
   }
 }

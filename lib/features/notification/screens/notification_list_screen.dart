@@ -279,20 +279,26 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
         upper.contains('HIDDEN') ||
         upper.contains('RESTRICTED') ||
         upper.contains('EXPIRED') ||
-        upper.contains('REPORT')) {
+        upper.contains('REFUND_REQUIRED') ||
+        upper.contains('REPORT_RECEIVED')) {
       return StatusTone.danger;
     }
     if (upper.contains('SETTLED') ||
         upper.contains('COMPLETED') ||
         upper.contains('DELIVERED') ||
         upper.contains('ACCEPTED') ||
+        upper.contains('AGREED') ||
         upper.contains('APPROVED') ||
         upper.contains('UNHIDDEN') ||
-        upper.contains('RESTORED') ||
+        upper.contains('RELEASED') ||
+        upper.contains('RESOLVED') ||
+        upper.contains('SUCCEEDED') ||
         upper.contains('REFUNDED')) {
       return StatusTone.success;
     }
-    if (upper.contains('PAYMENT') ||
+    if (upper.contains('INSTANT_BUY') ||
+        upper.contains('PAYMENT') ||
+        upper.contains('HANDOVER_RECORDED') ||
         upper.contains('PICKED_UP') ||
         upper.contains('TRANSIT') ||
         upper.contains('RETURNING')) {

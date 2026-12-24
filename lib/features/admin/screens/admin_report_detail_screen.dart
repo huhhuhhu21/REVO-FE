@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../report/models/report_models.dart';
 import '../../report/services/report_service.dart';
@@ -579,6 +580,15 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                           ),
                         ),
                     ],
+                  ),
+                ],
+                if (report.evidenceVideoUrl != null &&
+                    report.evidenceVideoUrl!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  VideoPreviewCard(
+                    videoUrl: report.evidenceVideoUrl!,
+                    label: 'Video bằng chứng',
+                    subtitle: 'Bấm để phát video đính kèm (Presigned URL)',
                   ),
                 ],
               ],

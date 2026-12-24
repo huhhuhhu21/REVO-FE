@@ -28,8 +28,10 @@ class ReportService {
     int? orderId,
     required String content,
     List<String> evidenceUploadTokens = const [],
+    String? evidenceVideoUploadToken,
   }) async {
     final trimmed = content.trim();
+    final videoToken = evidenceVideoUploadToken?.trim();
 
     final response = await _dio.post(
       '/reports',
@@ -39,6 +41,8 @@ class ReportService {
         'orderId': orderId,
         'content': trimmed.isEmpty ? null : trimmed,
         'evidenceUploadTokens': evidenceUploadTokens,
+        if (videoToken != null && videoToken.isNotEmpty)
+          'evidenceVideoUploadToken': videoToken,
       },
     );
 

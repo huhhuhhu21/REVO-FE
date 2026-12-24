@@ -189,6 +189,7 @@ String cancelCodeLabel(String? code, {String? roleInOrder}) {
       'BUYER' => 'Người bán quá hạn bàn giao vận chuyển',
       _ => 'Quá hạn bàn giao vận chuyển',
     },
+    'PICKUP_FAILED' => 'Lấy hàng thất bại',
     'DELIVERY_FAILED' => 'Giao hàng thất bại',
     'ADMIN_HIDE' => 'Bài đăng bị quản trị viên ẩn',
     'USER_RESTRICTED' => 'Tài khoản bị hạn chế',
@@ -203,6 +204,7 @@ String shippingEventLabel(String event) {
     'LATE_PAYMENT_RECEIVED' =>
       'Nhận thanh toán muộn (cần đối soát hoàn tiền)',
     'PICKED_UP' || 'PICKUP_CONFIRMED' => 'Đã lấy hàng từ người bán',
+    'PICKUP_FAILED' => 'Lấy hàng thất bại',
     'DELIVERED' || 'DELIVERY_CONFIRMED' => 'Đã giao hàng thành công',
     'DELIVERY_FAILED' => 'Giao hàng thất bại',
     'DELIVERY_REPORTED_LATE' => 'Ghi nhận giao hàng muộn',
@@ -213,6 +215,10 @@ String shippingEventLabel(String event) {
     'RETURN_SHIPPING_COMPLETED' => 'Chuyển hoàn thành công',
     'RETURN_SHIPPING_CONFLICT' => 'Xung đột chuyển hoàn',
     'RETURN_REQUESTED' => 'Yêu cầu trả hàng',
+    'RETURN_SELLER_AGREED' => 'Người bán đồng ý trả hàng',
+    'RETURN_SELLER_DISPUTED' => 'Người bán gửi phản biện trả hàng',
+    'RETURN_SELLER_RESPONSE_EXPIRED' =>
+      'Quá hạn 24h phản hồi — chuyển ADMIN xử lý',
     'RETURN_APPROVED' => 'Đã duyệt trả hàng',
     'RETURN_REJECTED' => 'Đã từ chối trả hàng',
     'RETURN_HANDOVER' => 'Đã bàn giao hàng trả',
@@ -237,6 +243,8 @@ String codStatusLabel(String status) {
 
 String returnStatusLabel(String status) {
   return switch (status) {
+    'ALL' => 'Tất cả',
+    'PENDING_SELLER_RESPONSE' => 'Chờ người bán phản hồi',
     'PENDING' => 'Chờ ADMIN xử lý',
     'AWAITING_HANDOVER' => 'Chờ bàn giao hàng trả',
     'RETURNING' => 'Đang chuyển hoàn',

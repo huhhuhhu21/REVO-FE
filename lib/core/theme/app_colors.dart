@@ -109,8 +109,9 @@ abstract final class AppColors {
       'OPEN' ||
       'PENDING_VERIFICATION' => StatusTone.warning,
 
-      // Chờ lấy hàng / Đang giao / Đang chuyển hoàn / Đang giữ tiền / VNPay / Đang giao dịch
+      // Chờ lấy hàng / Đang giao / Đang chuyển hoàn / Đang giữ tiền / VNPay / Đang giao dịch / Chờ người bán phản hồi
       'PENDING_PICKUP' ||
+      'PENDING_SELLER_RESPONSE' ||
       'IN_TRANSIT' ||
       'RETURNING' ||
       'HELD' ||
@@ -197,7 +198,7 @@ abstract final class AppSpacing {
   static const double lg = 20;
   static const double xl = 24;
 
-  static const double buttonHeight = 48;
+  static const double buttonHeight = 46;
   static const double compactButtonHeight = 36;
   static const double navBarHeight = 64;
 }

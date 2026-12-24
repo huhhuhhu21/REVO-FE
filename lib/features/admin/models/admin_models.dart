@@ -28,9 +28,11 @@ class AdminPage {
 
 enum AdminAction {
   pickup('Xác nhận lấy hàng', 'Mã đơn hàng'),
+  pickupFailed('Báo lấy hàng thất bại', 'Mã đơn hàng'),
   deliver('Xác nhận giao hàng', 'Mã đơn hàng'),
   deliveryFailed('Báo giao thất bại', 'Mã đơn hàng'),
   completeReturnShipping('Xác nhận chuyển hoàn', 'Mã đơn hàng'),
+  settleCod('Quyết toán COD thủ công', 'Mã đơn hàng'),
   approveReturn('Chấp nhận trả hàng', 'Mã yêu cầu trả hàng'),
   rejectReturn('Từ chối trả hàng', 'Mã yêu cầu trả hàng'),
   returnHandover('Xác nhận bàn giao hàng trả', 'Mã yêu cầu trả hàng'),
@@ -60,17 +62,22 @@ enum AdminAction {
     releaseRestriction ||
     hideListing ||
     unhideListing ||
+    pickupFailed ||
     deliveryFailed => true,
     _ => false,
   };
 
   bool get destructive => switch (this) {
-    rejectReturn || restrictUser || hideListing || deliveryFailed => true,
+    rejectReturn ||
+    restrictUser ||
+    hideListing ||
+    pickupFailed ||
+    deliveryFailed => true,
     _ => false,
   };
 
   int? get maxLength {
-    if (requiresTime) return 500;
+    if (requiresTime || this == settleCod) return 500;
 
     if (requiresReason || this == approveReturn) return 2000;
 
@@ -79,6 +86,9 @@ enum AdminAction {
 
   String get description => switch (this) {
     pickup => 'Xác nhận đơn vị vận chuyển đã nhận hàng từ người bán.',
+    pickupFailed =>
+      'Ghi nhận lấy hàng thất bại, hủy đơn PENDING_PICKUP, mở lại bài bán '
+          'và hoàn tiền nếu là đơn VNPay đang giữ tiền.',
     deliver => 'Xác nhận người mua đã nhận hàng và ghi nhận thu COD (nếu có).',
     deliveryFailed =>
       'Ghi nhận giao hàng thất bại và chuyển đơn sang trạng thái '
@@ -86,6 +96,8 @@ enum AdminAction {
     completeReturnShipping =>
       'Xác nhận hàng đã được chuyển về người bán '
           'sau khi có yêu cầu hủy.',
+    settleCod =>
+      'Quyết toán COD sớm cho đơn hàng đã hoàn thành mà không cần chờ đủ 72 giờ.',
     approveReturn =>
       'Chấp nhận yêu cầu và cho phép người mua bàn giao hàng trả.',
     rejectReturn => 'Từ chối yêu cầu trả hàng. Cần ghi rõ lý do.',
@@ -168,10 +180,14 @@ class AdminListingItem {
   final String title;
   final int listedPrice;
   final String itemCondition;
+  final String? conditionGrade;
+  final String? brand;
+  final bool allowNegotiation;
   final ProductCategory category;
   final String province;
   final String ward;
   final String? thumbnailUrl;
+  final String? videoUrl;
   final String status;
   final String? hiddenReasonType;
   final bool isAdminHidden;
@@ -187,10 +203,14 @@ class AdminListingItem {
     required this.title,
     required this.listedPrice,
     required this.itemCondition,
+    this.conditionGrade,
+    this.brand,
+    this.allowNegotiation = true,
     required this.category,
     required this.province,
     required this.ward,
     this.thumbnailUrl,
+    this.videoUrl,
     required this.status,
     this.hiddenReasonType,
     required this.isAdminHidden,
@@ -207,6 +227,8 @@ class AdminListingItem {
 
   String get location => '$ward, $province';
 
+  bool get hasVideo => videoUrl != null && videoUrl!.trim().isNotEmpty;
+
   factory AdminListingItem.fromJson(Map<String, dynamic> json) {
     return AdminListingItem(
       id: (json['id'] as num).toInt(),
@@ -215,12 +237,16 @@ class AdminListingItem {
       title: json['title'] as String? ?? '',
       listedPrice: (json['listedPrice'] as num?)?.toInt() ?? 0,
       itemCondition: json['itemCondition'] as String? ?? 'USED',
+      conditionGrade: json['conditionGrade'] as String?,
+      brand: json['brand'] as String?,
+      allowNegotiation: json['allowNegotiation'] != false,
       category: ProductCategory.fromJson(
         json['category'] as Map<String, dynamic>,
       ),
       province: json['province'] as String? ?? '',
       ward: json['ward'] as String? ?? '',
       thumbnailUrl: json['thumbnailUrl'] as String?,
+      videoUrl: json['videoUrl'] as String?,
       status: json['status'] as String? ?? '',
       hiddenReasonType: json['hiddenReasonType'] as String?,
       isAdminHidden: json['isAdminHidden'] == true,
@@ -297,9 +323,18 @@ class AdminListingDetail {
   final String? description;
   final int listedPrice;
   final String itemCondition;
+  final String? conditionGrade;
+  final String? brand;
+  final String warrantyType;
+  final String? warrantyUntil;
+  final String? includedAccessories;
+  final bool hasDefects;
+  final String? knownDefects;
+  final bool allowNegotiation;
   final String province;
   final String ward;
   final List<ListingImage> images;
+  final String? videoUrl;
   final String status;
   final String? hiddenReasonType;
   final bool isAdminHidden;
@@ -319,9 +354,18 @@ class AdminListingDetail {
     this.description,
     required this.listedPrice,
     required this.itemCondition,
+    this.conditionGrade,
+    this.brand,
+    this.warrantyType = 'NONE',
+    this.warrantyUntil,
+    this.includedAccessories,
+    this.hasDefects = false,
+    this.knownDefects,
+    this.allowNegotiation = true,
     required this.province,
     required this.ward,
     required this.images,
+    this.videoUrl,
     required this.status,
     this.hiddenReasonType,
     required this.isAdminHidden,
@@ -340,6 +384,8 @@ class AdminListingDetail {
       itemCondition == 'NEW' ? 'Mới' : 'Đã qua sử dụng';
 
   String get location => '$ward, $province';
+
+  bool get hasVideo => videoUrl != null && videoUrl!.trim().isNotEmpty;
 
   factory AdminListingDetail.fromJson(Map<String, dynamic> json) {
     final images =
@@ -364,9 +410,18 @@ class AdminListingDetail {
       description: json['description'] as String?,
       listedPrice: (json['listedPrice'] as num?)?.toInt() ?? 0,
       itemCondition: json['itemCondition'] as String? ?? 'USED',
+      conditionGrade: json['conditionGrade'] as String?,
+      brand: json['brand'] as String?,
+      warrantyType: json['warrantyType'] as String? ?? 'NONE',
+      warrantyUntil: json['warrantyUntil'] as String?,
+      includedAccessories: json['includedAccessories'] as String?,
+      hasDefects: json['hasDefects'] == true,
+      knownDefects: json['knownDefects'] as String?,
+      allowNegotiation: json['allowNegotiation'] != false,
       province: json['province'] as String? ?? '',
       ward: json['ward'] as String? ?? '',
       images: images,
+      videoUrl: json['videoUrl'] as String?,
       status: json['status'] as String? ?? '',
       hiddenReasonType: json['hiddenReasonType'] as String?,
       isAdminHidden: json['isAdminHidden'] == true,
@@ -434,6 +489,176 @@ class AdminCategoryPage {
     return AdminCategoryPage(
       items: (json['items'] as List? ?? [])
           .map((item) => AdminCategory.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      page: (json['page'] as num?)?.toInt() ?? 0,
+      size: (json['size'] as num?)?.toInt() ?? 20,
+      totalElements: (json['totalElements'] as num?)?.toInt() ?? 0,
+      hasNext: json['hasNext'] == true,
+    );
+  }
+}
+
+class AdminUserActiveRestriction {
+  final int restrictionId;
+  final int? reportId;
+  final String reason;
+  final int? restrictedBy;
+  final String? restrictedAt;
+
+  const AdminUserActiveRestriction({
+    required this.restrictionId,
+    this.reportId,
+    required this.reason,
+    this.restrictedBy,
+    this.restrictedAt,
+  });
+
+  factory AdminUserActiveRestriction.fromJson(Map<String, dynamic> json) {
+    return AdminUserActiveRestriction(
+      restrictionId: (json['restrictionId'] as num).toInt(),
+      reportId: (json['reportId'] as num?)?.toInt(),
+      reason: json['reason'] as String? ?? '',
+      restrictedBy: (json['restrictedBy'] as num?)?.toInt(),
+      restrictedAt: json['restrictedAt'] as String?,
+    );
+  }
+}
+
+class AdminUserModeration {
+  final int pendingUserReportsCount;
+  final int pendingReportsCount;
+  final int totalReportsAgainstCount;
+  final int totalRestrictionsCount;
+  final int totalListingsCount;
+  final int activeListingsCount;
+  final int adminHiddenListingsCount;
+
+  const AdminUserModeration({
+    required this.pendingUserReportsCount,
+    required this.pendingReportsCount,
+    required this.totalReportsAgainstCount,
+    required this.totalRestrictionsCount,
+    required this.totalListingsCount,
+    required this.activeListingsCount,
+    required this.adminHiddenListingsCount,
+  });
+
+  factory AdminUserModeration.fromJson(Map<String, dynamic> json) {
+    return AdminUserModeration(
+      pendingUserReportsCount:
+          (json['pendingUserReportsCount'] as num?)?.toInt() ?? 0,
+      pendingReportsCount: (json['pendingReportsCount'] as num?)?.toInt() ?? 0,
+      totalReportsAgainstCount:
+          (json['totalReportsAgainstCount'] as num?)?.toInt() ?? 0,
+      totalRestrictionsCount:
+          (json['totalRestrictionsCount'] as num?)?.toInt() ?? 0,
+      totalListingsCount: (json['totalListingsCount'] as num?)?.toInt() ?? 0,
+      activeListingsCount: (json['activeListingsCount'] as num?)?.toInt() ?? 0,
+      adminHiddenListingsCount:
+          (json['adminHiddenListingsCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// DTO phần tử người dùng trong `E13 GET /admin/users`.
+class AdminUserItem {
+  final int id;
+  final String role;
+  final String status;
+  final String fullName;
+  final String? email;
+  final String? phone;
+  final bool emailVerified;
+  final bool phoneVerified;
+  final String? avatarUrl;
+  final String? province;
+  final String? ward;
+  final String? createdAt;
+  final String? updatedAt;
+  final AdminUserActiveRestriction? activeRestriction;
+  final AdminUserModeration moderation;
+  final bool canRestrict;
+  final bool canReleaseRestriction;
+
+  const AdminUserItem({
+    required this.id,
+    required this.role,
+    required this.status,
+    required this.fullName,
+    this.email,
+    this.phone,
+    required this.emailVerified,
+    required this.phoneVerified,
+    this.avatarUrl,
+    this.province,
+    this.ward,
+    this.createdAt,
+    this.updatedAt,
+    this.activeRestriction,
+    required this.moderation,
+    required this.canRestrict,
+    required this.canReleaseRestriction,
+  });
+
+  bool get isRestricted => status == 'RESTRICTED';
+
+  bool get isAdmin => role == 'ADMIN';
+
+  String get statusLabel => switch (status) {
+    'ACTIVE' => 'Hoạt động',
+    'RESTRICTED' => 'Đang hạn chế',
+    'PENDING_VERIFICATION' => 'Chờ xác minh',
+    _ => status,
+  };
+
+  factory AdminUserItem.fromJson(Map<String, dynamic> json) {
+    return AdminUserItem(
+      id: (json['id'] as num).toInt(),
+      role: json['role'] as String? ?? 'USER',
+      status: json['status'] as String? ?? 'ACTIVE',
+      fullName: json['fullName'] as String? ?? '',
+      email: json['email'] as String?,
+      phone: json['phone'] as String?,
+      emailVerified: json['emailVerified'] == true,
+      phoneVerified: json['phoneVerified'] == true,
+      avatarUrl: json['avatarUrl'] as String?,
+      province: json['province'] as String?,
+      ward: json['ward'] as String?,
+      createdAt: json['createdAt'] as String?,
+      updatedAt: json['updatedAt'] as String?,
+      activeRestriction: json['activeRestriction'] is Map<String, dynamic>
+          ? AdminUserActiveRestriction.fromJson(
+              json['activeRestriction'] as Map<String, dynamic>,
+            )
+          : null,
+      moderation: AdminUserModeration.fromJson(
+        json['moderation'] as Map<String, dynamic>? ?? const {},
+      ),
+      canRestrict: json['canRestrict'] == true,
+      canReleaseRestriction: json['canReleaseRestriction'] == true,
+    );
+  }
+}
+
+class AdminUserPage {
+  final List<AdminUserItem> items;
+  final int page;
+  final int size;
+  final int totalElements;
+  final bool hasNext;
+
+  const AdminUserPage({
+    required this.items,
+    required this.page,
+    required this.size,
+    required this.totalElements,
+    required this.hasNext,
+  });
+
+  factory AdminUserPage.fromJson(Map<String, dynamic> json) {
+    return AdminUserPage(
+      items: (json['items'] as List? ?? [])
+          .map((item) => AdminUserItem.fromJson(item as Map<String, dynamic>))
           .toList(),
       page: (json['page'] as num?)?.toInt() ?? 0,
       size: (json['size'] as num?)?.toInt() ?? 20,

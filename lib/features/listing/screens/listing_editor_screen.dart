@@ -11,6 +11,7 @@ import '../../../core/utils/thousands_dot_formatter.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../location/models/location_models.dart';
 import '../../location/services/location_service.dart';
 import '../../location/widgets/ward_picker_field.dart';
@@ -39,8 +40,16 @@ class ListingEditorScreen extends StatefulWidget {
 }
 
 class _ListingEditorScreenState extends State<ListingEditorScreen> {
+  static const List<(String, String)> _usedGrades = [
+    ('LIKE_NEW', 'Như mới'),
+    ('GOOD', 'Tốt'),
+    ('FAIR', 'Khá'),
+    ('HEAVILY_USED', 'Đã dùng nhiều'),
+  ];
+
   final _formKey = GlobalKey<FormState>();
   final _service = ListingService();
+  final _videoService = VideoMediaService();
   final _profileService = ProfileService();
   final _locationService = LocationService();
   final _picker = ImagePicker();
@@ -48,9 +57,15 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
   final _title = TextEditingController();
   final _description = TextEditingController();
   final _price = TextEditingController();
-  final _addressLine = TextEditingController();
+  final _brand = TextEditingController();
+  final _includedAccessories = TextEditingController();
+  final _knownDefects = TextEditingController();
 
   final List<_EditorImage> _images = [];
+  SelectedVideoData? _video;
+  bool _hadOriginalVideo = false;
+  bool _videoChanged = false;
+
   List<ProductCategory> _categories = [];
   List<ServiceWard> _wards = [];
   List<String> _aiWarnings = [];
@@ -59,6 +74,12 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
   int? _categoryId;
   String _condition = 'USED';
+  String _conditionGrade = 'GOOD';
+  String _warrantyType = 'NONE';
+  String? _warrantyUntil; // yyyy-MM-dd
+  bool _hasDefects = false;
+  bool _allowNegotiation = true;
+
   String _selectedProvince = kHcmProvince;
   String? _selectedWard;
 
@@ -83,12 +104,28 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       _title.text = listing.title;
       _description.text = listing.description ?? '';
       _price.text = ThousandsDotInputFormatter.formatInt(listing.listedPrice);
+      _brand.text = listing.brand ?? '';
+      _includedAccessories.text = listing.includedAccessories ?? '';
+      _knownDefects.text = listing.knownDefects ?? '';
       _selectedProvince = listing.province;
       _selectedWard = listing.ward;
       _categoryId = listing.category.id;
       _condition = listing.itemCondition;
+      _conditionGrade =
+          listing.conditionGrade ??
+          (listing.itemCondition == 'NEW' ? 'UNOPENED' : 'GOOD');
+      _warrantyType = listing.warrantyType;
+      _warrantyUntil = listing.warrantyType == 'NONE'
+          ? null
+          : listing.warrantyUntil;
+      _hasDefects = listing.hasDefects;
+      _allowNegotiation = listing.allowNegotiation;
 
       _images.addAll(listing.images.map(_EditorImage.existing));
+      if (listing.videoUrl != null && listing.videoUrl!.trim().isNotEmpty) {
+        _video = SelectedVideoData(existingUrl: listing.videoUrl!.trim());
+        _hadOriginalVideo = true;
+      }
     }
 
     _originalValues = _formValues();
@@ -101,7 +138,9 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     _title.dispose();
     _description.dispose();
     _price.dispose();
-    _addressLine.dispose();
+    _brand.dispose();
+    _includedAccessories.dispose();
+    _knownDefects.dispose();
     super.dispose();
   }
 
@@ -133,18 +172,18 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
         return;
       }
 
-      if (!profile.hasPhone) {
+      if (!profile.phoneVerified || !profile.hasPhone) {
         setState(() {
           _error =
-              'Bạn cần cập nhật số điện thoại '
-              'trong mục Tài khoản trước khi đăng bán.';
+              'Vui lòng xác minh số điện thoại bằng mã OTP trong mục Tài khoản trước khi đăng bán.';
         });
         return;
       }
 
       if (_isEditing && widget.listing!.canEdit != true) {
         setState(() {
-          _error = 'Bài đăng hiện không thể chỉnh sửa.';
+          _error =
+              widget.listing!.lockReason ?? 'Bài đăng hiện không thể chỉnh sửa.';
         });
         return;
       }
@@ -161,7 +200,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
       if (!mounted) return;
 
-      // Giữ danh mục cũ nếu danh mục đã ngừng sử dụng.
       final oldCategory = widget.listing?.category;
 
       if (oldCategory != null &&
@@ -186,10 +224,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
               _selectedWard = profileWard;
             }
           }
-          _addressLine.text = profile.addressLine ?? '';
-        } else if (_addressLine.text.trim().isEmpty &&
-            profile.addressLine != null) {
-          _addressLine.text = profile.addressLine!;
         }
 
         _originalValues = _formValues();
@@ -210,13 +244,34 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     }
   }
 
+  String? _nullable(String text) {
+    final trimmed = text.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   Map<String, dynamic> _formValues() {
+    final effectiveGrade = _condition == 'NEW' ? 'UNOPENED' : _conditionGrade;
+    final effectiveWarrantyUntil = _warrantyType == 'NONE'
+        ? null
+        : _warrantyUntil;
+    final effectiveKnownDefects = _hasDefects
+        ? _nullable(_knownDefects.text)
+        : null;
+
     return {
       'title': _title.text.trim(),
       'description': _description.text.trim(),
       'listedPrice': ThousandsDotInputFormatter.parse(_price.text),
       'categoryId': _categoryId,
       'itemCondition': _condition,
+      'conditionGrade': effectiveGrade,
+      'brand': _nullable(_brand.text),
+      'warrantyType': _warrantyType,
+      'warrantyUntil': effectiveWarrantyUntil,
+      'includedAccessories': _nullable(_includedAccessories.text),
+      'hasDefects': _hasDefects,
+      'knownDefects': effectiveKnownDefects,
+      'allowNegotiation': _allowNegotiation,
       'province': _selectedProvince,
       'ward': _selectedWard?.trim() ?? '',
     };
@@ -242,6 +297,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     final values = _formValues();
 
     return _imagesChanged ||
+        _videoChanged ||
         values.entries.any(
           (entry) => _originalValues[entry.key] != entry.value,
         );
@@ -278,6 +334,52 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _setCondition(String next) {
+    setState(() {
+      _condition = next;
+      if (next == 'NEW') {
+        _conditionGrade = 'UNOPENED';
+      } else if (_conditionGrade == 'UNOPENED') {
+        _conditionGrade = 'GOOD';
+      }
+    });
+  }
+
+  void _setWarrantyType(String next) {
+    setState(() {
+      _warrantyType = next;
+      if (next == 'NONE') {
+        _warrantyUntil = null;
+      }
+    });
+  }
+
+  Future<void> _pickWarrantyDate() async {
+    final utcToday = DateTime.now().toUtc();
+    final minDate = DateTime(utcToday.year, utcToday.month, utcToday.day);
+    final existing = _warrantyUntil != null
+        ? DateTime.tryParse(_warrantyUntil!)
+        : null;
+    final initial = (existing != null && !existing.isBefore(minDate))
+        ? existing
+        : minDate.add(const Duration(days: 180));
+
+    final picked = await showDatePicker(
+      context: context,
+      useRootNavigator: false,
+      initialDate: initial,
+      firstDate: minDate,
+      lastDate: DateTime(minDate.year + 10, 12, 31),
+    );
+
+    if (picked == null || !mounted) return;
+    String two(int n) => n.toString().padLeft(2, '0');
+    setState(() {
+      _warrantyUntil =
+          '${picked.year}-${two(picked.month)}-${two(picked.day)}';
+    });
   }
 
   Future<void> _pickImages() async {
@@ -355,6 +457,33 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     }
   }
 
+  Future<String?> _ensureVideoTokenIfChanged() async {
+    final video = _video;
+    if (video == null) return null;
+    if (video.isExisting) return null;
+    if (video.hasUploadToken) return video.ticket!.uploadToken;
+    if (video.localFile == null) return null;
+
+    if (!mounted) return null;
+    setState(() {
+      _progress = 'Đang tải video sản phẩm...';
+    });
+
+    final ticket = await _videoService.uploadVideo(
+      video.localFile!,
+      purpose: VideoUploadPurpose.listingVideo,
+    );
+
+    if (mounted) {
+      _video = SelectedVideoData(
+        localFile: video.localFile,
+        ticket: ticket,
+        byteSize: video.byteSize,
+      );
+    }
+    return ticket.uploadToken;
+  }
+
   List<Map<String, dynamic>> _imagePayload() {
     return List.generate(_images.length, (index) {
       final image = _images[index];
@@ -375,14 +504,12 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     final description = _description.text.trim();
 
     if (description.isEmpty && _images.isEmpty) {
-      _showMessage('Hãy chọn ảnh hoặc nhập mô tả trước khi dùng AI.');
+      _showMessage('Hãy chọn ảnh hoặc nhập mô tả trước khi dùng Revo AI.');
       return;
     }
 
     FocusScope.of(context).unfocus();
 
-    // Backend sử dụng toàn bộ ảnh cũ nếu có listingId.
-    // Không gửi listingId nếu người dùng đã loại bỏ ảnh cũ.
     final oldIds =
         widget.listing?.images.map((image) => image.id).toSet() ?? <int>{};
 
@@ -449,7 +576,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                       ),
                       SizedBox(height: 3),
                       Text(
-                        'Vui lòng chờ trong giây lát.',
+                        'Đang gợi ý đồng bộ 12 trường từ ảnh & mô tả.',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textSecondary,
@@ -476,6 +603,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
         _progress = 'AI đang phân tích sản phẩm...';
       });
 
+      // Lưu ý: KHÔNG gửi video lên B13 AI.
       final tokens = _images
           .where((image) => image.local != null)
           .map((image) => image.ticket!.uploadToken)
@@ -490,7 +618,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       if (!mounted) return;
 
       final category = result.suggestedCategory;
-
       final validCategory =
           category != null &&
           _categories.any(
@@ -503,18 +630,76 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
           result.itemCondition == 'NEW' || result.itemCondition == 'USED';
 
       setState(() {
-        _title.text = result.suggestedTitle;
-
+        // 1. Tiêu đề
+        if (result.suggestedTitle.trim().isNotEmpty) {
+          _title.text = result.suggestedTitle.trim();
+        }
+        // 2. Danh mục
         if (validCategory) {
           _categoryId = category.id;
         }
-
+        // 3. Giá niêm yết
         if (validPrice) {
           _price.text = ThousandsDotInputFormatter.formatInt(suggestedPrice);
         }
-
+        // 4. Phân loại tình trạng (NEW / USED)
         if (validCondition) {
           _condition = result.itemCondition!;
+          if (_condition == 'NEW') {
+            _conditionGrade = 'UNOPENED';
+          } else if (_conditionGrade == 'UNOPENED') {
+            _conditionGrade = 'GOOD';
+          }
+        }
+        // 5. Mức độ mới (ràng buộc chéo với itemCondition)
+        final grade = result.conditionGrade?.trim().toUpperCase();
+        if (grade != null && grade.isNotEmpty) {
+          if (_condition == 'NEW' && grade == 'UNOPENED') {
+            _conditionGrade = 'UNOPENED';
+          } else if (_condition == 'USED' &&
+              const {'LIKE_NEW', 'GOOD', 'FAIR', 'HEAVILY_USED'}
+                  .contains(grade)) {
+            _conditionGrade = grade;
+          }
+        }
+        // 6. Thương hiệu
+        if (result.brand != null && result.brand!.trim().isNotEmpty) {
+          _brand.text = result.brand!.trim();
+        }
+        // 7 & 8. Bảo hành & Hạn bảo hành
+        final wType = result.warrantyType?.trim().toUpperCase();
+        if (wType != null &&
+            const {'NONE', 'MANUFACTURER', 'SHOP'}.contains(wType)) {
+          _warrantyType = wType;
+          if (wType == 'NONE') {
+            _warrantyUntil = null;
+          }
+        }
+        if (_warrantyType != 'NONE' &&
+            result.warrantyUntil != null &&
+            result.warrantyUntil!.trim().isNotEmpty) {
+          _warrantyUntil = result.warrantyUntil!.trim();
+        }
+        // 9. Phụ kiện đi kèm
+        if (result.includedAccessories != null &&
+            result.includedAccessories!.trim().isNotEmpty) {
+          _includedAccessories.text = result.includedAccessories!.trim();
+        }
+        // 10 & 11. Có lỗi & Mô tả lỗi
+        if (result.hasDefects != null) {
+          _hasDefects = result.hasDefects!;
+          if (!_hasDefects) {
+            _knownDefects.clear();
+          }
+        }
+        if (_hasDefects &&
+            result.knownDefects != null &&
+            result.knownDefects!.trim().isNotEmpty) {
+          _knownDefects.text = result.knownDefects!.trim();
+        }
+        // 12. Cho phép trả giá
+        if (result.allowNegotiation != null) {
+          _allowNegotiation = result.allowNegotiation!;
         }
 
         _aiWarnings = result.warnings
@@ -522,18 +707,8 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
             .where((item) => item.isNotEmpty)
             .toList();
       });
-      _showMessage('Đã áp dụng gợi ý từ AI.');
-    } catch (e, stackTrace) {
-      debugPrint('[AI] Error type: ${e.runtimeType}');
-
-      if (e is DioException) {
-        debugPrint('[AI] HTTP: ${e.response?.statusCode}');
-        debugPrint('[AI] Error code: ${ApiError.code(e)}');
-        debugPrint('[AI] Path: ${e.requestOptions.path}');
-      }
-
-      debugPrintStack(stackTrace: stackTrace);
-
+      _showMessage('Đã áp dụng gợi ý từ Revo AI.');
+    } catch (e) {
       if (!mounted) return;
 
       setState(() {
@@ -565,6 +740,11 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       return;
     }
 
+    if (_hasDefects && _knownDefects.text.trim().isEmpty) {
+      _showMessage('Vui lòng mô tả rõ lỗi / trầy xước của sản phẩm.');
+      return;
+    }
+
     if (_isEditing && !_hasChanges) {
       _showMessage('Bạn chưa thay đổi thông tin.');
       return;
@@ -582,6 +762,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
     try {
       await _uploadNewImages();
+      final videoToken = await _ensureVideoTokenIfChanged();
 
       if (!mounted) return;
 
@@ -591,6 +772,15 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
         final locationChanged =
             data['province'] != _originalValues['province'] ||
             data['ward'] != _originalValues['ward'];
+        final conditionChanged =
+            data['itemCondition'] != _originalValues['itemCondition'] ||
+            data['conditionGrade'] != _originalValues['conditionGrade'];
+        final warrantyChanged =
+            data['warrantyType'] != _originalValues['warrantyType'] ||
+            data['warrantyUntil'] != _originalValues['warrantyUntil'];
+        final defectsChanged =
+            data['hasDefects'] != _originalValues['hasDefects'] ||
+            data['knownDefects'] != _originalValues['knownDefects'];
 
         data.removeWhere((key, value) => value == _originalValues[key]);
 
@@ -598,12 +788,42 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
           data['province'] = _selectedProvince;
           data['ward'] = _selectedWard?.trim() ?? '';
         }
+        if (conditionChanged) {
+          data['itemCondition'] = _condition;
+          data['conditionGrade'] = _condition == 'NEW'
+              ? 'UNOPENED'
+              : _conditionGrade;
+        }
+        if (warrantyChanged) {
+          data['warrantyType'] = _warrantyType;
+          data['warrantyUntil'] = _warrantyType == 'NONE'
+              ? null
+              : _warrantyUntil;
+        }
+        if (defectsChanged) {
+          data['hasDefects'] = _hasDefects;
+          data['knownDefects'] = _hasDefects
+              ? _nullable(_knownDefects.text)
+              : null;
+        }
 
         if (_imagesChanged) {
           data['images'] = _imagePayload();
         }
+
+        // B08 quy ước videoUploadToken: bỏ qua để giữ nguyên, gửi null để gỡ, gửi token để thay.
+        if (_videoChanged) {
+          if (_video == null && _hadOriginalVideo) {
+            data['videoUploadToken'] = null;
+          } else if (videoToken != null && videoToken.isNotEmpty) {
+            data['videoUploadToken'] = videoToken;
+          }
+        }
       } else {
         data['images'] = _imagePayload();
+        if (videoToken != null && videoToken.isNotEmpty) {
+          data['videoUploadToken'] = videoToken;
+        }
       }
 
       setState(() {
@@ -633,7 +853,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       final definitiveClientError =
           status != null && status >= 400 && status < 500 && status != 408;
 
-      // Không tự gửi lại nếu chưa biết server đã lưu hay chưa.
       final uncertain = submitting && !definitiveClientError;
 
       setState(() {
@@ -643,7 +862,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
             ? 'Chưa xác định được kết quả lưu bài. '
                   'Hãy quay lại danh sách bài đăng để kiểm tra '
                   'trước khi thực hiện lại.'
-            : ApiError.message(e);
+            : VideoMediaService.friendlyErrorMessage(e);
       });
     } finally {
       if (mounted) {
@@ -675,6 +894,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     required TextEditingController controller,
     required int maxLength,
     bool price = false,
+    bool requiredField = true,
     int lines = 1,
     double bottomSpacing = 14,
   }) {
@@ -711,11 +931,11 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
             validator: (value) {
               final text = value?.trim() ?? '';
 
-              if (text.isEmpty) {
+              if (requiredField && text.isEmpty) {
                 return 'Vui lòng nhập $label.';
               }
 
-              if (price) {
+              if (price && text.isNotEmpty) {
                 final amount = ThousandsDotInputFormatter.parse(text);
                 if (amount == null || amount <= 0) {
                   return 'Giá phải là số nguyên dương.';
@@ -857,40 +1077,34 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     );
   }
 
-  Widget _conditionButton({
-    required String value,
+  Widget _optionButton({
     required String label,
-    required bool disabled,
+    required bool selected,
+    required VoidCallback? onTap,
   }) {
-    final selected = _condition == value;
-
     return Material(
-      color: selected ? AppColors.primary : AppColors.surface,
+      color: selected ? AppColors.primarySoft : AppColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(
           color: selected ? AppColors.primary : AppColors.border,
-          width: 1,
+          width: selected ? 1.5 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: disabled
-            ? null
-            : () {
-                setState(() {
-                  _condition = value;
-                });
-              },
+        onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
           child: Text(
             label,
             textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? Colors.white : AppColors.textSecondary,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
             ),
           ),
         ),
@@ -909,7 +1123,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Khối chọn ảnh 1–8 ảnh
+            // Khối 1: Ảnh (1–8) + Video (0–1)
             RevoSectionCard(
               title: 'Hình ảnh (${_images.length}/8)',
               icon: Icons.photo_library_outlined,
@@ -946,20 +1160,64 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                       return _addPhotoSlot(disabled);
                     },
                   ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(height: 1),
+                  ),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.videocam_outlined,
+                        size: 18,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Video sản phẩm (${_video != null ? 1 : 0}/1)',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      const Text(
+                        '< 30 giây · ≤ 30 MB',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  VideoUploadTile(
+                    purpose: VideoUploadPurpose.listingVideo,
+                    value: _video,
+                    enabled: !disabled,
+                    uploadImmediately: true,
+                    onChanged: (next) {
+                      setState(() {
+                        _video = next;
+                        _videoChanged = true;
+                      });
+                    },
+                  ),
                 ],
               ),
             ),
 
             const SizedBox(height: 12),
 
-            // Mô tả + Hộp Revo AI
+            // Khối 2: Mô tả + Revo AI (12 trường, không gửi video)
             RevoSectionCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _field(
                     label: 'Mô tả sản phẩm',
-                    hint: 'Mô tả tình trạng, phụ kiện đi kèm, thời gian sử dụng...',
+                    hint:
+                        'Mô tả tình trạng, thương hiệu, bảo hành, phụ kiện, vết trầy xước...',
                     controller: _description,
                     maxLength: 2000,
                     lines: 4,
@@ -1014,13 +1272,13 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              child: const Text('Tạo gợi ý bằng AI'),
+                              child: const Text('Gợi ý 12 trường'),
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'Tự động gợi ý tiêu đề, danh mục, giá tham khảo và tình trạng từ ảnh & mô tả.',
+                          'Phân tích ảnh & mô tả để điền tiêu đề, danh mục, giá, tình trạng, thương hiệu, bảo hành, phụ kiện và lỗi (không gửi video lên AI).',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -1041,13 +1299,34 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Lưu ý từ AI:',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.warningText,
-                                  ),
+                                Row(
+                                  children: [
+                                    const Expanded(
+                                      child: Text(
+                                        'Lưu ý từ Revo AI',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.warningText,
+                                        ),
+                                      ),
+                                    ),
+                                    InkWell(
+                                      onTap: () {
+                                        setState(() {
+                                          _aiWarnings = [];
+                                        });
+                                      },
+                                      child: const Text(
+                                        'Ẩn',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.warningText,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 4),
                                 for (final warning in _aiWarnings)
@@ -1075,7 +1354,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
             const SizedBox(height: 12),
 
-            // Thông tin chi tiết & Địa điểm TP.HCM
+            // Khối 3: Thông tin cơ bản & Thương lượng giá
             RevoSectionCard(
               title: 'Thông tin sản phẩm',
               icon: Icons.inventory_2_outlined,
@@ -1123,33 +1402,308 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                   ),
                   const SizedBox(height: 14),
                   _field(
+                    label: 'Thương hiệu (tùy chọn)',
+                    hint: 'VD: Apple, Sony, Dell...',
+                    controller: _brand,
+                    maxLength: 80,
+                    requiredField: false,
+                  ),
+                  _field(
                     label: 'Giá niêm yết',
                     hint: 'Nhập giá bán',
                     controller: _price,
                     maxLength: 19,
                     price: true,
+                    bottomSpacing: 8,
                   ),
-                  _fieldLabel('Tình trạng sản phẩm'),
+                  const Divider(height: 16),
                   Row(
                     children: [
                       Expanded(
-                        child: _conditionButton(
-                          value: 'USED',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Cho phép trả giá',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              _allowNegotiation
+                                  ? 'Người mua có thể đề xuất giá thấp hơn'
+                                  : 'Chỉ bán đúng giá niêm yết',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: _allowNegotiation,
+                        onChanged: disabled
+                            ? null
+                            : (val) {
+                                setState(() {
+                                  _allowNegotiation = val;
+                                });
+                              },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Khối 4: Chi tiết tình trạng (đủ 8 trường với ràng buộc chéo)
+            RevoSectionCard(
+              title: 'Chi tiết tình trạng',
+              icon: Icons.tune,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _fieldLabel('Phân loại tình trạng'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _optionButton(
                           label: 'Đã qua sử dụng',
-                          disabled: disabled,
+                          selected: _condition == 'USED',
+                          onTap: disabled ? null : () => _setCondition('USED'),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: _conditionButton(
-                          value: 'NEW',
+                        child: _optionButton(
                           label: 'Mới',
-                          disabled: disabled,
+                          selected: _condition == 'NEW',
+                          onTap: disabled ? null : () => _setCondition('NEW'),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 14),
+                  _fieldLabel('Mức độ mới'),
+                  if (_condition == 'NEW')
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.primary,
+                          width: 1.25,
+                        ),
+                      ),
+                      child: const Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Nguyên seal · Chưa khui hộp',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.check_circle,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    GridView.count(
+                      crossAxisCount: 2,
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisSpacing: 8,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: 3.4,
+                      children: [
+                        for (final (code, label) in _usedGrades)
+                          _optionButton(
+                            label: label,
+                            selected: _conditionGrade == code,
+                            onTap: disabled
+                                ? null
+                                : () {
+                                    setState(() {
+                                      _conditionGrade = code;
+                                    });
+                                  },
+                          ),
+                      ],
+                    ),
+                  const SizedBox(height: 14),
+                  _fieldLabel('Bảo hành'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _optionButton(
+                          label: 'Không',
+                          selected: _warrantyType == 'NONE',
+                          onTap: disabled
+                              ? null
+                              : () => _setWarrantyType('NONE'),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: _optionButton(
+                          label: 'Hãng',
+                          selected: _warrantyType == 'MANUFACTURER',
+                          onTap: disabled
+                              ? null
+                              : () => _setWarrantyType('MANUFACTURER'),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: _optionButton(
+                          label: 'Cửa hàng',
+                          selected: _warrantyType == 'SHOP',
+                          onTap: disabled
+                              ? null
+                              : () => _setWarrantyType('SHOP'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_warrantyType != 'NONE') ...[
+                    const SizedBox(height: 14),
+                    _fieldLabel('Bảo hành đến ngày (tùy chọn)'),
+                    InkWell(
+                      onTap: disabled ? null : _pickWarrantyDate,
+                      borderRadius: AppRadius.inputBorder,
+                      child: InputDecorator(
+                        decoration: InputDecoration(
+                          prefixIcon: const Icon(Icons.calendar_today_outlined),
+                          suffixIcon: _warrantyUntil != null && !disabled
+                              ? IconButton(
+                                  tooltip: 'Xóa ngày',
+                                  onPressed: () {
+                                    setState(() {
+                                      _warrantyUntil = null;
+                                    });
+                                  },
+                                  icon: const Icon(Icons.close, size: 18),
+                                )
+                              : const Icon(Icons.expand_more),
+                        ),
+                        child: Text(
+                          _warrantyUntil != null
+                              ? formatIsoDateOnly(_warrantyUntil)
+                              : 'Chọn ngày hết hạn bảo hành',
+                          style: AppTheme.tabularStyle(
+                            fontSize: 14,
+                            fontWeight: _warrantyUntil != null
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                            color: _warrantyUntil != null
+                                ? AppColors.textPrimary
+                                : AppColors.textMuted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Divider(height: 1),
+                  ),
+                  _field(
+                    label: 'Phụ kiện đi kèm (tùy chọn)',
+                    hint: 'VD: Củ sạc, cáp, hộp... (để trống nếu không có)',
+                    controller: _includedAccessories,
+                    maxLength: 500,
+                    requiredField: false,
+                    bottomSpacing: 8,
+                  ),
+                  const Divider(height: 16),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Sản phẩm có lỗi / trầy xước',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              'Mô tả trung thực giúp hạn chế trả hàng',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: _hasDefects,
+                        onChanged: disabled
+                            ? null
+                            : (val) {
+                                setState(() {
+                                  _hasDefects = val;
+                                  if (!val) {
+                                    _knownDefects.clear();
+                                  }
+                                });
+                              },
+                      ),
+                    ],
+                  ),
+                  if (_hasDefects) ...[
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      controller: _knownDefects,
+                      enabled: !disabled,
+                      maxLength: 500,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        hintText: 'Nêu rõ vết trầy xước hoặc lỗi chức năng...',
+                        alignLabelWithHint: true,
+                      ),
+                      validator: (value) {
+                        if (_hasDefects && (value?.trim().isEmpty ?? true)) {
+                          return 'Vui lòng mô tả lỗi / trầy xước của sản phẩm.';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Khối 5: Địa điểm TP.HCM
+            RevoSectionCard(
+              title: 'Khu vực bán hàng',
+              icon: Icons.location_on_outlined,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   _fieldLabel('Tỉnh / Thành phố'),
                   InputDecorator(
                     decoration: const InputDecoration(
@@ -1187,20 +1741,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                       }
                       return null;
                     },
-                  ),
-                  const SizedBox(height: 14),
-                  _fieldLabel('Địa chỉ chi tiết (số nhà, tên đường)'),
-                  TextFormField(
-                    controller: _addressLine,
-                    enabled: !disabled,
-                    maxLength: 255,
-                    maxLines: 1,
-                    textAlignVertical: TextAlignVertical.center,
-                    decoration: const InputDecoration(
-                      hintText: 'VD: 142 Điện Biên Phủ',
-                      prefixIcon: Icon(Icons.home_outlined),
-                      counterText: '',
-                    ),
                   ),
                 ],
               ),

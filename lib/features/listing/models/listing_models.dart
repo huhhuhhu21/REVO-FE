@@ -7,7 +7,7 @@ class ProductCategory {
 
   factory ProductCategory.fromJson(Map<String, dynamic> json) {
     return ProductCategory(
-      id: json['id'] as int,
+      id: (json['id'] as num).toInt(),
       name: json['name'] as String,
       status: json['status'] as String?,
     );
@@ -27,9 +27,9 @@ class ListingImage {
 
   factory ListingImage.fromJson(Map<String, dynamic> json) {
     return ListingImage(
-      id: json['id'] as int,
+      id: (json['id'] as num).toInt(),
       url: json['url'] as String,
-      sortOrder: json['sortOrder'] as int,
+      sortOrder: (json['sortOrder'] as num).toInt(),
     );
   }
 }
@@ -121,6 +121,7 @@ class ListingSeller {
   final String? avatarUrl;
   final String? joinedAt;
   final UserReputation? reputation;
+  final SellerReputation? sellerReputation;
 
   const ListingSeller({
     required this.id,
@@ -128,19 +129,78 @@ class ListingSeller {
     this.avatarUrl,
     this.joinedAt,
     this.reputation,
+    this.sellerReputation,
   });
 
+  SellerReputation? get effectiveSellerReputation =>
+      sellerReputation ?? reputation?.seller;
+
   factory ListingSeller.fromJson(Map<String, dynamic> json) {
+    final rawRep = json['reputation'];
+    UserReputation? userRep;
+    SellerReputation? directSellerRep;
+
+    if (rawRep is Map<String, dynamic>) {
+      if (rawRep.containsKey('seller') || rawRep.containsKey('buyer')) {
+        userRep = UserReputation.fromJson(rawRep);
+        directSellerRep = userRep.seller;
+      } else if (rawRep.containsKey('completedSalesCount') ||
+          rawRep.containsKey('fulfillmentRate')) {
+        directSellerRep = SellerReputation.fromJson(rawRep);
+      }
+    }
+
     return ListingSeller(
       id: (json['id'] as num).toInt(),
       fullName: json['fullName'] as String,
       avatarUrl: json['avatarUrl'] as String?,
       joinedAt: json['joinedAt'] as String?,
-      reputation: json['reputation'] is Map<String, dynamic>
-          ? UserReputation.fromJson(json['reputation'] as Map<String, dynamic>)
-          : null,
+      reputation: userRep,
+      sellerReputation: directSellerRep,
     );
   }
+}
+
+String conditionGradeLabel(String? grade) {
+  return switch (grade?.trim().toUpperCase()) {
+    'UNOPENED' => 'Nguyên seal',
+    'LIKE_NEW' => 'Như mới',
+    'GOOD' => 'Tốt',
+    'FAIR' => 'Khá',
+    'HEAVILY_USED' => 'Đã dùng nhiều',
+    null || '' => 'Chưa rõ',
+    _ => grade!,
+  };
+}
+
+String conditionGradeLongLabel(String? grade) {
+  return switch (grade?.trim().toUpperCase()) {
+    'UNOPENED' => 'Nguyên seal · Chưa khui hộp',
+    'LIKE_NEW' => 'Như mới (95–99%)',
+    'GOOD' => 'Tốt',
+    'FAIR' => 'Khá',
+    'HEAVILY_USED' => 'Đã dùng nhiều',
+    null || '' => 'Chưa cập nhật',
+    _ => grade!,
+  };
+}
+
+String warrantyTypeLabel(String? type) {
+  return switch (type?.trim().toUpperCase()) {
+    'NONE' => 'Không bảo hành',
+    'MANUFACTURER' => 'Bảo hành hãng',
+    'SHOP' => 'Bảo hành cửa hàng',
+    null || '' => 'Không bảo hành',
+    _ => type!,
+  };
+}
+
+String formatIsoDateOnly(String? value) {
+  if (value == null || value.trim().isEmpty) return '—';
+  final parsed = DateTime.tryParse(value.trim());
+  if (parsed == null) return value;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(parsed.day)}/${two(parsed.month)}/${parsed.year}';
 }
 
 class Listing {
@@ -149,6 +209,14 @@ class Listing {
   final String? description;
   final int listedPrice;
   final String itemCondition;
+  final String? conditionGrade;
+  final String? brand;
+  final String warrantyType;
+  final String? warrantyUntil;
+  final String? includedAccessories;
+  final bool hasDefects;
+  final String? knownDefects;
+  final bool allowNegotiation;
   final ProductCategory category;
   final String province;
   final String ward;
@@ -156,6 +224,10 @@ class Listing {
   final String? thumbnailUrl;
   final ListingSeller? seller;
   final List<ListingImage> images;
+  final String? videoUrl;
+  final bool hasVideo;
+  final String? createdAt;
+  final String? updatedAt;
 
   final bool isAdminHidden;
   final bool canEdit;
@@ -171,6 +243,14 @@ class Listing {
     this.description,
     required this.listedPrice,
     required this.itemCondition,
+    this.conditionGrade,
+    this.brand,
+    this.warrantyType = 'NONE',
+    this.warrantyUntil,
+    this.includedAccessories,
+    this.hasDefects = false,
+    this.knownDefects,
+    this.allowNegotiation = true,
     required this.category,
     required this.province,
     required this.ward,
@@ -178,6 +258,10 @@ class Listing {
     this.thumbnailUrl,
     this.seller,
     this.images = const [],
+    this.videoUrl,
+    this.hasVideo = false,
+    this.createdAt,
+    this.updatedAt,
     this.isAdminHidden = false,
     this.canEdit = false,
     this.canHide = false,
@@ -190,7 +274,15 @@ class Listing {
   String get conditionLabel =>
       itemCondition == 'NEW' ? 'Mới' : 'Đã qua sử dụng';
 
+  String get conditionGradeShortLabel {
+    if (conditionGrade != null && conditionGrade!.trim().isNotEmpty) {
+      return conditionGradeLabel(conditionGrade);
+    }
+    return conditionLabel;
+  }
+
   String get statusLabel {
+    if (isAdminHidden) return 'Quản trị đã ẩn';
     switch (status) {
       case 'AVAILABLE':
         return 'Đang bán';
@@ -199,7 +291,7 @@ class Listing {
       case 'HIDDEN':
         return 'Đã ẩn';
       case 'SOLD':
-        return 'Đã bán';
+        return 'Đã bán / Đóng';
       default:
         return status;
     }
@@ -210,6 +302,9 @@ class Listing {
   String? get coverUrl =>
       thumbnailUrl ?? (images.isEmpty ? null : images.first.url);
 
+  bool get hasVideoMedia =>
+      hasVideo || (videoUrl != null && videoUrl!.trim().isNotEmpty);
+
   factory Listing.fromJson(Map<String, dynamic> json) {
     final images =
         (json['images'] as List? ?? [])
@@ -217,12 +312,22 @@ class Listing {
             .toList()
           ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
+    final videoUrl = json['videoUrl'] as String?;
+
     return Listing(
-      id: json['id'] as int,
+      id: (json['id'] as num).toInt(),
       title: json['title'] as String,
       description: json['description'] as String?,
-      listedPrice: json['listedPrice'] as int,
+      listedPrice: (json['listedPrice'] as num).toInt(),
       itemCondition: json['itemCondition'] as String,
+      conditionGrade: json['conditionGrade'] as String?,
+      brand: json['brand'] as String?,
+      warrantyType: json['warrantyType'] as String? ?? 'NONE',
+      warrantyUntil: json['warrantyUntil'] as String?,
+      includedAccessories: json['includedAccessories'] as String?,
+      hasDefects: json['hasDefects'] == true,
+      knownDefects: json['knownDefects'] as String?,
+      allowNegotiation: json['allowNegotiation'] != false,
       category: ProductCategory.fromJson(
         json['category'] as Map<String, dynamic>,
       ),
@@ -234,6 +339,12 @@ class Listing {
           ? null
           : ListingSeller.fromJson(json['seller'] as Map<String, dynamic>),
       images: images,
+      videoUrl: videoUrl,
+      hasVideo:
+          json['hasVideo'] == true ||
+          (videoUrl != null && videoUrl.trim().isNotEmpty),
+      createdAt: json['createdAt'] as String?,
+      updatedAt: json['updatedAt'] as String?,
       isAdminHidden: json['isAdminHidden'] == true,
       canEdit: json['canEdit'] == true,
       canHide: json['canHide'] == true,
@@ -263,9 +374,9 @@ class ListingPage {
       items: (json['items'] as List)
           .map((item) => Listing.fromJson(item as Map<String, dynamic>))
           .toList(),
-      page: json['page'] as int,
-      hasNext: json['hasNext'] as bool,
-      totalElements: json['totalElements'] as int,
+      page: (json['page'] as num).toInt(),
+      hasNext: json['hasNext'] == true,
+      totalElements: (json['totalElements'] as num).toInt(),
     );
   }
 }
@@ -298,6 +409,14 @@ class ListingSuggestion {
   final ProductCategory? suggestedCategory;
   final int? listedPrice;
   final String? itemCondition;
+  final String? conditionGrade;
+  final String? brand;
+  final String? warrantyType;
+  final String? warrantyUntil;
+  final String? includedAccessories;
+  final bool? hasDefects;
+  final String? knownDefects;
+  final bool? allowNegotiation;
   final List<String> warnings;
 
   const ListingSuggestion({
@@ -305,6 +424,14 @@ class ListingSuggestion {
     this.suggestedCategory,
     this.listedPrice,
     this.itemCondition,
+    this.conditionGrade,
+    this.brand,
+    this.warrantyType,
+    this.warrantyUntil,
+    this.includedAccessories,
+    this.hasDefects,
+    this.knownDefects,
+    this.allowNegotiation,
     this.warnings = const [],
   });
 
@@ -316,8 +443,16 @@ class ListingSuggestion {
           : ProductCategory.fromJson(
               json['suggestedCategory'] as Map<String, dynamic>,
             ),
-      listedPrice: json['listedPrice'] as int?,
+      listedPrice: (json['listedPrice'] as num?)?.toInt(),
       itemCondition: json['itemCondition'] as String?,
+      conditionGrade: json['conditionGrade'] as String?,
+      brand: json['brand'] as String?,
+      warrantyType: json['warrantyType'] as String?,
+      warrantyUntil: json['warrantyUntil'] as String?,
+      includedAccessories: json['includedAccessories'] as String?,
+      hasDefects: json['hasDefects'] as bool?,
+      knownDefects: json['knownDefects'] as String?,
+      allowNegotiation: json['allowNegotiation'] as bool?,
       warnings: List<String>.from(json['warnings'] as List? ?? []),
     );
   }

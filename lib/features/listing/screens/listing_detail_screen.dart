@@ -8,7 +8,9 @@ import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/report_form_bottom_sheet.dart';
 import '../../../shared/widgets/reputation_widgets.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../chat/screens/chat_room_screen.dart';
@@ -39,7 +41,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
   bool _notFound = false;
 
   String? _error;
-  int _imageIndex = 0;
+  int _mediaIndex = 0;
 
   @override
   void initState() {
@@ -65,7 +67,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       ListingSeller? sellerProfile = result.seller;
       if (!isOwner &&
           sellerProfile != null &&
-          sellerProfile.reputation == null) {
+          sellerProfile.effectiveSellerReputation == null) {
         try {
           sellerProfile = await _service.getSeller(sellerProfile.id);
         } catch (_) {
@@ -78,7 +80,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       setState(() {
         _listing = result;
         _sellerProfile = sellerProfile;
-        _imageIndex = 0;
+        _mediaIndex = 0;
       });
     } catch (e) {
       if (!mounted) return;
@@ -160,23 +162,64 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       return;
     }
 
-    final requestId = await Navigator.of(context).push<int>(
+    final submitResult = await Navigator.of(context).push<PurchaseSubmitResult>(
       MaterialPageRoute(builder: (_) => PurchaseFormScreen(listing: listing)),
     );
 
     if (!mounted) return;
 
-    if (requestId != null) {
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) =>
-              TransactionDetailScreen(id: requestId, isOrder: false),
-        ),
-      );
+    if (submitResult != null) {
+      if (submitResult.orderId != null) {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TransactionDetailScreen(
+              id: submitResult.orderId!,
+              isOrder: true,
+            ),
+          ),
+        );
+      } else {
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => TransactionDetailScreen(
+              id: submitResult.requestId,
+              isOrder: false,
+            ),
+          ),
+        );
+      }
     }
 
     if (mounted) {
       await _load();
+    }
+  }
+
+  Future<void> _reportSeller(ListingSeller seller) async {
+    if (_busy) return;
+    final ok = await _ensureLoggedIn();
+    if (!ok || !mounted) return;
+
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null ||
+        currentUser.isAdmin ||
+        currentUser.status != 'ACTIVE' ||
+        !currentUser.emailVerified ||
+        currentUser.id == seller.id) {
+      return;
+    }
+
+    final submitted = await ReportFormBottomSheet.show(
+      context,
+      reportType: 'USER_REPORT',
+      reportedUserId: seller.id,
+      reportedUserName: seller.fullName,
+    );
+
+    if (submitted == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã gửi báo cáo người dùng thành công.')),
+      );
     }
   }
 
@@ -199,8 +242,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
     final title = switch (action) {
       'hide' => 'Ẩn bài đăng',
-      'restore' => 'Khôi phục bài đăng',
-      'mark_sold' => 'Đánh dấu đã bán',
+      'restore' => 'Mở bán lại',
+      'mark_sold' => 'Đóng tin (không còn sẵn có)',
       'delete' => 'Xóa bài đăng',
       _ => '',
     };
@@ -209,8 +252,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       'hide' => 'Bài đăng sẽ không còn hiển thị công khai.',
       'restore' => 'Bài đăng sẽ được mở bán trở lại.',
       'mark_sold' =>
-        'Bài đăng sẽ chuyển sang trạng thái Đã bán. '
-            'Tất cả yêu cầu mua đang chờ xác nhận (PENDING) sẽ tự động kết thúc.',
+        'Đóng tin khi sản phẩm không còn sẵn có. Tất cả yêu cầu mua đang chờ (PENDING) sẽ tự động kết thúc. Thao tác này không cộng vào điểm uy tín bán hàng.',
       'delete' => 'Bài đăng sẽ bị xóa khỏi danh sách quản lý.',
       _ => '',
     };
@@ -221,8 +263,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       message: message,
       confirmText: switch (action) {
         'hide' => 'Ẩn bài',
-        'restore' => 'Khôi phục',
-        'mark_sold' => 'Đánh dấu đã bán',
+        'restore' => 'Mở bán lại',
+        'mark_sold' => 'Đóng tin',
         _ => 'Xóa bài',
       },
       destructive: action == 'delete',
@@ -256,7 +298,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
       setState(() {
         _listing = result;
-        _imageIndex = 0;
+        _mediaIndex = 0;
       });
 
       ScaffoldMessenger.of(
@@ -359,35 +401,139 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
+  void _openVideo(Listing listing) {
+    final url = listing.videoUrl;
+    if (url == null || url.trim().isEmpty) return;
+    VideoPlayerDialog.show(context, title: listing.title, videoUrl: url);
+  }
+
   Widget _gallery(Listing listing) {
-    final total = listing.images.length;
+    final hasVideo =
+        listing.videoUrl != null && listing.videoUrl!.trim().isNotEmpty;
+    final imageCount = listing.images.length;
+    final totalSlides = imageCount + (hasVideo ? 1 : 0);
 
     return Container(
-      height: 270,
+      height: 274,
       decoration: const BoxDecoration(
         color: AppColors.primarySoft,
         border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
       ),
-      child: total == 0
+      child: totalSlides == 0
           ? ListingPhoto(url: listing.coverUrl)
           : Stack(
               fit: StackFit.expand,
               children: [
                 PageView.builder(
-                  key: ValueKey(listing.images.map((image) => image.url).join()),
-                  itemCount: total,
+                  key: ValueKey(
+                    '${listing.images.map((i) => i.url).join()}|${listing.videoUrl ?? ''}',
+                  ),
+                  itemCount: totalSlides,
                   onPageChanged: (index) {
                     setState(() {
-                      _imageIndex = index;
+                      _mediaIndex = index;
                     });
                   },
                   itemBuilder: (_, index) {
-                    return ListingPhoto(
-                      url: listing.images[index].url,
-                      fit: BoxFit.contain,
+                    if (index < imageCount) {
+                      return ListingPhoto(
+                        url: listing.images[index].url,
+                        fit: BoxFit.contain,
+                      );
+                    }
+                    // Slide video cuối cùng
+                    return GestureDetector(
+                      onTap: () => _openVideo(listing),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (listing.coverUrl != null)
+                            Opacity(
+                              opacity: 0.35,
+                              child: ListingPhoto(
+                                url: listing.coverUrl,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          else
+                            const ColoredBox(color: Color(0xFF14211C)),
+                          const ColoredBox(color: Color(0x660F1915)),
+                          Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 60,
+                                  height: 60,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.white,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.play_arrow_rounded,
+                                    size: 36,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  'Chạm để phát video sản phẩm',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     );
                   },
                 ),
+                if (hasVideo && _mediaIndex < imageCount)
+                  Positioned(
+                    left: 14,
+                    bottom: 12,
+                    child: Material(
+                      color: AppColors.primary,
+                      borderRadius: AppRadius.pillBorder,
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => _openVideo(listing),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.play_circle_fill,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 5),
+                              Text(
+                                'Xem video',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 Positioned(
                   right: 14,
                   bottom: 12,
@@ -401,7 +547,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       borderRadius: AppRadius.pillBorder,
                     ),
                     child: Text(
-                      '${_imageIndex + 1}/$total',
+                      hasVideo && _mediaIndex == imageCount
+                          ? 'Video'
+                          : '${_mediaIndex + 1}/$totalSlides',
                       style: AppTheme.tabularStyle(
                         color: Colors.white,
                         fontSize: 11.5,
@@ -415,45 +563,173 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     );
   }
 
+  Widget _specRow(String label, String value, {Color? valueColor}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 5,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 6,
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: AppTheme.tabularStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: valueColor ?? AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _specsCard(Listing listing) {
+    final warrantyDisplay = listing.warrantyType == 'NONE'
+        ? warrantyTypeLabel('NONE')
+        : listing.warrantyUntil != null &&
+              listing.warrantyUntil!.trim().isNotEmpty
+        ? '${warrantyTypeLabel(listing.warrantyType)} (đến ${formatIsoDateOnly(listing.warrantyUntil)})'
+        : warrantyTypeLabel(listing.warrantyType);
+
+    return RevoSectionCard(
+      title: 'Thông số & tình trạng',
+      icon: Icons.fact_check_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _specRow('Phân loại', listing.conditionLabel),
+          _specRow(
+            'Mức độ mới',
+            conditionGradeLongLabel(listing.conditionGrade),
+          ),
+          _specRow(
+            'Thương hiệu',
+            (listing.brand != null && listing.brand!.trim().isNotEmpty)
+                ? listing.brand!.trim()
+                : 'Không rõ',
+          ),
+          _specRow('Danh mục', listing.category.name),
+          _specRow('Bảo hành', warrantyDisplay),
+          if (listing.warrantyType != 'NONE' &&
+              listing.warrantyUntil != null &&
+              listing.warrantyUntil!.trim().isNotEmpty)
+            _specRow(
+              'Hạn bảo hành',
+              formatIsoDateOnly(listing.warrantyUntil),
+            ),
+          _specRow(
+            'Phụ kiện đi kèm',
+            (listing.includedAccessories != null &&
+                    listing.includedAccessories!.trim().isNotEmpty)
+                ? listing.includedAccessories!.trim()
+                : 'Không có',
+          ),
+          _specRow(
+            'Thương lượng giá',
+            listing.allowNegotiation
+                ? 'Cho phép trả giá'
+                : 'Giá cố định (không trả giá)',
+            valueColor: listing.allowNegotiation
+                ? AppColors.primary
+                : AppColors.textPrimary,
+          ),
+          _specRow(
+            'Lỗi / trầy xước',
+            listing.hasDefects ? 'Có mô tả bên dưới' : 'Không có lỗi',
+            valueColor: listing.hasDefects
+                ? AppColors.warningText
+                : AppColors.successText,
+          ),
+          if (listing.hasDefects &&
+              listing.knownDefects != null &&
+              listing.knownDefects!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.warningBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.warningBorder),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    size: 16,
+                    color: AppColors.warningText,
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      listing.knownDefects!.trim(),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.warningText,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _sellerCard(ListingSeller seller, bool isOwner) {
-    final reputation = isOwner ? null : seller.reputation;
-    final sellerDenom = reputation?.seller.denominator ?? 0;
-    final buyerDenom = reputation?.buyer.denominator ?? 0;
-    final sellerTier = reputation == null
+    final currentUser = context.watch<AuthProvider>().user;
+    final canReportSeller =
+        !isOwner &&
+        currentUser != null &&
+        !currentUser.isAdmin &&
+        currentUser.status == 'ACTIVE' &&
+        currentUser.emailVerified;
+
+    final fullRep = isOwner ? null : seller.reputation;
+    final sellerRep = isOwner ? null : seller.effectiveSellerReputation;
+    final sellerDenom = sellerRep?.denominator ?? 0;
+    final sellerTier = sellerRep == null
         ? null
         : resolveRoleTier(
-            reputation.seller.fulfillmentRate,
+            sellerRep.fulfillmentRate,
             sellerDenom,
             roleLabel: 'bán',
           );
 
     Widget? alert;
-    if (reputation != null && sellerTier != null) {
+    if (sellerRep != null && sellerTier != null) {
       if (sellerTier.tone == StatusTone.danger) {
         alert = ReputationAlertBanner(
           tone: StatusTone.danger,
           icon: Icons.warning_amber_rounded,
           message:
               'Người bán có tỷ lệ hoàn trả hoặc hủy đơn cao '
-              '(${reputation.seller.returnedSalesCount} trả hàng, '
-              '${reputation.seller.sellerFaultCanceledCount} hủy lỗi bán). '
+              '(${sellerRep.returnedSalesCount} trả hàng, '
+              '${sellerRep.sellerFaultCanceledCount} hủy lỗi bán). '
               'Hãy kiểm tra kỹ thông tin sản phẩm trước khi đặt.',
         );
-      } else if (sellerDenom == 0 && buyerDenom == 0) {
+      } else if (sellerDenom == 0) {
         alert = const ReputationAlertBanner(
           tone: StatusTone.neutral,
           icon: Icons.info_outline,
-          message: 'Tài khoản chưa có lịch sử giao dịch để tính tỷ lệ uy tín.',
-        );
-      } else if (sellerDenom < kMinReputationSampleOrders &&
-          reputation.buyer.completedPurchasesCount > 0) {
-        alert = ReputationAlertBanner(
-          tone: StatusTone.neutral,
-          icon: Icons.info_outline,
-          message:
-              'Tài khoản chủ yếu có lịch sử mua hàng '
-              '(${reputation.buyer.completedPurchasesCount} đơn mua), '
-              'mới có $sellerDenom đơn bán.',
+          message: 'Người bán chưa có lịch sử đơn bán để tính tỷ lệ uy tín.',
         );
       } else if (sellerDenom < kMinReputationSampleOrders) {
         alert = ReputationAlertBanner(
@@ -536,8 +812,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       isOwner
                           ? 'Bài đăng của bạn · Xem hồ sơ ›'
                           : seller.joinedAt != null
-                          ? 'Tham gia: ${seller.joinedAt!.split('T').first} · Xem hồ sơ ›'
-                          : 'Xem hồ sơ thành viên ›',
+                          ? 'Tham gia: ${formatIsoDateOnly(seller.joinedAt!.split('T').first)} · Hồ sơ công khai ›'
+                          : 'Xem hồ sơ công khai ›',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -570,13 +846,119 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 ),
             ],
           ),
-          if (reputation != null) ...[
-            ReputationMetricGrid(reputation: reputation),
+          if (fullRep != null) ...[
+            ReputationMetricGrid(reputation: fullRep),
             if (sellerDenom > 0) ...[
               const SizedBox(height: 10),
-              SellerReputationMiniRow(seller: reputation.seller),
+              SellerReputationMiniRow(seller: fullRep.seller),
             ],
-            if (alert != null) ...[const SizedBox(height: 10), alert],
+          ] else if (sellerRep != null) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceAlt,
+                      borderRadius: AppRadius.innerBorder,
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          formatReputationRate(sellerRep.fulfillmentRate),
+                          style: AppTheme.tabularStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Giao thành công ($sellerDenom đơn)',
+                          style: AppTheme.tabularStyle(
+                            fontSize: 10.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceAlt,
+                      borderRadius: AppRadius.innerBorder,
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '${sellerRep.completedSalesCount}',
+                          style: AppTheme.tabularStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Đơn bán hoàn thành',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (sellerDenom > 0) ...[
+              const SizedBox(height: 10),
+              SellerReputationMiniRow(seller: sellerRep),
+            ],
+          ],
+          if (alert != null) ...[const SizedBox(height: 10), alert],
+          if (canReportSeller) ...[
+            const Padding(
+              padding: EdgeInsets.only(top: 10, bottom: 8),
+              child: Divider(height: 1),
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.dangerText,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: _busy ? null : () => _reportSeller(seller),
+                icon: const Icon(Icons.flag_outlined, size: 16),
+                label: const Text(
+                  'Báo cáo người bán',
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
           ],
         ],
       ),
@@ -606,20 +988,28 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       runSpacing: 6,
                       children: [
                         StatusBadge.fromStatus(
-                          listing.status,
+                          listing.isAdminHidden
+                              ? 'ADMIN_HIDDEN'
+                              : listing.status,
                           label: listing.statusLabel,
                           showDot: false,
                         ),
                         StatusBadge(
-                          label: listing.conditionLabel,
+                          label: listing.conditionGradeShortLabel,
                           tone: StatusTone.neutral,
                           showDot: false,
                         ),
-                        if (listing.isAdminHidden)
-                          StatusBadge.fromStatus(
-                            'ADMIN_HIDDEN',
-                            label: 'ADMIN đã ẩn',
+                        if (!listing.allowNegotiation)
+                          const StatusBadge(
+                            label: 'Giá cố định',
+                            tone: StatusTone.neutral,
                             showDot: false,
+                          ),
+                        if (listing.hasVideoMedia)
+                          const StatusBadge(
+                            label: 'Có video',
+                            tone: StatusTone.info,
+                            icon: Icons.videocam_outlined,
                           ),
                       ],
                     ),
@@ -643,9 +1033,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
-                      'Giá niêm yết · Có thể đề xuất giá khi gửi yêu cầu mua',
-                      style: TextStyle(
+                    Text(
+                      listing.allowNegotiation
+                          ? 'Giá niêm yết · Hỗ trợ mua ngay VNPay hoặc đề xuất giá'
+                          : 'Giá cố định · Người bán chỉ chấp nhận mua đúng giá niêm yết',
+                      style: const TextStyle(
                         fontSize: 11.5,
                         color: AppColors.textMuted,
                       ),
@@ -677,6 +1069,21 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 ),
               ),
 
+              const SizedBox(height: 12),
+
+              // 8 thông số chi tiết sản phẩm
+              _specsCard(listing),
+
+              if (listing.videoUrl != null &&
+                  listing.videoUrl!.trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                VideoPreviewCard(
+                  videoUrl: listing.videoUrl!,
+                  label: 'Video sản phẩm',
+                  subtitle: 'Chạm để phát video thực tế (< 30 giây)',
+                ),
+              ],
+
               if (seller != null) ...[
                 const SizedBox(height: 12),
                 _sellerCard(seller, isOwner),
@@ -700,29 +1107,43 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 ),
               ),
 
-              if (isOwner && listing.lockReason != null) ...[
+              if (isOwner &&
+                  (listing.isAdminHidden || listing.lockReason != null)) ...[
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.warningBg,
+                    color: listing.isAdminHidden
+                        ? AppColors.dangerBg
+                        : AppColors.warningBg,
                     borderRadius: AppRadius.innerBorder,
-                    border: Border.all(color: AppColors.warningBorder),
+                    border: Border.all(
+                      color: listing.isAdminHidden
+                          ? AppColors.dangerBorder
+                          : AppColors.warningBorder,
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
-                        Icons.lock_outline,
+                      Icon(
+                        listing.isAdminHidden
+                            ? Icons.shield_outlined
+                            : Icons.lock_outline,
                         size: 18,
-                        color: AppColors.warningText,
+                        color: listing.isAdminHidden
+                            ? AppColors.dangerText
+                            : AppColors.warningText,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          listing.lockReason!,
-                          style: const TextStyle(
-                            color: AppColors.warningText,
+                          listing.lockReason ??
+                              'Quản trị viên đã ẩn bài đăng này. Không thể tự mở bán lại.',
+                          style: TextStyle(
+                            color: listing.isAdminHidden
+                                ? AppColors.dangerText
+                                : AppColors.warningText,
                             fontSize: 13,
                             height: 1.4,
                           ),
@@ -821,13 +1242,15 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
             ? FilledButton.icon(
                 onPressed: _busy ? null : _requestPurchase,
                 icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                label: const Text('Yêu cầu mua'),
+                label: Text(
+                  listing.allowNegotiation ? 'Đặt mua' : 'Mua ngay đúng giá',
+                ),
               )
             : null,
       );
     }
 
-    // 2. Góc nhìn chủ bài đăng (Sửa, Đánh dấu đã bán B12, Ẩn, Khôi phục, Xóa)
+    // 2. Góc nhìn chủ bài đăng (Sửa, Đóng tin B12, Ẩn, Mở bán lại nếu không ADMIN_HIDDEN, Xóa)
     final allOwnerActions =
         <({String key, String label, IconData icon, bool danger})>[
           if (listing.canEdit)
@@ -840,14 +1263,14 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           if (listing.canMarkSold)
             (
               key: 'mark_sold',
-              label: 'Đánh dấu đã bán',
-              icon: Icons.sell_outlined,
+              label: 'Đóng tin (không còn sẵn có)',
+              icon: Icons.block_outlined,
               danger: false,
             ),
-          if (listing.canRestore)
+          if (listing.canRestore && !listing.isAdminHidden)
             (
               key: 'restore',
-              label: 'Khôi phục bài đăng',
+              label: 'Mở bán lại',
               icon: Icons.visibility_outlined,
               danger: false,
             ),
@@ -877,7 +1300,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       }
     }
 
-    // Chỉ có 1 hành động (VD: bài SOLD chỉ còn Xóa)
     if (allOwnerActions.length == 1) {
       final only = allOwnerActions.first;
       return StickyBottomBar(
@@ -899,14 +1321,13 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       );
     }
 
-    // Có từ 2 hành động trở lên: Primary + Secondary + nút menu phụ (nếu còn)
     final primaryAct = allOwnerActions[0];
     final secondaryAct = allOwnerActions[1];
     final overflowActs = allOwnerActions.skip(2).toList();
 
     final secondaryShortLabel = switch (secondaryAct.key) {
-      'mark_sold' => 'Đã bán',
-      'restore' => 'Khôi phục',
+      'mark_sold' => 'Đóng tin',
+      'restore' => 'Mở bán lại',
       'hide' => 'Ẩn bài',
       'delete' => 'Xóa bài',
       _ => secondaryAct.label,

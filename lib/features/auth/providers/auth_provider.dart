@@ -295,6 +295,28 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Cập nhật cờ phoneVerified hoặc fullName trong session nội bộ sau khi A11/A13 thành công.
+  void updateSessionUser({bool? phoneVerified, String? fullName}) {
+    final current = _session;
+    if (current == null) return;
+    final user = current.user;
+    _session = AuthSession(
+      accessToken: current.accessToken,
+      refreshToken: current.refreshToken,
+      tokenType: current.tokenType,
+      expiresInSeconds: current.expiresInSeconds,
+      user: AuthUser(
+        id: user.id,
+        role: user.role,
+        status: user.status,
+        fullName: fullName ?? user.fullName,
+        emailVerified: user.emailVerified,
+        phoneVerified: phoneVerified ?? user.phoneVerified,
+      ),
+    );
+    notifyListeners();
+  }
+
   // Dùng khi người dùng không muốn khôi phục phiên cũ.
   Future<void> discardStoredSession() async {
     _isRestoring = true;

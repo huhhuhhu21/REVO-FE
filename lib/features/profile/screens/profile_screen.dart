@@ -14,6 +14,8 @@ import '../../report/screens/my_reports_screen.dart';
 import '../models/user_profile.dart';
 import '../services/profile_service.dart';
 import 'edit_profile_screen.dart';
+import 'phone_otp_screen.dart';
+import 'user_statistics_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final VoidCallback onChangePassword;
@@ -70,6 +72,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
 
       if (!mounted) return;
+
+      context.read<AuthProvider>().updateSessionUser(
+        phoneVerified: profile.phoneVerified,
+        fullName: profile.fullName,
+      );
 
       setState(() {
         _profile = profile;
@@ -147,6 +154,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Cập nhật thông tin thành công.')),
     );
+  }
+
+  Future<void> _openPhoneOtp(UserProfile profile) async {
+    final updated = await Navigator.of(context).push<UserProfile>(
+      MaterialPageRoute(
+        builder: (_) => PhoneOtpScreen(
+          initialPhone: profile.phone,
+          currentlyVerified: profile.phoneVerified,
+        ),
+      ),
+    );
+    if (updated == null || !mounted) return;
+
+    setState(() {
+      _profile = updated;
+      _errorMessage = null;
+    });
   }
 
   Future<void> _logout() async {
@@ -482,13 +506,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final rep = reputation!;
       final sellerDenom = rep.seller.denominator;
       final buyerDenom = rep.buyer.denominator;
-      final needsImprove =
-          (rep.seller.fulfillmentRate != null &&
-              rep.seller.fulfillmentRate! < kHighReputationThreshold) ||
-          (rep.buyer.receiveRate != null &&
-              rep.buyer.receiveRate! < kHighReputationThreshold) ||
-          rep.seller.returnedSalesCount > 0 ||
-          rep.buyer.buyerFaultCanceledCount > 0;
 
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -541,10 +558,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'Một số chức năng giao dịch không khả dụng.',
             ),
 
-          if (!profile.isAdmin && !profile.hasPhone)
-            _messageBox(
-              'Hãy cập nhật số điện thoại để có thể '
-              'sử dụng các chức năng giao dịch.',
+          if (!profile.isAdmin && !profile.phoneVerified)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.warningBg,
+                  borderRadius: AppRadius.innerBorder,
+                  border: Border.all(color: AppColors.warningBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.phone_locked_outlined,
+                          size: 18,
+                          color: AppColors.warningText,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Hãy xác minh số điện thoại qua OTP để đăng tin, đặt mua và phản hồi yêu cầu mua.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.warningText,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.icon(
+                        onPressed: auth.isLoading
+                            ? null
+                            : () => _openPhoneOtp(profile),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        icon: const Icon(Icons.sms_outlined, size: 17),
+                        label: const Text('Xác minh SĐT ngay'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
 
           ?reputationSection,
@@ -579,6 +644,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   value: profile.phone ?? 'Chưa cập nhật',
                   tabular: profile.phone != null,
                   muted: profile.phone == null,
+                  trailing: !profile.isAdmin
+                      ? StatusBadge(
+                          label: profile.phoneVerified
+                              ? 'Đã xác minh'
+                              : 'Chưa xác minh',
+                          tone: profile.phoneVerified
+                              ? StatusTone.success
+                              : StatusTone.warning,
+                          showDot: false,
+                        )
+                      : null,
                 ),
                 const Divider(height: 1),
                 _infoRow(
@@ -605,6 +681,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       : () => _openEditProfile(profile),
                 ),
                 if (!profile.isAdmin) ...[
+                  const Divider(height: 1),
+                  _actionRow(
+                    icon: Icons.sms_outlined,
+                    label: profile.phoneVerified
+                        ? 'Đổi số điện thoại (OTP)'
+                        : 'Xác minh số điện thoại (OTP)',
+                    onTap: auth.isLoading
+                        ? null
+                        : () => _openPhoneOtp(profile),
+                  ),
+                  const Divider(height: 1),
+                  _actionRow(
+                    icon: Icons.bar_chart_outlined,
+                    label: 'Thống kê cá nhân',
+                    onTap: auth.isLoading
+                        ? null
+                        : () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const UserStatisticsScreen(),
+                              ),
+                            );
+                          },
+                  ),
                   const Divider(height: 1),
                   _actionRow(
                     icon: Icons.flag_outlined,

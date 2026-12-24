@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../report/models/report_models.dart';
 import '../../report/services/report_service.dart';
 import '../../transaction/models/transaction_models.dart';
@@ -287,6 +288,15 @@ class AdminReportViewState extends State<AdminReportView> {
                   color: AppColors.textPrimary,
                   height: 1.4,
                 ),
+              ),
+            ],
+            if (report.evidenceVideoUrl != null &&
+                report.evidenceVideoUrl!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              VideoPreviewCard(
+                videoUrl: report.evidenceVideoUrl!,
+                label: 'Xem video bằng chứng',
+                compact: true,
               ),
             ],
             if (report.isResolved && report.resolutionAction != null) ...[

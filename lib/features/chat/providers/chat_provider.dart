@@ -665,6 +665,18 @@ class ChatProvider extends ChangeNotifier with WidgetsBindingObserver {
     } catch (e) {
       if (_disposed) return null;
 
+      final code = ApiError.code(e);
+      if (code == 'CONTACT_INFO_NOT_ALLOWED') {
+        if (conversationId != null) {
+          final room = _room(conversationId);
+          room.messages = room.messages
+              .where((m) => m.clientMessageId != optimistic.clientMessageId)
+              .toList();
+          _safeNotify();
+        }
+        rethrow;
+      }
+
       final errorText = ApiError.message(e);
       if (conversationId != null) {
         final room = _room(conversationId);

@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../transaction/models/transaction_models.dart';
 import '../models/report_models.dart';
@@ -346,6 +347,15 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                       ),
                     ),
                 ],
+              ),
+            ],
+            if (report.evidenceVideoUrl != null &&
+                report.evidenceVideoUrl!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              VideoPreviewCard(
+                videoUrl: report.evidenceVideoUrl!,
+                label: 'Video bằng chứng',
+                subtitle: 'Bấm để xem video đã đính kèm',
               ),
             ],
             if (report.isResolved) ...[

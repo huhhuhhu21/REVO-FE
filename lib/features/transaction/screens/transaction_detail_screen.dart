@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,7 +13,9 @@ import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../../shared/widgets/report_form_bottom_sheet.dart';
 import '../../../shared/widgets/reputation_widgets.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../chat/screens/chat_room_screen.dart';
 import '../../listing/models/listing_models.dart';
@@ -18,7 +23,6 @@ import '../../listing/screens/listing_detail_screen.dart';
 import '../../listing/screens/listing_list_screen.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../profile/services/profile_service.dart';
-import '../../report/screens/report_form_screen.dart';
 import '../models/transaction_models.dart';
 import '../services/listing_thumbnail_cache.dart';
 import '../services/transaction_service.dart';
@@ -141,7 +145,20 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       final sellerId = (record.object('seller')['id'] as num?)?.toInt();
       final counterpartyId = isBuyer ? sellerId : (isSeller ? buyerId : null);
 
-      if (counterpartyId != null) {
+      final embeddedBuyerRep = record.object('buyerReputation');
+      if (!widget.isOrder && isSeller && embeddedBuyerRep.isNotEmpty) {
+        final buyerRep = BuyerReputation.fromJson(embeddedBuyerRep);
+        _counterpartyReputation = UserReputation(
+          totalCompletedOrders: buyerRep.completedPurchasesCount,
+          seller: const SellerReputation(
+            completedSalesCount: 0,
+            returnedSalesCount: 0,
+            sellerFaultCanceledCount: 0,
+            fulfillmentRate: null,
+          ),
+          buyer: buyerRep,
+        );
+      } else if (counterpartyId != null) {
         try {
           final reputation = await _profileService.getUserReputation(
             counterpartyId,
@@ -249,21 +266,42 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
   }
 
-  void _openComplaint({
+  Future<void> _openComplaint({
     required int orderId,
     required int? counterpartyId,
     required String counterpartyName,
-  }) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ReportFormScreen(
-          reportType: 'ORDER_COMPLAINT',
-          orderId: orderId,
-          reportedUserId: counterpartyId,
-          reportedUserName: counterpartyName.isEmpty ? null : counterpartyName,
+  }) async {
+    await ReportFormBottomSheet.show(
+      context,
+      reportType: 'ORDER_COMPLAINT',
+      orderId: orderId,
+      reportedUserId: counterpartyId,
+      reportedUserName: counterpartyName.isEmpty ? null : counterpartyName,
+    );
+  }
+
+  Future<void> _openSellerReturnResponseSheet(TransactionRecord request) async {
+    if (_busy) return;
+    final submitted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppRadius.sheet),
         ),
       ),
+      builder: (_) => _SellerReturnResponseSheet(
+        orderId: widget.id,
+        returnRequest: request,
+        service: _service,
+      ),
     );
+    if (submitted == true && mounted) {
+      await _load();
+    }
   }
 
   // Xử lý thao tác có xác nhận.
@@ -1225,16 +1263,34 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
   Widget _deliveryCard(TransactionRecord record, {required bool isSeller}) {
     final delivery = record.deliveryContact;
-    final address = [
-      delivery['deliveryAddressLine'],
-      delivery['deliveryWard'],
-      delivery['deliveryProvince'],
+    final rawAddressLine = (delivery['deliveryAddressLine'] as String?)?.trim();
+    final ward = (delivery['deliveryWard'] as String?)?.trim();
+    final province = (delivery['deliveryProvince'] as String?)?.trim();
+
+    final areaText = [
+      ward,
+      province,
+    ].whereType<String>().where((value) => value.isNotEmpty).join(', ');
+
+    final fullAddress = [
+      if (!isSeller) rawAddressLine,
+      ward,
+      province,
     ].whereType<String>().where((value) => value.isNotEmpty).join(', ');
 
     return RevoSectionCard(
-      title: isSeller ? 'Địa chỉ giao hàng' : 'Địa chỉ nhận hàng',
+      title: isSeller ? 'Thông tin giao hàng' : 'Địa chỉ nhận hàng',
       icon: Icons.location_on_outlined,
+      trailing: isSeller
+          ? const StatusBadge(
+              label: 'Bảo mật',
+              tone: StatusTone.neutral,
+              showDot: false,
+              fontSize: 10.5,
+            )
+          : null,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _kvRow('Người nhận', delivery['recipientName'] as String?),
           _kvRow(
@@ -1242,21 +1298,59 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
             delivery['recipientPhone'] as String?,
             tabular: true,
           ),
-          _kvRow('Địa chỉ', address),
+          if (isSeller) ...[
+            _kvRow('Khu vực giao', areaText),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 15,
+                    color: AppColors.textSecondary,
+                  ),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'SĐT người nhận đã được che và địa chỉ chi tiết được ẩn để bảo vệ quyền riêng tư.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else
+            _kvRow('Địa chỉ', fullAddress),
         ],
       ),
     );
   }
 
-  Widget _purchaseReceiptCard(TransactionRecord record) {
+  Widget _purchaseReceiptCard(
+    TransactionRecord record, {
+    required bool isSeller,
+  }) {
     final offeredPrice = record.number('offeredPrice');
     final shippingFee = record.number('shippingFee');
     final totalAmount = record.number('totalAmount');
+    final estimatedFee = record.number('estimatedPlatformFeeAmount');
+    final estimatedPayout = record.number('estimatedSellerPayoutAmount');
     final method = record.text('paymentMethod');
     final isOnline = method == 'ONLINE';
 
     return RevoSectionCard(
-      title: 'Chi tiết yêu cầu mua',
+      title: isSeller ? 'Chi tiết đề nghị & dự tính nhận' : 'Chi tiết yêu cầu mua',
       icon: Icons.receipt_long_outlined,
       accentTop: true,
       trailing: StatusBadge(
@@ -1269,10 +1363,48 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         children: [
           if (offeredPrice != null)
             ReceiptRow(label: 'Giá đề xuất', value: formatPrice(offeredPrice)),
-          if (shippingFee != null)
+          if (!isSeller && shippingFee != null)
             ReceiptRow(label: 'Phí giao hàng', value: formatPrice(shippingFee)),
+          if (isSeller && estimatedFee != null)
+            ReceiptRow(
+              label: 'Phí sàn dự tính',
+              value: '−${formatPrice(estimatedFee)}',
+              valueColor: AppColors.dangerText,
+            ),
           const ReceiptDivider(),
-          if (totalAmount != null)
+          if (isSeller && estimatedPayout != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: AppRadius.innerBorder,
+                border: Border.all(color: AppColors.successBorder, width: 1.2),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Thực nhận dự tính',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    formatPrice(estimatedPayout),
+                    style: AppTheme.tabularStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (totalAmount != null)
             ReceiptRow(
               label: 'Tổng thanh toán',
               value: formatPrice(totalAmount),
@@ -1643,8 +1775,54 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
   }
 
-  Widget _returnInfoCard(TransactionRecord request) {
+  Widget _evidenceGallery(List<String> images) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final url in images)
+          InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () {
+              showDialog<void>(
+                context: context,
+                useRootNavigator: false,
+                builder: (dialogContext) {
+                  return Dialog(
+                    child: SizedBox(
+                      height: 360,
+                      child: InteractiveViewer(
+                        child: ListingPhoto(url: url, fit: BoxFit.contain),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 82,
+                height: 82,
+                child: ListingPhoto(url: url),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _returnInfoCard(
+    TransactionRecord request, {
+    required bool isSeller,
+  }) {
     final images = request.strings('evidenceImages');
+    final evidenceVideoUrl = request.text('evidenceVideoUrl');
+    final sellerAction = request.text('sellerResponseAction');
+    final sellerResponse = request.text('sellerResponse');
+    final sellerEvidenceImages = request.strings('sellerEvidenceImages');
+    final sellerEvidenceVideoUrl = request.text('sellerEvidenceVideoUrl');
+    final canSellerRespond = isSeller && request.flag('canSellerRespond');
 
     return RevoSectionCard(
       title: 'Yêu cầu trả hàng',
@@ -1657,63 +1835,143 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _kvRow('Mã yêu cầu', '#${request.id}', tabular: true),
-          _kvRow('Lý do', request.text('reason')),
+          _kvRow('Lý do người mua', request.text('reason')),
           _dateRow(request, 'createdAt', 'Ngày yêu cầu'),
-          _dateRow(request, 'processedAt', 'Ngày xử lý'),
+          if (request.status == 'PENDING_SELLER_RESPONSE')
+            _dateRow(request, 'sellerResponseDeadline', 'Hạn phản hồi (24h)'),
+          _dateRow(request, 'processedAt', 'Ngày duyệt'),
           _kvRow('Phản hồi ADMIN', request.text('adminReason')),
-          _dateRow(request, 'returnDeadline', 'Hạn bàn giao'),
-          _dateRow(request, 'handedOverAt', 'Đã bàn giao'),
-          _dateRow(request, 'returnedAt', 'Đã chuyển hoàn'),
-          if (images.isNotEmpty) ...[
+          _dateRow(request, 'returnDeadline', 'Hạn bàn giao trả'),
+          _dateRow(request, 'handedOverAt', 'Đã bàn giao trả'),
+          _dateRow(request, 'returnedAt', 'Đã hoàn tất trả hàng'),
+
+          if (images.isNotEmpty ||
+              (evidenceVideoUrl != null && evidenceVideoUrl.isNotEmpty)) ...[
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 10),
               child: Divider(height: 1),
             ),
             const Text(
-              'Ảnh bằng chứng',
+              'Bằng chứng của người mua',
               style: TextStyle(
                 fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
               ),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            if (images.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _evidenceGallery(images),
+            ],
+            if (evidenceVideoUrl != null && evidenceVideoUrl.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              VideoPreviewCard(
+                videoUrl: evidenceVideoUrl,
+                label: 'Video bằng chứng người mua',
+                subtitle: 'Bấm để phát video (Presigned URL 30 phút)',
+              ),
+            ],
+          ],
+
+          if (sellerAction != null && sellerAction.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 10),
+              child: Divider(height: 1),
+            ),
+            Row(
               children: [
-                for (final url in images)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(10),
-                    onTap: () {
-                      showDialog<void>(
-                        context: context,
-                        useRootNavigator: false,
-                        builder: (dialogContext) {
-                          return Dialog(
-                            child: SizedBox(
-                              height: 360,
-                              child: InteractiveViewer(
-                                child: ListingPhoto(
-                                  url: url,
-                                  fit: BoxFit.contain,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: SizedBox(
-                        width: 82,
-                        height: 82,
-                        child: ListingPhoto(url: url),
-                      ),
+                const Expanded(
+                  child: Text(
+                    'Phản hồi của người bán',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
                     ),
                   ),
+                ),
+                StatusBadge(
+                  label: sellerAction == 'AGREE'
+                      ? 'Đồng ý nhận lại'
+                      : 'Phản biện (chuyển ADMIN)',
+                  tone: sellerAction == 'AGREE'
+                      ? StatusTone.success
+                      : StatusTone.warning,
+                  showDot: false,
+                  fontSize: 10.5,
+                ),
               ],
+            ),
+            const SizedBox(height: 6),
+            _dateRow(request, 'sellerRespondedAt', 'Thời điểm phản hồi'),
+            if (sellerResponse != null && sellerResponse.trim().isNotEmpty)
+              _kvRow('Nội dung', sellerResponse),
+            if (sellerEvidenceImages.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _evidenceGallery(sellerEvidenceImages),
+            ],
+            if (sellerEvidenceVideoUrl != null &&
+                sellerEvidenceVideoUrl.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              VideoPreviewCard(
+                videoUrl: sellerEvidenceVideoUrl,
+                label: 'Video phản biện người bán',
+                subtitle: 'Bấm để phát video',
+              ),
+            ],
+          ],
+
+          if (canSellerRespond) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.warningBg,
+                borderRadius: AppRadius.innerBorder,
+                border: Border.all(color: AppColors.warningBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(
+                        Icons.schedule_outlined,
+                        size: 17,
+                        color: AppColors.warningText,
+                      ),
+                      SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Cần phản hồi trong 24 giờ',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.warningText,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Bạn có thể đồng ý nhận lại hàng hoặc gửi phản biện kèm bằng chứng để quản trị viên xét duyệt. Quá 24h hệ thống sẽ tự chuyển quản trị viên.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.warningText,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _openSellerReturnResponseSheet(request),
+                    icon: const Icon(Icons.reply_outlined, size: 18),
+                    label: const Text('Phản hồi yêu cầu trả hàng'),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -1926,14 +2184,18 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final canPay = record.flag('canPay');
     final canConfirm = record.flag('canConfirmCompletion');
     final canReturn = record.flag('canRequestReturn');
-    final canCancel = record.flag('canCancel');
+    final canCancel =
+        record.flag('canCancel') &&
+        !(isSeller && record.status == 'PENDING_PAYMENT');
+    final canSellerRespondReturn =
+        isSeller && (_returnRequest?.flag('canSellerRespond') ?? false);
     final canFileComplaint =
         currentUser != null &&
         !currentUser.isAdmin &&
         currentUser.emailVerified &&
         (isBuyer || isSeller);
 
-    // Các thao tác phụ ngoài nút chính (Thanh toán VNPay / Xác nhận hoàn thành)
+    // Các thao tác phụ ngoài nút chính (Thanh toán VNPay / Xác nhận hoàn thành / Phản hồi trả hàng)
     final secondaryActions =
         <({String label, IconData icon, bool danger, VoidCallback onTap})>[
           if (canReturn)
@@ -1973,8 +2235,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
             ),
         ];
 
-    // Có nút chính nổi bật (VNPay hoặc Xác nhận hoàn thành)
-    if (canPay || canConfirm) {
+    // Có nút chính nổi bật (VNPay, Xác nhận hoàn thành hoặc Phản hồi trả hàng 24h)
+    if (canPay || canConfirm || canSellerRespondReturn) {
       final primaryBtn = canPay
           ? FilledButton.icon(
               style: FilledButton.styleFrom(
@@ -1985,10 +2247,18 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
               label: const Text('Thanh toán VNPay'),
             )
-          : FilledButton.icon(
+          : canConfirm
+          ? FilledButton.icon(
               onPressed: _busy ? null : _confirmCompletion,
               icon: const Icon(Icons.check_circle_outline, size: 18),
               label: const Text('Xác nhận hoàn thành'),
+            )
+          : FilledButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => _openSellerReturnResponseSheet(_returnRequest!),
+              icon: const Icon(Icons.reply_outlined, size: 18),
+              label: const Text('Phản hồi trả hàng'),
             );
 
       return StickyBottomBar(
@@ -2151,7 +2421,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           if (widget.isOrder)
             isSeller ? _sellerSettlementCard(record) : _buyerPaymentCard(record)
           else
-            _purchaseReceiptCard(record),
+            _purchaseReceiptCard(record, isSeller: isSeller),
 
           if (widget.isOrder) ...[
             const SizedBox(height: 12),
@@ -2166,7 +2436,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
           if (widget.isOrder && _returnRequest != null) ...[
             const SizedBox(height: 12),
-            _returnInfoCard(_returnRequest!),
+            _returnInfoCard(_returnRequest!, isSeller: isSeller),
           ],
 
           if (widget.isOrder && _returnError != null) ...[
@@ -2260,6 +2530,464 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               : _content(record),
         ),
         bottomNavigationBar: _buildBottomBar(record),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet `D01b` cho người bán phản hồi yêu cầu trả hàng trong 24h (`AGREE` hoặc `DISPUTE`).
+class _SellerReturnResponseSheet extends StatefulWidget {
+  final int orderId;
+  final TransactionRecord returnRequest;
+  final TransactionService service;
+
+  const _SellerReturnResponseSheet({
+    required this.orderId,
+    required this.returnRequest,
+    required this.service,
+  });
+
+  @override
+  State<_SellerReturnResponseSheet> createState() =>
+      _SellerReturnResponseSheetState();
+}
+
+class _SellerReturnResponseSheetState
+    extends State<_SellerReturnResponseSheet> {
+  static const int _maxImages = 5;
+
+  final _picker = ImagePicker();
+  final _videoService = VideoMediaService();
+  final _responseController = TextEditingController();
+  final List<XFile> _images = [];
+
+  String _action = 'AGREE'; // 'AGREE' | 'DISPUTE'
+  SelectedVideoData? _video;
+  bool _busy = false;
+  String? _error;
+  String _progress = '';
+
+  @override
+  void dispose() {
+    _responseController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImages() async {
+    if (_busy || _images.length >= _maxImages) return;
+    try {
+      final selected = await _picker.pickMultiImage();
+      if (!mounted) return;
+      for (final file in selected) {
+        if (_images.length >= _maxImages) break;
+        final size = await file.length();
+        if (!mounted) return;
+        if (size <= 0 || size > 3 * 1024 * 1024) {
+          setState(() {
+            _error = 'Ảnh ${file.name} không hợp lệ hoặc vượt quá 3 MB.';
+          });
+          continue;
+        }
+        setState(() {
+          _images.add(file);
+          _error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _error = 'Không thể chọn ảnh. Vui lòng thử lại.';
+        });
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final text = _responseController.text.trim();
+    final isDispute = _action == 'DISPUTE';
+
+    if (isDispute && text.isEmpty) {
+      setState(() {
+        _error = 'Vui lòng nhập nội dung phản biện khi chuyển quản trị viên.';
+      });
+      return;
+    }
+    if (text.length > 2000) {
+      setState(() {
+        _error = 'Nội dung phản hồi không được vượt quá 2.000 ký tự.';
+      });
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _progress = isDispute && _images.isNotEmpty
+          ? 'Đang tải bằng chứng...'
+          : 'Đang gửi phản hồi...';
+    });
+
+    try {
+      final imageTokens = <String>[];
+      String? videoToken;
+
+      if (isDispute) {
+        for (int i = 0; i < _images.length; i++) {
+          if (!mounted) return;
+          setState(() {
+            _progress = 'Đang tải ảnh ${i + 1}/${_images.length}...';
+          });
+          final token = await widget.service.uploadReturnEvidence(_images[i]);
+          imageTokens.add(token);
+        }
+
+        if (_video != null) {
+          if (_video!.hasUploadToken) {
+            videoToken = _video!.ticket!.uploadToken;
+          } else if (_video!.localFile != null) {
+            if (!mounted) return;
+            setState(() {
+              _progress = 'Đang tải video phản biện...';
+            });
+            final ticket = await _videoService.uploadVideo(
+              _video!.localFile!,
+              purpose: VideoUploadPurpose.returnEvidenceVideo,
+            );
+            videoToken = ticket.uploadToken;
+          }
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _progress = 'Đang gửi phản hồi...';
+      });
+
+      await widget.service.respondReturnRequest(
+        orderId: widget.orderId,
+        action: _action,
+        responseText: text.isEmpty ? null : text,
+        imageTokens: isDispute ? imageTokens : const [],
+        evidenceVideoUploadToken: isDispute ? videoToken : null,
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isDispute
+                ? 'Đã gửi phản biện. Yêu cầu đã chuyển quản trị viên xét duyệt.'
+                : 'Đã đồng ý nhận lại hàng. Người mua có 48h để bàn giao hàng trả.',
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = VideoMediaService.friendlyErrorMessage(e);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _progress = '';
+        });
+      }
+    }
+  }
+
+  Widget _choiceCard({
+    required String value,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required StatusTone tone,
+  }) {
+    final selected = _action == value;
+    final palette = AppColors.paletteFor(tone);
+    return Material(
+      color: selected ? palette.background : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: selected ? palette.foreground : AppColors.border,
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _busy
+            ? null
+            : () {
+                setState(() {
+                  _action = value;
+                  _error = null;
+                });
+              },
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                icon,
+                size: 20,
+                color: selected ? palette.foreground : AppColors.textSecondary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: selected
+                            ? palette.foreground
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textSecondary,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                size: 20,
+                color: selected ? palette.foreground : AppColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDispute = _action == 'DISPUTE';
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Phản hồi trả hàng đơn #${widget.orderId}',
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Lý do người mua: ${widget.returnRequest.text('reason') ?? '—'}',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              _choiceCard(
+                value: 'AGREE',
+                title: 'Đồng ý nhận lại hàng',
+                subtitle:
+                    'Chuyển ngay sang chờ bàn giao trả hàng (48h). Không đính kèm ảnh hoặc video.',
+                icon: Icons.check_circle_outline,
+                tone: StatusTone.success,
+              ),
+              const SizedBox(height: 8),
+              _choiceCard(
+                value: 'DISPUTE',
+                title: 'Phản biện & chuyển quản trị viên',
+                subtitle:
+                    'Bắt buộc nhập lý do phản biện. Có thể đính kèm 0–5 ảnh và 0–1 video đối chứng.',
+                icon: Icons.gavel_outlined,
+                tone: StatusTone.warning,
+              ),
+              const SizedBox(height: 12),
+
+              TextField(
+                controller: _responseController,
+                enabled: !_busy,
+                maxLines: 4,
+                maxLength: 2000,
+                decoration: InputDecoration(
+                  labelText: isDispute
+                      ? 'Nội dung phản biện *'
+                      : 'Ghi chú cho người mua (không bắt buộc)',
+                  hintText: isDispute
+                      ? 'Trình bày bằng chứng đóng gói, tình trạng sản phẩm trước khi giao...'
+                      : 'Nhập hướng dẫn nhận lại hàng nếu cần...',
+                  alignLabelWithHint: true,
+                ),
+                onChanged: (_) {
+                  if (_error != null) {
+                    setState(() => _error = null);
+                  }
+                },
+              ),
+
+              if (isDispute) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Text(
+                      'Ảnh phản biện (${_images.length}/$_maxImages)',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (_images.length < _maxImages)
+                      TextButton.icon(
+                        onPressed: _busy ? null : _pickImages,
+                        icon: const Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: 16,
+                        ),
+                        label: const Text('Thêm ảnh'),
+                      ),
+                  ],
+                ),
+                if (_images.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (int i = 0; i < _images.length; i++)
+                        Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: SizedBox(
+                                width: 68,
+                                height: 68,
+                                child: Image.file(
+                                  File(_images[i].path),
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 2,
+                              top: 2,
+                              child: InkWell(
+                                onTap: _busy
+                                    ? null
+                                    : () => setState(() => _images.removeAt(i)),
+                                child: Container(
+                                  width: 20,
+                                  height: 20,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.textPrimary.withValues(
+                                      alpha: 0.72,
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.close,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
+                VideoUploadTile(
+                  purpose: VideoUploadPurpose.returnEvidenceVideo,
+                  value: _video,
+                  enabled: !_busy,
+                  emptyLabel: 'Video phản biện (tùy chọn · < 30s)',
+                  onChanged: (v) {
+                    setState(() {
+                      _video = v;
+                      _error = null;
+                    });
+                  },
+                ),
+              ],
+
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.dangerBg,
+                    borderRadius: AppRadius.innerBorder,
+                    border: Border.all(color: AppColors.dangerBorder),
+                  ),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.dangerText,
+                    ),
+                  ),
+                ),
+              ],
+
+              if (_busy) ...[
+                const SizedBox(height: 10),
+                const LinearProgressIndicator(),
+                if (_progress.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _progress,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: Text(
+                  isDispute ? 'Gửi phản biện lên ADMIN' : 'Xác nhận đồng ý',
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

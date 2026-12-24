@@ -198,23 +198,31 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           const SizedBox(height: 20),
 
-                          _fieldLabel('Email'),
+                          _fieldLabel('Email hoặc SĐT đã xác minh'),
                           TextFormField(
                             controller: _loginController,
                             enabled: !auth.isLoading,
-                            keyboardType: TextInputType.emailAddress,
+                            keyboardType: TextInputType.text,
                             textInputAction: TextInputAction.next,
                             autocorrect: false,
                             decoration: const InputDecoration(
-                              hintText: 'Nhập email',
-                              prefixIcon: Icon(Icons.email_outlined),
+                              hintText: 'Nhập email hoặc SĐT đã xác minh',
+                              prefixIcon: Icon(Icons.person_outline),
                             ),
                             validator: (value) {
                               if (value == null || value.trim().isEmpty) {
-                                return 'Vui lòng nhập email đăng nhập.';
+                                return 'Vui lòng nhập email hoặc số điện thoại.';
                               }
                               return null;
                             },
+                          ),
+                          const SizedBox(height: 5),
+                          const Text(
+                            'Đăng nhập bằng SĐT yêu cầu số điện thoại đã xác minh OTP.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                            ),
                           ),
 
                           const SizedBox(height: 14),

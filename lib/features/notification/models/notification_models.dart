@@ -97,6 +97,7 @@ String notificationTypeLabel(String type) {
   return switch (type) {
     'PURCHASE_REQUEST_RECEIVED' => 'Yêu cầu mua mới',
     'PURCHASE_REQUEST_UPDATED' => 'Yêu cầu mua đã kết thúc',
+    'INSTANT_BUY_ORDER_CREATED' => 'Đơn mua ngay mới',
     'ORDER_CANCEL_REQUESTED' => 'Yêu cầu hủy đơn hàng',
     'ORDER_CANCELED' => 'Đơn hàng đã hủy',
     'ORDER_DELIVERED' => 'Giao hàng thành công',
@@ -108,6 +109,9 @@ String notificationTypeLabel(String type) {
     'COD_SETTLED' => 'Đã quyết toán tiền bán hàng',
     'COD_REFUNDED' => 'Đã hoàn tiền',
     'RETURN_REQUEST_RECEIVED' => 'Yêu cầu trả hàng mới',
+    'RETURN_SELLER_AGREED' => 'Người bán đồng ý trả hàng',
+    'RETURN_SELLER_DISPUTED' => 'Người bán phản biện trả hàng',
+    'RETURN_SELLER_RESPONSE_EXPIRED' => 'Quá hạn 24h phản hồi trả hàng',
     'RETURN_APPROVED' => 'Đã duyệt yêu cầu trả hàng',
     'RETURN_HANDOVER_RECORDED' => 'Đã bàn giao hàng trả',
     'RETURN_REJECTED' => 'Yêu cầu trả hàng bị từ chối',
@@ -126,7 +130,8 @@ String notificationTypeLabel(String type) {
 IconData notificationTypeIcon(String type) {
   return switch (type) {
     'PURCHASE_REQUEST_RECEIVED' ||
-    'PURCHASE_REQUEST_UPDATED' => Icons.shopping_bag_outlined,
+    'PURCHASE_REQUEST_UPDATED' ||
+    'INSTANT_BUY_ORDER_CREATED' => Icons.shopping_bag_outlined,
     'ORDER_DELIVERED' ||
     'ORDER_COMPLETED' => Icons.local_shipping_outlined,
     'ORDER_CANCELED' ||
@@ -137,6 +142,9 @@ IconData notificationTypeIcon(String type) {
     'PAYMENT_REFUND_REQUIRED' => Icons.warning_amber_outlined,
     'COD_SETTLED' || 'COD_REFUNDED' => Icons.payments_outlined,
     'RETURN_REQUEST_RECEIVED' ||
+    'RETURN_SELLER_AGREED' ||
+    'RETURN_SELLER_DISPUTED' ||
+    'RETURN_SELLER_RESPONSE_EXPIRED' ||
     'RETURN_APPROVED' ||
     'RETURN_HANDOVER_RECORDED' ||
     'RETURN_REJECTED' ||

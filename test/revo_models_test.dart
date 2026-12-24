@@ -15,6 +15,7 @@ import 'package:revo/features/listing/models/listing_models.dart';
 import 'package:revo/features/location/models/location_models.dart';
 import 'package:revo/features/notification/models/notification_models.dart';
 import 'package:revo/features/profile/models/user_profile.dart';
+import 'package:revo/features/profile/models/user_statistics.dart';
 import 'package:revo/features/report/models/report_models.dart';
 import 'package:revo/features/transaction/models/transaction_models.dart';
 
@@ -1035,6 +1036,244 @@ void main() {
       );
       expect(result.text, '1.000.000');
       expect(result.selection.baseOffset, 9);
+    });
+  });
+
+  group('API V1.2 Models & Labels', () {
+    test('Listing đọc đủ 8 trường chi tiết, videoUrl và SellerReputation của B03', () {
+      final listing = Listing.fromJson({
+        'id': 15,
+        'category': {'id': 1, 'name': 'Điện tử', 'status': 'ACTIVE'},
+        'title': 'Tai nghe Sony WH-1000XM5',
+        'description': 'Âm thanh tốt, pin còn khỏe',
+        'listedPrice': 4500000,
+        'itemCondition': 'USED',
+        'conditionGrade': 'LIKE_NEW',
+        'brand': 'Sony',
+        'warrantyType': 'MANUFACTURER',
+        'warrantyUntil': '2027-06-30',
+        'includedAccessories': 'Hộp đựng và cáp sạc zin',
+        'hasDefects': false,
+        'knownDefects': null,
+        'allowNegotiation': false,
+        'province': 'Thành phố Hồ Chí Minh',
+        'ward': 'Phường Bến Thành',
+        'status': 'AVAILABLE',
+        'videoUrl': 'https://r2.example.com/listing-15.mp4',
+        'seller': {
+          'id': 12,
+          'fullName': 'Nguyễn Văn A',
+          'joinedAt': '2026-12-13T07:00:00Z',
+          'reputation': {
+            'completedSalesCount': 5,
+            'returnedSalesCount': 0,
+            'sellerFaultCanceledCount': 0,
+            'fulfillmentRate': 100.0,
+          },
+        },
+      });
+
+      expect(listing.conditionGrade, 'LIKE_NEW');
+      expect(listing.brand, 'Sony');
+      expect(listing.warrantyType, 'MANUFACTURER');
+      expect(listing.warrantyUntil, '2027-06-30');
+      expect(listing.includedAccessories, 'Hộp đựng và cáp sạc zin');
+      expect(listing.hasDefects, isFalse);
+      expect(listing.knownDefects, isNull);
+      expect(listing.allowNegotiation, isFalse);
+      expect(listing.hasVideo, isTrue);
+      expect(listing.seller?.sellerReputation?.completedSalesCount, 5);
+      expect(listing.seller?.sellerReputation?.fulfillmentRate, 100.0);
+    });
+
+    test('ListingSuggestion (B13) đọc đủ 12 trường và warnings', () {
+      final s = ListingSuggestion.fromJson({
+        'suggestedTitle': 'Tai nghe Sony WH-1000XM5 đen',
+        'suggestedCategory': {'id': 1, 'name': 'Điện tử'},
+        'listedPrice': 4500000,
+        'itemCondition': 'USED',
+        'conditionGrade': 'LIKE_NEW',
+        'brand': 'Sony',
+        'warrantyType': 'MANUFACTURER',
+        'warrantyUntil': '2027-06-23',
+        'includedAccessories': 'Hộp đựng và cáp sạc',
+        'hasDefects': true,
+        'knownDefects': 'Xước nhẹ nắp hộp',
+        'allowNegotiation': true,
+        'warnings': ['Hạn bảo hành ước tính theo mô tả.'],
+      });
+
+      expect(s.conditionGrade, 'LIKE_NEW');
+      expect(s.brand, 'Sony');
+      expect(s.warrantyType, 'MANUFACTURER');
+      expect(s.warrantyUntil, '2027-06-23');
+      expect(s.includedAccessories, 'Hộp đựng và cáp sạc');
+      expect(s.hasDefects, isTrue);
+      expect(s.knownDefects, 'Xước nhẹ nắp hộp');
+      expect(s.allowNegotiation, isTrue);
+      expect(s.warnings, hasLength(1));
+    });
+
+    test('UserStatistics (U01) và PhoneOtpChallenge (A12) đọc đúng JSON', () {
+      final stats = UserStatistics.fromJson({
+        'period': '30D',
+        'fromAt': '2026-11-23T09:30:00Z',
+        'toAt': '2026-12-23T09:30:00Z',
+        'selling': {
+          'listings': {
+            'total': 10,
+            'available': 4,
+            'inTransaction': 1,
+            'hidden': 1,
+            'sold': 4,
+          },
+          'pendingReceivedRequests': 2,
+          'orders': {
+            'total': 5,
+            'processing': 1,
+            'completed': 3,
+            'canceled': 1,
+            'returned': 0,
+          },
+          'finance': {
+            'settledPayoutVnd': 2890000,
+            'pendingPayoutVnd': 665000,
+            'totalPlatformFeeVnd': 110000,
+            'completedGmvVnd': 3500000,
+          },
+        },
+        'buying': {
+          'pendingSentRequests': 1,
+          'orders': {
+            'total': 4,
+            'processing': 1,
+            'completed': 1,
+            'canceled': 1,
+            'returned': 1,
+          },
+          'finance': {
+            'completedSpentVnd': 1025000,
+            'heldAmountVnd': 325000,
+            'refundedAmountVnd': 1050000,
+          },
+        },
+      });
+
+      expect(stats.period, '30D');
+      expect(stats.selling.listings.available, 4);
+      expect(stats.selling.finance.settledPayoutVnd, 2890000);
+      expect(stats.buying.pendingSentRequests, 1);
+      expect(stats.buying.finance.refundedAmountVnd, 1050000);
+
+      final otp = PhoneOtpChallenge.fromJson({
+        'verification': {
+          'channel': 'SMS',
+          'maskedTarget': '09******78',
+          'expiresInSeconds': 300,
+          'resendAfterSeconds': 60,
+        },
+      });
+      expect(otp.channel, 'SMS');
+      expect(otp.maskedTarget, '09******78');
+      expect(otp.expiresInSeconds, 300);
+      expect(otp.resendAfterSeconds, 60);
+    });
+
+    test('AdminUserPage (E13), AdminListingDetail (E10) và Report videoUrl (E04)', () {
+      final userPage = AdminUserPage.fromJson({
+        'items': [
+          {
+            'id': 25,
+            'role': 'USER',
+            'status': 'RESTRICTED',
+            'fullName': 'Nguyễn Văn B',
+            'email': 'b@example.com',
+            'phone': '0912345678',
+            'emailVerified': true,
+            'phoneVerified': true,
+            'province': 'Thành phố Hồ Chí Minh',
+            'ward': 'Phường Bến Thành',
+            'createdAt': '2026-12-13T07:00:00Z',
+            'activeRestriction': {
+              'restrictionId': 7,
+              'reportId': 14,
+              'reason': 'Vi phạm quy định giao dịch',
+              'restrictedBy': 1,
+              'restrictedAt': '2026-12-23T08:00:00Z',
+            },
+            'moderation': {
+              'pendingUserReportsCount': 0,
+              'pendingReportsCount': 1,
+              'totalReportsAgainstCount': 3,
+              'totalRestrictionsCount': 2,
+              'totalListingsCount': 5,
+              'activeListingsCount': 2,
+              'adminHiddenListingsCount': 1,
+            },
+            'canRestrict': false,
+            'canReleaseRestriction': true,
+          },
+        ],
+        'page': 0,
+        'size': 20,
+        'totalElements': 1,
+        'hasNext': false,
+      });
+
+      expect(userPage.items, hasLength(1));
+      expect(userPage.items.first.phoneVerified, isTrue);
+      expect(userPage.items.first.activeRestriction?.restrictionId, 7);
+      expect(userPage.items.first.moderation.pendingReportsCount, 1);
+      expect(userPage.items.first.canReleaseRestriction, isTrue);
+
+      final report = UserReportRecord.fromJson({
+        'id': 9,
+        'type': 'USER_REPORT',
+        'status': 'PENDING',
+        'reporterId': 12,
+        'reportedUserId': 25,
+        'content': null,
+        'evidenceImages': [],
+        'evidenceVideoUrl': 'https://r2.example.com/report-9.mp4',
+        'createdAt': '2026-12-23T08:00:00Z',
+      });
+      expect(report.evidenceVideoUrl, 'https://r2.example.com/report-9.mp4');
+    });
+
+    test('Nhãn trạng thái trả hàng 24h, hủy PICKUP_FAILED và 4 NotificationType mới', () {
+      expect(
+        returnStatusLabel('PENDING_SELLER_RESPONSE'),
+        'Chờ người bán phản hồi',
+      );
+      expect(cancelCodeLabel('PICKUP_FAILED'), 'Lấy hàng thất bại');
+      expect(
+        shippingEventLabel('RETURN_SELLER_AGREED'),
+        'Người bán đồng ý trả hàng',
+      );
+      expect(
+        shippingEventLabel('RETURN_SELLER_DISPUTED'),
+        'Người bán gửi phản biện trả hàng',
+      );
+      expect(
+        shippingEventLabel('RETURN_SELLER_RESPONSE_EXPIRED'),
+        'Quá hạn 24h phản hồi — chuyển ADMIN xử lý',
+      );
+      expect(
+        notificationTypeLabel('INSTANT_BUY_ORDER_CREATED'),
+        'Đơn mua ngay mới',
+      );
+      expect(
+        notificationTypeLabel('RETURN_SELLER_AGREED'),
+        'Người bán đồng ý trả hàng',
+      );
+      expect(
+        notificationTypeLabel('RETURN_SELLER_DISPUTED'),
+        'Người bán phản biện trả hàng',
+      );
+      expect(
+        notificationTypeLabel('RETURN_SELLER_RESPONSE_EXPIRED'),
+        'Quá hạn 24h phản hồi trả hàng',
+      );
     });
   });
 }

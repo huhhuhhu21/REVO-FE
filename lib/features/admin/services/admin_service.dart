@@ -166,6 +166,52 @@ class AdminService {
   }
 
   // =========================
+  // QUẢN LÝ NGƯỜI DÙNG (E13)
+  // =========================
+
+  Future<AdminUserPage> getAdminUsers({
+    int page = 0,
+    int size = 20,
+    String? query,
+    String status = 'ALL',
+    String role = 'ALL',
+    bool? emailVerified,
+    bool? phoneVerified,
+    bool? hasPendingReports,
+  }) async {
+    final trimmed = query?.trim();
+    final effectiveQuery = (trimmed != null && trimmed.isNotEmpty)
+        ? trimmed
+        : null;
+
+    final response = await _dio.get(
+      '/admin/users',
+      queryParameters: {
+        'page': page,
+        'size': size,
+        'q': ?effectiveQuery,
+        if (status != 'ALL') 'status': status,
+        if (role != 'ALL') 'role': role,
+        if (emailVerified != null) 'emailVerified': emailVerified.toString(),
+        if (phoneVerified != null) 'phoneVerified': phoneVerified.toString(),
+        if (hasPendingReports != null)
+          'hasPendingReports': hasPendingReports.toString(),
+      },
+    );
+
+    return AdminUserPage.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// D06b: Quyết toán COD thủ công cho đơn hàng COMPLETED + HELD.
+  Future<void> settleCod(int orderId, {String? note}) async {
+    final trimmed = note?.trim();
+    await _dio.post(
+      '/admin/orders/$orderId/settle-cod',
+      data: (trimmed != null && trimmed.isNotEmpty) ? {'note': trimmed} : null,
+    );
+  }
+
+  // =========================
   // THỰC THI THAO TÁC QUẢN TRỊ
   // =========================
 
@@ -178,12 +224,16 @@ class AdminService {
     final path = switch (action) {
       AdminAction.pickup => '/admin/orders/$id/pickup',
 
+      AdminAction.pickupFailed => '/admin/orders/$id/pickup-failed',
+
       AdminAction.deliver => '/admin/orders/$id/deliver',
 
       AdminAction.deliveryFailed => '/admin/orders/$id/delivery-failed',
 
       AdminAction.completeReturnShipping =>
         '/admin/orders/$id/return-shipping/complete',
+
+      AdminAction.settleCod => '/admin/orders/$id/settle-cod',
 
       AdminAction.approveReturn => '/admin/returns/$id/approve',
 
@@ -214,9 +264,14 @@ class AdminService {
       data['actualAt'] = actualAt.toUtc().toIso8601String();
 
       data['note'] = value.isEmpty ? null : value;
-    } else if (action == AdminAction.deliveryFailed) {
+    } else if (action == AdminAction.deliveryFailed ||
+        action == AdminAction.pickupFailed) {
       data['actualAt'] = (actualAt ?? DateTime.now()).toUtc().toIso8601String();
       data['reason'] = value;
+    } else if (action == AdminAction.settleCod) {
+      if (value.isNotEmpty) {
+        data['note'] = value;
+      }
     } else if (action == AdminAction.approveReturn) {
       data['note'] = value.isEmpty ? null : value;
     } else if (action == AdminAction.releaseRestriction) {

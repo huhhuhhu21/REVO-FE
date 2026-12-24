@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
+import '../../../shared/widgets/video_media_widgets.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../transaction/models/transaction_models.dart';
@@ -310,6 +311,69 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
                           fontWeight: FontWeight.w800,
                           color: AppColors.primary,
                         ),
+                      ),
+                      if (detail.videoUrl != null &&
+                          detail.videoUrl!.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        VideoPreviewCard(
+                          videoUrl: detail.videoUrl!,
+                          label: 'Video sản phẩm',
+                          subtitle: 'Bấm để phát video đính kèm',
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                RevoSectionCard(
+                  title: 'Thông số chi tiết (8 trường)',
+                  icon: Icons.fact_check_outlined,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _line(
+                        'Mức độ tình trạng',
+                        conditionGradeLongLabel(detail.conditionGrade),
+                      ),
+                      _line(
+                        'Thương hiệu',
+                        (detail.brand != null && detail.brand!.trim().isNotEmpty)
+                            ? detail.brand
+                            : 'Không có',
+                      ),
+                      _line(
+                        'Bảo hành',
+                        warrantyTypeLabel(detail.warrantyType),
+                      ),
+                      if (detail.warrantyUntil != null &&
+                          detail.warrantyUntil!.trim().isNotEmpty)
+                        _line(
+                          'Hạn bảo hành',
+                          formatIsoDateOnly(detail.warrantyUntil),
+                          tabular: true,
+                        ),
+                      _line(
+                        'Phụ kiện đi kèm',
+                        (detail.includedAccessories != null &&
+                                detail.includedAccessories!.trim().isNotEmpty)
+                            ? detail.includedAccessories
+                            : 'Không có',
+                      ),
+                      _line(
+                        'Có lỗi / khuyết điểm',
+                        detail.hasDefects ? 'Có' : 'Không',
+                      ),
+                      if (detail.hasDefects &&
+                          detail.knownDefects != null &&
+                          detail.knownDefects!.trim().isNotEmpty)
+                        _line('Mô tả lỗi', detail.knownDefects),
+                      _line(
+                        'Cho phép trả giá',
+                        detail.allowNegotiation
+                            ? 'Cho phép trả giá'
+                            : 'Giá cố định',
                       ),
                     ],
                   ),

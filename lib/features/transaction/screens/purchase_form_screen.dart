@@ -18,6 +18,16 @@ import '../../profile/services/profile_service.dart';
 import '../models/transaction_models.dart';
 import '../services/transaction_service.dart';
 
+/// Kết quả khi gửi `C01 POST /purchase-requests`.
+/// - Nếu mua ngay `ONLINE` đúng giá: `orderId != null` → mở thẳng Chi tiết đơn hàng (`PENDING_PAYMENT` 15 phút).
+/// - Nếu trả giá `ONLINE` hoặc `COD`: `orderId == null` → mở Chi tiết yêu cầu mua (`PENDING`).
+class PurchaseSubmitResult {
+  final int requestId;
+  final int? orderId;
+
+  const PurchaseSubmitResult({required this.requestId, this.orderId});
+}
+
 class PurchaseFormScreen extends StatefulWidget {
   final Listing listing;
 
@@ -42,7 +52,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   List<ServiceWard> _wards = [];
   String? _selectedWard;
-  String _paymentMethod = 'COD';
+  String _paymentMethod = 'ONLINE';
 
   ShippingFeeQuote? _shippingQuote;
   bool _quotingShipping = false;
@@ -56,9 +66,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   String? _error;
 
+  bool get _allowNegotiation => widget.listing.allowNegotiation;
+
+  int get _listedPrice => widget.listing.listedPrice;
+
   @override
   void initState() {
     super.initState();
+    _price.text = ThousandsDotInputFormatter.formatInt(_listedPrice);
     _price.addListener(_onPriceChanged);
     _loadProfile();
   }
@@ -78,6 +93,47 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (mounted) {
       setState(() {});
     }
+  }
+
+  int? _parsePriceInput(String? text) => ThousandsDotInputFormatter.parse(text);
+
+  int? get _effectivePrice {
+    if (!_allowNegotiation) return _listedPrice;
+    final parsed = _parsePriceInput(_price.text);
+    return (parsed != null && parsed > 0) ? parsed : null;
+  }
+
+  bool get _exceedsListedPrice {
+    if (!_allowNegotiation) return false;
+    final parsed = _parsePriceInput(_price.text);
+    return parsed != null && parsed > _listedPrice;
+  }
+
+  bool get _isPriceValid => _effectivePrice != null && !_exceedsListedPrice;
+
+  bool get _isInstantOnline =>
+      _paymentMethod == 'ONLINE' &&
+      _isPriceValid &&
+      _effectivePrice == _listedPrice;
+
+  bool get _isNegotiateOnline =>
+      _paymentMethod == 'ONLINE' &&
+      _isPriceValid &&
+      _effectivePrice! < _listedPrice;
+
+  int? get _totalAmount {
+    if (!_isPriceValid) return null;
+    final quote = _shippingQuote;
+    if (quote == null) return null;
+    return _effectivePrice! + quote.shippingFee;
+  }
+
+  String get _appBarTitle => _isInstantOnline ? 'Đặt mua ngay' : 'Yêu cầu mua';
+
+  String get _ctaLabel {
+    if (_isInstantOnline) return 'Mua ngay · VNPay';
+    if (_isNegotiateOnline) return 'Gửi đề xuất giá';
+    return 'Gửi yêu cầu mua';
   }
 
   Future<void> _quoteShippingFee(String ward) async {
@@ -151,12 +207,18 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         return;
       }
 
-      if (!profile.hasPhone || !profile.hasDeliveryAddress) {
+      if (!profile.phoneVerified || !profile.hasPhone) {
         setState(() {
           _error =
-              'Vui lòng cập nhật số điện thoại '
-              'và địa chỉ nhận hàng trong mục Tài khoản '
-              'trước khi gửi yêu cầu mua.';
+              'Vui lòng xác minh số điện thoại bằng mã OTP trong mục Tài khoản trước khi đặt mua.';
+        });
+        return;
+      }
+
+      if (!profile.hasDeliveryAddress) {
+        setState(() {
+          _error =
+              'Vui lòng cập nhật địa chỉ nhận hàng tại TP.HCM trong mục Tài khoản trước khi đặt mua.';
         });
         return;
       }
@@ -210,7 +272,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   }
 
   Future<void> _submit() async {
-    if (_busy || _uncertain) return;
+    if (_busy || _uncertain || !_isPriceValid) return;
 
     if (!_formKey.currentState!.validate()) {
       return;
@@ -218,23 +280,29 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
     FocusScope.of(context).unfocus();
 
-    final offeredPrice = _parsePriceInput(_price.text)!;
+    final offeredPrice = _effectivePrice!;
     final shippingFee = _shippingQuote?.shippingFee;
     final totalAmount = shippingFee == null ? null : offeredPrice + shippingFee;
 
     final summaryLines = [
-      'Giá đề xuất: ${formatPrice(offeredPrice)}',
+      '${_allowNegotiation ? 'Giá đề xuất' : 'Giá sản phẩm'}: ${formatPrice(offeredPrice)}',
       if (shippingFee != null) 'Phí giao hàng: ${formatPrice(shippingFee)}',
       if (totalAmount != null) 'Tổng thanh toán: ${formatPrice(totalAmount)}',
-      'Phương thức thanh toán: ${paymentMethodLabel(_paymentMethod)}',
+      'Phương thức: ${paymentMethodLabel(_paymentMethod)}',
+      if (_isInstantOnline)
+        '\nĐơn hàng sẽ được tạo ngay lập tức với thời hạn thanh toán VNPay 15 phút.'
+      else if (_isNegotiateOnline)
+        '\nYêu cầu trả giá sẽ chờ người bán duyệt. Sau khi duyệt, bạn có 12 giờ để thanh toán VNPay.'
+      else
+        '\nYêu cầu mua COD sẽ gửi đến người bán xác nhận trước khi tạo đơn hàng.',
     ];
 
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Gửi yêu cầu mua?',
+      title: _isInstantOnline ? 'Xác nhận mua ngay VNPay?' : 'Gửi yêu cầu mua?',
       message: summaryLines.join('\n'),
       cancelText: 'Quay lại',
-      confirmText: 'Gửi yêu cầu',
+      confirmText: _isInstantOnline ? 'Mua ngay' : 'Gửi yêu cầu',
     );
 
     if (!confirmed || !mounted || _busy) return;
@@ -259,11 +327,17 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
       if (!mounted) return;
 
-      Navigator.pop(context, result.id);
+      final instantOrderId = result.status == 'ACCEPTED'
+          ? result.orderId
+          : null;
+
+      Navigator.pop(
+        context,
+        PurchaseSubmitResult(requestId: result.id, orderId: instantOrderId),
+      );
     } catch (e) {
       if (!mounted) return;
 
-      // Không tự gửi lại khi chưa biết kết quả server.
       final code = ApiError.code(e);
 
       setState(() {
@@ -281,20 +355,6 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         });
       }
     }
-  }
-
-  int? _parsePriceInput(String? text) => ThousandsDotInputFormatter.parse(text);
-
-  int? get _validPrice {
-    final parsed = _parsePriceInput(_price.text);
-    return (parsed != null && parsed > 0) ? parsed : null;
-  }
-
-  int? get _totalAmount {
-    final price = _validPrice;
-    final quote = _shippingQuote;
-    if (price == null || quote == null) return null;
-    return price + quote.shippingFee;
   }
 
   Widget _fieldLabel(String text) {
@@ -391,7 +451,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: selected ? AppColors.primary : AppColors.background,
+                      color: selected
+                          ? AppColors.primary
+                          : AppColors.background,
                       borderRadius: BorderRadius.circular(9),
                     ),
                     child: Icon(
@@ -441,8 +503,68 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     );
   }
 
+  Widget _flowBanner() {
+    final ({Color bg, Color border, Color fg, IconData icon, String text}) cfg;
+
+    if (_paymentMethod == 'COD') {
+      cfg = (
+        bg: AppColors.neutralBg,
+        border: AppColors.neutralBorder,
+        fg: AppColors.neutralText,
+        icon: Icons.local_shipping_outlined,
+        text:
+            'Yêu cầu mua COD sẽ gửi đến người bán xác nhận trước khi tạo đơn hàng.',
+      );
+    } else if (_isInstantOnline) {
+      cfg = (
+        bg: AppColors.primarySoft,
+        border: AppColors.successBorder,
+        fg: AppColors.primary,
+        icon: Icons.bolt,
+        text:
+            'Mua đúng giá qua VNPay: chốt đơn ngay lập tức, hoàn tất thanh toán trong 15 phút.',
+      );
+    } else {
+      cfg = (
+        bg: AppColors.infoBg,
+        border: AppColors.infoBorder,
+        fg: AppColors.infoText,
+        icon: Icons.schedule_outlined,
+        text:
+            'Trả giá qua VNPay: gửi chờ người bán duyệt. Sau khi duyệt, bạn có 12 giờ để thanh toán.',
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: cfg.bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: cfg.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(cfg.icon, size: 17, color: cfg.fg),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              cfg.text,
+              style: TextStyle(
+                fontSize: 12,
+                color: cfg.fg,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _costSummaryCard() {
-    final validPrice = _validPrice;
+    final effPrice = _isPriceValid ? _effectivePrice : null;
     final quote = _shippingQuote;
     final totalAmount = _totalAmount;
     final isOnline = _paymentMethod == 'ONLINE';
@@ -460,9 +582,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ReceiptRow(
-            label: 'Giá đề xuất',
-            value: validPrice == null ? 'Chưa nhập' : formatPrice(validPrice),
-            valueColor: validPrice == null ? AppColors.textMuted : null,
+            label: _allowNegotiation ? 'Giá đề xuất' : 'Giá sản phẩm',
+            value: effPrice == null ? '—' : formatPrice(effPrice),
+            valueColor: effPrice == null ? AppColors.textMuted : null,
           ),
           if (_selectedWard == null || _selectedWard!.isEmpty)
             const ReceiptRow(
@@ -522,7 +644,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           else if (quote != null)
             ReceiptRow(
               label: 'Phí giao hàng',
-              subtitle: '${quote.fromWard} → ${quote.toWard} (${quote.routeLabel})',
+              subtitle:
+                  '${quote.fromWard} → ${quote.toWard} (${quote.routeLabel})',
               value: formatPrice(quote.shippingFee),
             ),
           const ReceiptDivider(),
@@ -539,7 +662,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   Widget _editor() {
     final disabled = _busy || _uncertain;
     final listing = widget.listing;
-    final matchesListedPrice = _validPrice == listing.listedPrice;
+    final matchesListedPrice = _effectivePrice == _listedPrice;
+    final vnpaySubtitle = _effectivePrice == _listedPrice
+        ? 'Chốt đơn ngay · Hạn 15 phút'
+        : 'Chờ duyệt · Hạn 12 giờ';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
@@ -578,13 +704,30 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          formatPrice(listing.listedPrice),
-                          style: AppTheme.tabularStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primary,
-                          ),
+                        Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              formatPrice(listing.listedPrice),
+                              style: AppTheme.tabularStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            if (!_allowNegotiation)
+                              const StatusBadge(
+                                label: 'Giá cố định',
+                                tone: StatusTone.neutral,
+                                showDot: false,
+                                fontSize: 10,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                              ),
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -605,163 +748,212 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
             const SizedBox(height: 12),
 
-            // Giá đề xuất + chip chạm nhanh Bằng giá niêm yết
+            // Giá đề xuất (khóa nếu allowNegotiation == false, chặn vượt listedPrice)
             RevoSectionCard(
-              title: 'Giá đề xuất của bạn',
+              title: _allowNegotiation
+                  ? 'Giá đề xuất của bạn'
+                  : 'Giá mua sản phẩm',
               icon: Icons.sell_outlined,
-              trailing: Material(
-                color: matchesListedPrice
-                    ? AppColors.primary
-                    : AppColors.primarySoft,
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.pillBorder,
-                  side: BorderSide(
-                    color: matchesListedPrice
-                        ? AppColors.primary
-                        : AppColors.successBorder,
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: disabled
-                      ? null
-                      : () {
-                          final formatted = ThousandsDotInputFormatter.formatInt(
-                            listing.listedPrice,
-                          );
-                          _price.text = formatted;
-                          _price.selection = TextSelection.collapsed(
-                            offset: _price.text.length,
-                          );
-                        },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    child: Text(
-                      'Bằng giá niêm yết',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: matchesListedPrice
-                            ? Colors.white
-                            : AppColors.primary,
+              trailing: _allowNegotiation
+                  ? Material(
+                      color: matchesListedPrice
+                          ? AppColors.primary
+                          : AppColors.primarySoft,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.pillBorder,
+                        side: BorderSide(
+                          color: matchesListedPrice
+                              ? AppColors.primary
+                              : AppColors.successBorder,
+                        ),
                       ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: disabled
+                            ? null
+                            : () {
+                                final formatted =
+                                    ThousandsDotInputFormatter.formatInt(
+                                      _listedPrice,
+                                    );
+                                _price.text = formatted;
+                                _price.selection = TextSelection.collapsed(
+                                  offset: _price.text.length,
+                                );
+                              },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Text(
+                            'Đúng giá niêm yết',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: matchesListedPrice
+                                  ? Colors.white
+                                  : AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : const StatusBadge(
+                      label: 'Không trả giá',
+                      tone: StatusTone.neutral,
+                      showDot: false,
+                      fontSize: 10.5,
                     ),
-                  ),
-                ),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  TextFormField(
-                    controller: _price,
-                    enabled: !disabled,
-                    maxLength: 23,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [ThousandsDotInputFormatter()],
-                    style: AppTheme.tabularStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
-                    decoration: const InputDecoration(
-                      hintText: 'Nhập số tiền mong muốn...',
-                      suffixText: 'đ',
-                      suffixStyle: TextStyle(
+                  if (!_allowNegotiation)
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        fillColor: AppColors.lockedFill,
+                        suffixIcon: Icon(Icons.lock_outline, size: 18),
+                      ),
+                      child: Text(
+                        formatPrice(_listedPrice),
+                        style: AppTheme.tabularStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    )
+                  else
+                    TextFormField(
+                      controller: _price,
+                      enabled: !disabled,
+                      maxLength: 23,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [ThousandsDotInputFormatter()],
+                      style: AppTheme.tabularStyle(
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: 'Nhập số tiền mong muốn...',
+                        suffixText: 'đ',
+                        suffixStyle: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                        counterText: '',
+                      ),
+                      validator: (value) {
+                        final price = _parsePriceInput(value);
+                        if (price == null || price <= 0) {
+                          return 'Vui lòng nhập giá hợp lệ.';
+                        }
+                        if (price > _listedPrice) {
+                          return 'Giá đề xuất không được vượt quá giá niêm yết (${formatPrice(_listedPrice)}).';
+                        }
+                        return null;
+                      },
+                    ),
+                  const SizedBox(height: 7),
+                  if (_exceedsListedPrice)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.error_outline,
+                          size: 15,
+                          color: AppColors.dangerText,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Giá đề xuất không được cao hơn giá niêm yết (${formatPrice(_listedPrice)}).',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.dangerText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      _allowNegotiation
+                          ? 'Nhập đúng giá niêm yết để mua ngay qua VNPay, hoặc đề xuất giá thấp hơn.'
+                          : 'Người bán chỉ chấp nhận mua đúng giá niêm yết.',
+                      style: const TextStyle(
+                        fontSize: 11.5,
                         color: AppColors.textSecondary,
                       ),
-                      counterText: '',
                     ),
-                    validator: (value) {
-                      final price = _parsePriceInput(value);
-                      if (price == null || price <= 0) {
-                        return 'Vui lòng nhập giá hợp lệ.';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 7),
-                  const Text(
-                    'Giá giao dịch sẽ được cố định khi người bán chấp nhận yêu cầu.',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
                 ],
               ),
             ),
 
             const SizedBox(height: 12),
 
-            // 2 thẻ chọn COD / VNPay Sandbox trực quan
+            // Phương thức thanh toán + Banner 3 luồng đồng bộ tức thời
             RevoSectionCard(
               title: 'Phương thức thanh toán',
               icon: Icons.payments_outlined,
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _paymentOptionCard(
-                        value: 'COD',
-                        icon: Icons.payments_outlined,
-                        title: 'COD',
-                        subtitle: 'Trả tiền mặt khi nhận hàng',
-                        disabled: disabled,
-                      ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: _paymentOptionCard(
+                            value: 'ONLINE',
+                            icon: Icons.account_balance_wallet_outlined,
+                            title: 'VNPay',
+                            subtitle: vnpaySubtitle,
+                            disabled: disabled,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _paymentOptionCard(
+                            value: 'COD',
+                            icon: Icons.payments_outlined,
+                            title: 'COD',
+                            subtitle: 'Trả khi nhận · Chờ duyệt',
+                            disabled: disabled,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _paymentOptionCard(
-                        value: 'ONLINE',
-                        icon: Icons.account_balance_wallet_outlined,
-                        title: 'VNPay Sandbox',
-                        subtitle: 'Thanh toán trong 15 phút sau duyệt',
-                        disabled: disabled,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  _flowBanner(),
+                ],
               ),
             ),
 
             const SizedBox(height: 12),
 
-            // Địa chỉ nhận hàng TP.HCM
+            // Địa chỉ nhận hàng TP.HCM (WardPickerBottomSheet có hiển thị phí giao từ L02)
             RevoSectionCard(
               title: 'Địa chỉ nhận hàng',
               icon: Icons.location_on_outlined,
+              trailing: const StatusBadge(
+                label: 'TP.HCM',
+                tone: StatusTone.success,
+                showDot: false,
+                fontSize: 10.5,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _fieldLabel('Tỉnh / Thành phố'),
-                  const InputDecorator(
-                    textAlignVertical: TextAlignVertical.center,
-                    decoration: InputDecoration(
-                      fillColor: AppColors.lockedFill,
-                      prefixIcon: Icon(Icons.location_city_outlined),
-                      suffixIcon: Icon(Icons.lock_outline, size: 18),
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        kHcmProvince,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
                   _fieldLabel('Phường / Xã nhận hàng (TP.HCM)'),
                   WardPickerField(
                     value: _selectedWard,
                     wards: _wards.isEmpty ? null : _wards,
+                    fromWard: listing.ward,
+                    currentQuote: _shippingQuote,
                     label: 'Phường / Xã',
                     hintText: 'Chọn phường / xã nhận hàng (TP.HCM)',
                     enabled: !disabled,
@@ -863,13 +1055,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final disabled = _busy || _uncertain;
+    final disabled = _busy || _uncertain || !_isPriceValid;
     final total = _totalAmount;
 
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Yêu cầu mua')),
+        appBar: AppBar(title: Text(_appBarTitle)),
         body: SafeArea(
           child: _loading
               ? const Center(child: CircularProgressIndicator())
@@ -953,8 +1145,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Icon(Icons.send_outlined, size: 17),
-                        label: const Text('Gửi yêu cầu mua'),
+                            : Icon(
+                                _isInstantOnline
+                                    ? Icons.bolt
+                                    : Icons.send_outlined,
+                                size: 17,
+                              ),
+                        label: Text(_ctaLabel),
                       ),
                     ),
                   ],

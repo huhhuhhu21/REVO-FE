@@ -7,6 +7,7 @@ class UserReportRecord {
   final int? orderId;
   final String? content;
   final List<String> evidenceImages;
+  final String? evidenceVideoUrl;
   final String? resolutionAction;
   final String? resolutionReason;
   final int? resolvedBy;
@@ -22,6 +23,7 @@ class UserReportRecord {
     this.orderId,
     this.content,
     this.evidenceImages = const [],
+    this.evidenceVideoUrl,
     this.resolutionAction,
     this.resolutionReason,
     this.resolvedBy,
@@ -52,6 +54,7 @@ class UserReportRecord {
       orderId: (json['orderId'] as num?)?.toInt(),
       content: json['content'] as String?,
       evidenceImages: List<String>.from(json['evidenceImages'] as List? ?? []),
+      evidenceVideoUrl: json['evidenceVideoUrl'] as String?,
       resolutionAction: json['resolutionAction'] as String?,
       resolutionReason: json['resolutionReason'] as String?,
       resolvedBy: (json['resolvedBy'] as num?)?.toInt(),
