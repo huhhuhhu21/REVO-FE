@@ -1004,7 +1004,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   SizedBox(width: 7),
                   Expanded(
                     child: Text(
-                      'Giao dịch qua Revo để được bảo vệ. Không chia sẻ SĐT, Zalo, số tài khoản hay link ngoài nền tảng.',
+                      'Giao dịch qua Revo để được bảo vệ. Không chia sẻ SĐT, số tài khoản hay link ngoài nền tảng.',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,

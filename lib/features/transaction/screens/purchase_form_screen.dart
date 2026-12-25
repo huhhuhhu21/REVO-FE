@@ -209,8 +209,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
       if (!profile.phoneVerified || !profile.hasPhone) {
         setState(() {
-          _error =
-              'Vui lòng xác minh số điện thoại bằng mã OTP trong mục Tài khoản trước khi đặt mua.';
+          _error = 'Vui lòng xác minh số điện thoại trước khi đặt mua.';
         });
         return;
       }

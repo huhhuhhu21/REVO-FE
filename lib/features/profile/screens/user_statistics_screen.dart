@@ -394,10 +394,7 @@ class _UserStatisticsScreenState extends State<UserStatisticsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              ReceiptRow(
-                label: 'Tổng bài đăng (chưa xóa)',
-                value: '${s.listings.total}',
-              ),
+              ReceiptRow(label: 'Tổng bài đăng', value: '${s.listings.total}'),
               ReceiptRow(
                 label: 'Đang mở bán',
                 value: '${s.listings.available}',
@@ -409,7 +406,10 @@ class _UserStatisticsScreenState extends State<UserStatisticsScreen> {
                 valueColor: AppColors.infoText,
               ),
               ReceiptRow(label: 'Đang ẩn', value: '${s.listings.hidden}'),
-              ReceiptRow(label: 'Đã đóng / Đã bán', value: '${s.listings.sold}'),
+              ReceiptRow(
+                label: 'Đã đóng / Đã bán',
+                value: '${s.listings.sold}',
+              ),
               const ReceiptDivider(),
               ReceiptRow(
                 label: 'Yêu cầu mua đang chờ bạn duyệt',

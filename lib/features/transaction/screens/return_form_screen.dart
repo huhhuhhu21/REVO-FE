@@ -289,7 +289,7 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Bắt buộc đính kèm ít nhất 1 ảnh (tối đa 5 ảnh) hoặc 1 video ngắn (< 30 giây, ≤ 30 MB). Sau khi gửi, người bán có 24 giờ đồng ý hoặc phản biện trước khi quản trị viên xét duyệt.',
+                            'Bắt buộc đính kèm ít nhất 1 ảnh hoặc 1 video ngắn . Sau khi gửi, người bán có 24 giờ đồng ý hoặc phản biện trước khi quản trị viên xét duyệt.',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: AppColors.infoText,
@@ -371,10 +371,10 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
                   const SizedBox(height: 12),
 
                   RevoSectionCard(
-                    title: 'Video mở hộp / bằng chứng (0–1 video)',
+                    title: 'Video bằng chứng)',
                     icon: Icons.videocam_outlined,
                     trailing: const Text(
-                      '< 30s · ≤ 30 MB',
+                      'Tối đa 30s và 30 MB',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -385,9 +385,9 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
                       purpose: VideoUploadPurpose.returnEvidenceVideo,
                       value: _video,
                       enabled: !_busy,
-                      emptyLabel: 'Chọn video bằng chứng (MP4/MOV/WebM)',
+                      emptyLabel: 'Chọn video bằng chứng',
                       helperText:
-                          'Có thể gửi chỉ video (không cần ảnh) nếu video thể hiện rõ lỗi sản phẩm.',
+                          'Ưu tiên gửi video, sẽ giúp admin giải quyết tranh chấp dễ dàng hơn',
                       onChanged: (video) {
                         setState(() {
                           _video = video;

@@ -466,7 +466,7 @@ class _ReportFormBottomSheetState extends State<ReportFormBottomSheet> {
                           ),
                           const Spacer(),
                           const Text(
-                            '< 30 giây · ≤ 30 MB',
+                            'Tối đa 30s và 30 MB',
                             style: TextStyle(
                               fontSize: 11,
                               color: AppColors.textMuted,
@@ -545,7 +545,9 @@ class _ReportFormBottomSheetState extends State<ReportFormBottomSheet> {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: _busy ? null : () => Navigator.pop(context),
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.pop(context),
                           child: const Text('Hủy'),
                         ),
                       ),

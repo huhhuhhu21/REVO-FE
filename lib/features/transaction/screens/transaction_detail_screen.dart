@@ -1350,7 +1350,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final isOnline = method == 'ONLINE';
 
     return RevoSectionCard(
-      title: isSeller ? 'Chi tiết đề nghị & dự tính nhận' : 'Chi tiết yêu cầu mua',
+      title: isSeller
+          ? 'Chi tiết đề nghị & dự tính nhận'
+          : 'Chi tiết yêu cầu mua',
       icon: Icons.receipt_long_outlined,
       accentTop: true,
       trailing: StatusBadge(
@@ -1812,10 +1814,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
   }
 
-  Widget _returnInfoCard(
-    TransactionRecord request, {
-    required bool isSeller,
-  }) {
+  Widget _returnInfoCard(TransactionRecord request, {required bool isSeller}) {
     final images = request.strings('evidenceImages');
     final evidenceVideoUrl = request.text('evidenceVideoUrl');
     final sellerAction = request.text('sellerResponseAction');
@@ -2817,18 +2816,18 @@ class _SellerReturnResponseSheetState
 
               _choiceCard(
                 value: 'AGREE',
-                title: 'Đồng ý nhận lại hàng',
+                title: 'Đồng ý',
                 subtitle:
-                    'Chuyển ngay sang chờ bàn giao trả hàng (48h). Không đính kèm ảnh hoặc video.',
+                    'Người mua sẽ nhận lại tiền và Sản phẩm sẽ được trả về cho bạn',
                 icon: Icons.check_circle_outline,
                 tone: StatusTone.success,
               ),
               const SizedBox(height: 8),
               _choiceCard(
                 value: 'DISPUTE',
-                title: 'Phản biện & chuyển quản trị viên',
+                title: 'Phản đối',
                 subtitle:
-                    'Bắt buộc nhập lý do phản biện. Có thể đính kèm 0–5 ảnh và 0–1 video đối chứng.',
+                    'Gửi bằng chứng của bạn và quản trị viên sẽ tiến hành phân xử',
                 icon: Icons.gavel_outlined,
                 tone: StatusTone.warning,
               ),
@@ -2933,7 +2932,7 @@ class _SellerReturnResponseSheetState
                   purpose: VideoUploadPurpose.returnEvidenceVideo,
                   value: _video,
                   enabled: !_busy,
-                  emptyLabel: 'Video phản biện (tùy chọn · < 30s)',
+                  emptyLabel: 'Video phản biện',
                   onChanged: (v) {
                     setState(() {
                       _video = v;

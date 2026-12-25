@@ -151,82 +151,107 @@ void main() {
   });
 
   group('PaginationBar & buildPaginationSlots', () {
-    test('Tính cửa sổ số trang cho 1 trang, 3 trang và 10 trang (đầu/giữa/cuối)', () {
-      // 1 trang -> không hiển thị thanh phân trang
-      expect(buildPaginationSlots(currentPage: 0, totalPages: 1), isEmpty);
+    test(
+      'Tính cửa sổ số trang cho 1 trang, 3 trang và 10 trang (đầu/giữa/cuối)',
+      () {
+        // 1 trang -> không hiển thị thanh phân trang
+        expect(buildPaginationSlots(currentPage: 0, totalPages: 1), isEmpty);
 
-      // 3 trang -> hiển thị đủ 1, 2, 3
-      expect(buildPaginationSlots(currentPage: 0, totalPages: 3), [0, 1, 2]);
-      expect(buildPaginationSlots(currentPage: 2, totalPages: 3), [0, 1, 2]);
+        // 3 trang -> hiển thị đủ 1, 2, 3
+        expect(buildPaginationSlots(currentPage: 0, totalPages: 3), [0, 1, 2]);
+        expect(buildPaginationSlots(currentPage: 2, totalPages: 3), [0, 1, 2]);
 
-      // 10 trang ở đầu (trang 1, 2, 3 -> 0-based 0, 1, 2): 1 2 3 4 ... 10
-      expect(
-        buildPaginationSlots(currentPage: 0, totalPages: 10),
-        [0, 1, 2, 3, null, 9],
-      );
-      expect(
-        buildPaginationSlots(currentPage: 2, totalPages: 10),
-        [0, 1, 2, 3, null, 9],
-      );
+        // 10 trang ở đầu (trang 1, 2, 3 -> 0-based 0, 1, 2): 1 2 3 4 ... 10
+        expect(buildPaginationSlots(currentPage: 0, totalPages: 10), [
+          0,
+          1,
+          2,
+          3,
+          null,
+          9,
+        ]);
+        expect(buildPaginationSlots(currentPage: 2, totalPages: 10), [
+          0,
+          1,
+          2,
+          3,
+          null,
+          9,
+        ]);
 
-      // 10 trang ở giữa (trang 5 -> 0-based 4): 1 ... 4 5 6 ... 10
-      expect(
-        buildPaginationSlots(currentPage: 4, totalPages: 10),
-        [0, null, 3, 4, 5, null, 9],
-      );
+        // 10 trang ở giữa (trang 5 -> 0-based 4): 1 ... 4 5 6 ... 10
+        expect(buildPaginationSlots(currentPage: 4, totalPages: 10), [
+          0,
+          null,
+          3,
+          4,
+          5,
+          null,
+          9,
+        ]);
 
-      // 10 trang ở cuối (trang 8, 9, 10 -> 0-based 7, 8, 9): 1 ... 7 8 9 10
-      expect(
-        buildPaginationSlots(currentPage: 7, totalPages: 10),
-        [0, null, 6, 7, 8, 9],
-      );
-      expect(
-        buildPaginationSlots(currentPage: 9, totalPages: 10),
-        [0, null, 6, 7, 8, 9],
-      );
-    });
+        // 10 trang ở cuối (trang 8, 9, 10 -> 0-based 7, 8, 9): 1 ... 7 8 9 10
+        expect(buildPaginationSlots(currentPage: 7, totalPages: 10), [
+          0,
+          null,
+          6,
+          7,
+          8,
+          9,
+        ]);
+        expect(buildPaginationSlots(currentPage: 9, totalPages: 10), [
+          0,
+          null,
+          6,
+          7,
+          8,
+          9,
+        ]);
+      },
+    );
 
-    testWidgets('PaginationBar ẩn khi chỉ có 1 trang và chuyển trang đúng khi bấm', (
-      WidgetTester tester,
-    ) async {
-      int current = 0;
+    testWidgets(
+      'PaginationBar ẩn khi chỉ có 1 trang và chuyển trang đúng khi bấm',
+      (WidgetTester tester) async {
+        int current = 0;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: StatefulBuilder(
-              builder: (context, setState) {
-                return PaginationBar(
-                  currentPage: current,
-                  totalPages: 10,
-                  onPageChanged: (next) {
-                    setState(() {
-                      current = next;
-                    });
-                  },
-                );
-              },
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  return PaginationBar(
+                    currentPage: current,
+                    totalPages: 10,
+                    onPageChanged: (next) {
+                      setState(() {
+                        current = next;
+                      });
+                    },
+                  );
+                },
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Trước'), findsOneWidget);
-      expect(find.text('Sau'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-      expect(find.text('...'), findsOneWidget);
-      expect(find.text('10'), findsOneWidget);
+        expect(find.text('Trước'), findsOneWidget);
+        expect(find.text('Sau'), findsOneWidget);
+        expect(find.text('1'), findsOneWidget);
+        expect(find.text('4'), findsOneWidget);
+        expect(find.text('...'), findsOneWidget);
+        expect(find.text('10'), findsOneWidget);
 
-      await tester.tap(find.text('Sau'));
-      await tester.pump();
-      expect(current, 1);
+        await tester.tap(find.text('Sau'));
+        await tester.pump();
+        expect(current, 1);
 
-      await tester.tap(find.text('10'));
-      await tester.pump();
-      expect(current, 9);
-      expect(find.text('Trang 10 / 10'), findsOneWidget);
-    });
+        await tester.tap(find.text('10'));
+        await tester.pump();
+        expect(current, 9);
+        expect(find.text('Trang 10 / 10'), findsOneWidget);
+      },
+    );
   });
 
   group('ReputationTier & Widgets', () {
@@ -235,7 +260,10 @@ void main() {
       expect(resolveRoleTier(null, 0).tone, StatusTone.neutral);
 
       expect(resolveRoleTier(100.0, 2).label, 'Ít lịch sử');
-      expect(resolveRoleTier(100.0, 2, roleLabel: 'bán').label, 'Ít lịch sử bán');
+      expect(
+        resolveRoleTier(100.0, 2, roleLabel: 'bán').label,
+        'Ít lịch sử bán',
+      );
       expect(resolveRoleTier(50.0, 2).tone, StatusTone.neutral);
 
       expect(resolveRoleTier(80.0, 3).label, 'Rất uy tín');
@@ -250,136 +278,139 @@ void main() {
       expect(resolveRoleTier(59.9, 3).tone, StatusTone.danger);
     });
 
-    testWidgets('BuyerReputationStrip hiển thị cảnh báo khi tỷ lệ < 60% từ 3 đơn', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: BuyerReputationStrip(
-              reputation: UserReputation(
-                totalCompletedOrders: 2,
-                seller: SellerReputation(
-                  completedSalesCount: 0,
-                  returnedSalesCount: 0,
-                  sellerFaultCanceledCount: 0,
-                  fulfillmentRate: null,
-                ),
-                buyer: BuyerReputation(
-                  completedPurchasesCount: 2,
-                  deliveryFailedCount: 2,
-                  buyerFaultCanceledCount: 2,
-                  receiveRate: 50.0,
+    testWidgets(
+      'BuyerReputationStrip hiển thị cảnh báo khi tỷ lệ < 60% từ 3 đơn',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: BuyerReputationStrip(
+                reputation: UserReputation(
+                  totalCompletedOrders: 2,
+                  seller: SellerReputation(
+                    completedSalesCount: 0,
+                    returnedSalesCount: 0,
+                    sellerFaultCanceledCount: 0,
+                    fulfillmentRate: null,
+                  ),
+                  buyer: BuyerReputation(
+                    completedPurchasesCount: 2,
+                    deliveryFailedCount: 2,
+                    buyerFaultCanceledCount: 2,
+                    receiveRate: 50.0,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(
-        find.text('Cần lưu ý · Nhận hàng 50.0% (2 giao thất bại)'),
-        findsOneWidget,
-      );
-    });
+        expect(
+          find.text('Cần lưu ý · Nhận hàng 50.0% (2 giao thất bại)'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('ProfileScreen - Chỉ số uy tín cá nhân', () {
-    testWidgets('Hiển thị đầy đủ chỉ số uy tín từ public-profile cho tài khoản USER và mở sheet Cách tính', (
-      WidgetTester tester,
-    ) async {
-      final service = _FakeProfileService(
-        profile: _sampleProfile(),
-        onGetReputation: (_) async => const UserReputation(
-          totalCompletedOrders: 7,
-          seller: SellerReputation(
-            completedSalesCount: 4,
-            returnedSalesCount: 1,
-            sellerFaultCanceledCount: 0,
-            fulfillmentRate: 80.0,
+    testWidgets(
+      'Hiển thị đầy đủ chỉ số uy tín từ public-profile cho tài khoản USER và mở sheet Cách tính',
+      (WidgetTester tester) async {
+        final service = _FakeProfileService(
+          profile: _sampleProfile(),
+          onGetReputation: (_) async => const UserReputation(
+            totalCompletedOrders: 7,
+            seller: SellerReputation(
+              completedSalesCount: 4,
+              returnedSalesCount: 1,
+              sellerFaultCanceledCount: 0,
+              fulfillmentRate: 80.0,
+            ),
+            buyer: BuyerReputation(
+              completedPurchasesCount: 3,
+              deliveryFailedCount: 0,
+              buyerFaultCanceledCount: 0,
+              receiveRate: 100.0,
+            ),
           ),
-          buyer: BuyerReputation(
-            completedPurchasesCount: 3,
-            deliveryFailedCount: 0,
-            buyerFaultCanceledCount: 0,
-            receiveRate: 100.0,
+        );
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider(
+            create: (_) => AuthProvider(),
+            child: MaterialApp(
+              home: ProfileScreen(onChangePassword: () {}, service: service),
+            ),
           ),
-        ),
-      );
+        );
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        ChangeNotifierProvider(
-          create: (_) => AuthProvider(),
-          child: MaterialApp(
-            home: ProfileScreen(onChangePassword: () {}, service: service),
+        expect(find.text('Chỉ số uy tín của bạn'), findsOneWidget);
+        expect(find.text('Rất uy tín'), findsNWidgets(2));
+        expect(find.text('80.0%'), findsOneWidget);
+        expect(find.text('100.0%'), findsOneWidget);
+        expect(find.text('7'), findsOneWidget);
+        expect(find.text('(5 đơn bán)'), findsOneWidget);
+        expect(find.text('(3 đơn mua)'), findsOneWidget);
+        expect(find.text('Vai trò Người bán'), findsOneWidget);
+        expect(find.text('Vai trò Người mua'), findsOneWidget);
+        expect(find.text('4 đơn'), findsOneWidget);
+        expect(find.text('3 đơn'), findsOneWidget);
+
+        await tester.tap(find.byType(ReputationInfoButton));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Cách tính Chỉ số uy tín Revo'), findsOneWidget);
+        expect(find.text('≥ 80% (từ 3 đơn trở lên)'), findsOneWidget);
+        expect(find.text('60% – 79,9% (từ 3 đơn)'), findsOneWidget);
+        expect(find.text('< 60% (từ 3 đơn)'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Hiển thị dấu gạch ngang và ghi chú khi chưa có lịch sử giao dịch',
+      (WidgetTester tester) async {
+        final service = _FakeProfileService(
+          profile: _sampleProfile(),
+          onGetReputation: (_) async => const UserReputation(
+            totalCompletedOrders: 0,
+            seller: SellerReputation(
+              completedSalesCount: 0,
+              returnedSalesCount: 0,
+              sellerFaultCanceledCount: 0,
+              fulfillmentRate: null,
+            ),
+            buyer: BuyerReputation(
+              completedPurchasesCount: 0,
+              deliveryFailedCount: 0,
+              buyerFaultCanceledCount: 0,
+              receiveRate: null,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      expect(find.text('Chỉ số uy tín của bạn'), findsOneWidget);
-      expect(find.text('Rất uy tín'), findsNWidgets(2));
-      expect(find.text('80.0%'), findsOneWidget);
-      expect(find.text('100.0%'), findsOneWidget);
-      expect(find.text('7'), findsOneWidget);
-      expect(find.text('(5 đơn bán)'), findsOneWidget);
-      expect(find.text('(3 đơn mua)'), findsOneWidget);
-      expect(find.text('Vai trò Người bán'), findsOneWidget);
-      expect(find.text('Vai trò Người mua'), findsOneWidget);
-      expect(find.text('4 đơn'), findsOneWidget);
-      expect(find.text('3 đơn'), findsOneWidget);
-
-      await tester.tap(find.text('Cách tính'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Cách tính Chỉ số uy tín Revo'), findsOneWidget);
-      expect(find.text('≥ 80% (từ 3 đơn trở lên)'), findsOneWidget);
-      expect(find.text('60% – 79,9% (từ 3 đơn)'), findsOneWidget);
-      expect(find.text('< 60% (từ 3 đơn)'), findsOneWidget);
-    });
-
-    testWidgets('Hiển thị dấu gạch ngang và ghi chú khi chưa có lịch sử giao dịch', (
-      WidgetTester tester,
-    ) async {
-      final service = _FakeProfileService(
-        profile: _sampleProfile(),
-        onGetReputation: (_) async => const UserReputation(
-          totalCompletedOrders: 0,
-          seller: SellerReputation(
-            completedSalesCount: 0,
-            returnedSalesCount: 0,
-            sellerFaultCanceledCount: 0,
-            fulfillmentRate: null,
+        await tester.pumpWidget(
+          ChangeNotifierProvider(
+            create: (_) => AuthProvider(),
+            child: MaterialApp(
+              home: ProfileScreen(onChangePassword: () {}, service: service),
+            ),
           ),
-          buyer: BuyerReputation(
-            completedPurchasesCount: 0,
-            deliveryFailedCount: 0,
-            buyerFaultCanceledCount: 0,
-            receiveRate: null,
-          ),
-        ),
-      );
+        );
+        await tester.pumpAndSettle();
 
-      await tester.pumpWidget(
-        ChangeNotifierProvider(
-          create: (_) => AuthProvider(),
-          child: MaterialApp(
-            home: ProfileScreen(onChangePassword: () {}, service: service),
+        expect(find.text('—'), findsNWidgets(2));
+        expect(find.text('Chưa có giao dịch'), findsNWidgets(2));
+        expect(
+          find.text(
+            'Bạn chưa có lịch sử giao dịch để tính tỷ lệ uy tín. '
+            'Hoàn thành ít nhất 3 đơn ở mỗi vai trò để nhận xếp hạng.',
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('—'), findsNWidgets(2));
-      expect(find.text('Chưa có giao dịch'), findsNWidgets(2));
-      expect(
-        find.text(
-          'Bạn chưa có lịch sử giao dịch để tính tỷ lệ uy tín. '
-          'Hoàn thành ít nhất 3 đơn ở mỗi vai trò để nhận xếp hạng.',
-        ),
-        findsOneWidget,
-      );
-    });
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('Ẩn khối chỉ số uy tín đối với tài khoản ADMIN', (
       WidgetTester tester,

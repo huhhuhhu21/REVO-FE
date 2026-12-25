@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Flutter (Máy ảo)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "emulator-5554"
+    },
+    {
+      "name": "Flutter (Máy thật - USB)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "5TMVVG6HOV5TAAWG",
+      "toolArgs": [
+        "--dart-define=API_BASE_URL=http://127.0.0.1:8080/api/v1"
+      ]
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Chạy Máy ảo + Máy thật",
+      "configurations": [
+        "Flutter (Máy ảo)",
+        "Flutter (Máy thật - USB)"
+      ]
+    }
+  ]
+}

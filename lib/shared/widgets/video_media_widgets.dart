@@ -153,7 +153,7 @@ class VideoUploadTile extends StatefulWidget {
     required this.onChanged,
     this.enabled = true,
     this.uploadImmediately = true,
-    this.emptyLabel = 'Thêm video ngắn (MP4/MOV/WebM · < 30s)',
+    this.emptyLabel = 'Thêm video ngắn',
     this.helperText,
   });
 
@@ -210,11 +210,7 @@ class _VideoUploadTileState extends State<VideoUploadTile> {
       if (!mounted) return;
 
       widget.onChanged(
-        SelectedVideoData(
-          localFile: picked,
-          ticket: ticket,
-          byteSize: size,
-        ),
+        SelectedVideoData(localFile: picked, ticket: ticket, byteSize: size),
       );
     } on ArgumentError catch (e) {
       if (!mounted) return;
@@ -271,7 +267,7 @@ class _VideoUploadTileState extends State<VideoUploadTile> {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Đang tải lên và kiểm tra video (< 30 giây, ≤ 30 MB)...',
+                    'Đang tải lên và kiểm tra video (tối đa 30 giây và 30 MB)...',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: AppColors.textSecondary,
@@ -504,11 +500,8 @@ class VideoPreviewCard extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => VideoPlayerDialog.show(
-            context,
-            title: label,
-            videoUrl: videoUrl,
-          ),
+          onTap: () =>
+              VideoPlayerDialog.show(context, title: label, videoUrl: videoUrl),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
             child: Row(
@@ -543,11 +536,8 @@ class VideoPreviewCard extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => VideoPlayerDialog.show(
-          context,
-          title: label,
-          videoUrl: videoUrl,
-        ),
+        onTap: () =>
+            VideoPlayerDialog.show(context, title: label, videoUrl: videoUrl),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
@@ -588,11 +578,7 @@ class VideoPreviewCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
-                Icons.open_in_new,
-                size: 17,
-                color: AppColors.primary,
-              ),
+              const Icon(Icons.open_in_new, size: 17, color: AppColors.primary),
             ],
           ),
         ),
@@ -659,7 +645,8 @@ class _VideoPlayerDialogState extends State<VideoPlayerDialog> {
       final VideoPlayerController controller;
       if (widget.localFile != null) {
         controller = VideoPlayerController.file(widget.localFile!);
-      } else if (widget.videoUrl != null && widget.videoUrl!.trim().isNotEmpty) {
+      } else if (widget.videoUrl != null &&
+          widget.videoUrl!.trim().isNotEmpty) {
         controller = VideoPlayerController.networkUrl(
           Uri.parse(widget.videoUrl!.trim()),
         );

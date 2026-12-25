@@ -582,7 +582,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Hãy xác minh số điện thoại qua OTP để đăng tin, đặt mua và phản hồi yêu cầu mua.',
+                            'Hãy xác minh số điện thoại qua OTP để đăng tin và mua sản phẩm.',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: AppColors.warningText,
@@ -687,9 +687,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     label: profile.phoneVerified
                         ? 'Đổi số điện thoại (OTP)'
                         : 'Xác minh số điện thoại (OTP)',
-                    onTap: auth.isLoading
-                        ? null
-                        : () => _openPhoneOtp(profile),
+                    onTap: auth.isLoading ? null : () => _openPhoneOtp(profile),
                   ),
                   const Divider(height: 1),
                   _actionRow(

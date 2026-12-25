@@ -175,7 +175,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       if (!profile.phoneVerified || !profile.hasPhone) {
         setState(() {
           _error =
-              'Vui lòng xác minh số điện thoại bằng mã OTP trong mục Tài khoản trước khi đăng bán.';
+              'Vui lòng xác minh số điện thoại trước khi đăng bán.';
         });
         return;
       }
@@ -183,7 +183,8 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       if (_isEditing && widget.listing!.canEdit != true) {
         setState(() {
           _error =
-              widget.listing!.lockReason ?? 'Bài đăng hiện không thể chỉnh sửa.';
+              widget.listing!.lockReason ??
+              'Bài đăng hiện không thể chỉnh sửa.';
         });
         return;
       }
@@ -377,8 +378,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     if (picked == null || !mounted) return;
     String two(int n) => n.toString().padLeft(2, '0');
     setState(() {
-      _warrantyUntil =
-          '${picked.year}-${two(picked.month)}-${two(picked.day)}';
+      _warrantyUntil = '${picked.year}-${two(picked.month)}-${two(picked.day)}';
     });
   }
 
@@ -576,7 +576,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                       ),
                       SizedBox(height: 3),
                       Text(
-                        'Đang gợi ý đồng bộ 12 trường từ ảnh & mô tả.',
+                        'Vui lòng đợi một chút',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textSecondary,
@@ -657,8 +657,12 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
           if (_condition == 'NEW' && grade == 'UNOPENED') {
             _conditionGrade = 'UNOPENED';
           } else if (_condition == 'USED' &&
-              const {'LIKE_NEW', 'GOOD', 'FAIR', 'HEAVILY_USED'}
-                  .contains(grade)) {
+              const {
+                'LIKE_NEW',
+                'GOOD',
+                'FAIR',
+                'HEAVILY_USED',
+              }.contains(grade)) {
             _conditionGrade = grade;
           }
         }
@@ -1182,7 +1186,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                       ),
                       const Spacer(),
                       const Text(
-                        '< 30 giây · ≤ 30 MB',
+                        'Tối đa 30s và 30 MB',
                         style: TextStyle(
                           fontSize: 11,
                           color: AppColors.textMuted,
@@ -1272,13 +1276,13 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              child: const Text('Gợi ý 12 trường'),
+                              child: const Text('Gợi ý'),
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'Phân tích ảnh & mô tả để điền tiêu đề, danh mục, giá, tình trạng, thương hiệu, bảo hành, phụ kiện và lỗi (không gửi video lên AI).',
+                          'Phân tích ảnh & mô tả để gợi ý tiêu đề và tự động điền các thông tin liên quan.',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,

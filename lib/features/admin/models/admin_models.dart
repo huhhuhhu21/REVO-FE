@@ -104,11 +104,10 @@ enum AdminAction {
     returnHandover =>
       'Xác nhận người mua đã bàn giao hàng trả cho đơn vị vận chuyển.',
     returnReceipt =>
-      'Xác nhận người bán đã nhận lại hàng. '
-          'Backend sẽ xử lý hoàn COD theo nghiệp vụ.',
+      'Xác nhận người bán đã nhận lại hàng. ',
     restrictUser =>
       'Hạn chế tài khoản và xử lý các giao dịch liên quan '
-          'theo quy tắc backend.',
+          'theo quy tắc',
     releaseRestriction => 'Gỡ hạn chế tài khoản nếu đáp ứng đủ điều kiện.',
     hideListing =>
       'Ẩn bài đăng khỏi hệ thống. Thao tác có thể ảnh hưởng '

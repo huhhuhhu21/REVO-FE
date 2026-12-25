@@ -89,15 +89,6 @@ class ReputationInfoButton extends StatelessWidget {
                 size: 14,
                 color: AppColors.textSecondary,
               ),
-              SizedBox(width: 3),
-              Text(
-                'Cách tính',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
-                ),
-              ),
             ],
           ),
         ),

@@ -120,7 +120,10 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     return false;
   }
 
-  Future<void> _openChatWithSeller(Listing listing, ListingSeller seller) async {
+  Future<void> _openChatWithSeller(
+    Listing listing,
+    ListingSeller seller,
+  ) async {
     if (_busy) return;
     final ok = await _ensureLoggedIn();
     if (!ok || !mounted) return;
@@ -243,7 +246,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final title = switch (action) {
       'hide' => 'Ẩn bài đăng',
       'restore' => 'Mở bán lại',
-      'mark_sold' => 'Đóng tin (không còn sẵn có)',
+      'mark_sold' => 'Đóng bài đăng',
       'delete' => 'Xóa bài đăng',
       _ => '',
     };
@@ -627,10 +630,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           if (listing.warrantyType != 'NONE' &&
               listing.warrantyUntil != null &&
               listing.warrantyUntil!.trim().isNotEmpty)
-            _specRow(
-              'Hạn bảo hành',
-              formatIsoDateOnly(listing.warrantyUntil),
-            ),
+            _specRow('Hạn bảo hành', formatIsoDateOnly(listing.warrantyUntil)),
           _specRow(
             'Phụ kiện đi kèm',
             (listing.includedAccessories != null &&
@@ -649,7 +649,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           ),
           _specRow(
             'Lỗi / trầy xước',
-            listing.hasDefects ? 'Có mô tả bên dưới' : 'Không có lỗi',
+            listing.hasDefects ? 'Có lỗi' : 'Không có lỗi',
             valueColor: listing.hasDefects
                 ? AppColors.warningText
                 : AppColors.successText,
@@ -1074,16 +1074,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
               // 8 thông số chi tiết sản phẩm
               _specsCard(listing),
 
-              if (listing.videoUrl != null &&
-                  listing.videoUrl!.trim().isNotEmpty) ...[
-                const SizedBox(height: 12),
-                VideoPreviewCard(
-                  videoUrl: listing.videoUrl!,
-                  label: 'Video sản phẩm',
-                  subtitle: 'Chạm để phát video thực tế (< 30 giây)',
-                ),
-              ],
-
               if (seller != null) ...[
                 const SizedBox(height: 12),
                 _sellerCard(seller, isOwner),
@@ -1263,7 +1253,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
           if (listing.canMarkSold)
             (
               key: 'mark_sold',
-              label: 'Đóng tin (không còn sẵn có)',
+              label: 'Đóng bài đăng',
               icon: Icons.block_outlined,
               danger: false,
             ),

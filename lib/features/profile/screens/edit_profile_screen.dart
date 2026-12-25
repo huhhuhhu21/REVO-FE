@@ -361,7 +361,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              _currentProfile.phone ?? 'Chưa cập nhật số điện thoại',
+                              _currentProfile.phone ??
+                                  'Chưa cập nhật số điện thoại',
                               style: AppTheme.tabularStyle(
                                 fontSize: 14,
                                 color: _currentProfile.phone != null
@@ -378,7 +379,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             icon: const Icon(Icons.sms_outlined, size: 17),
                             label: Text(
                               _currentProfile.phoneVerified
-                                  ? 'Đổi số điện thoại qua OTP'
+                                  ? 'Đổi số điện thoại'
                                   : 'Xác minh số điện thoại qua OTP',
                             ),
                           ),

@@ -313,10 +313,10 @@ class _ListingListScreenState extends State<ListingListScreen> {
     if (_actionBusy || _loading) return;
 
     final title = switch (action) {
-      'hide' => 'Ẩn tin đăng',
+      'hide' => 'Ẩn bài đăng',
       'restore' => 'Mở bán lại',
-      'mark_sold' => 'Đóng tin (không còn sẵn có)',
-      'delete' => 'Xóa tin đăng',
+      'mark_sold' => 'Đóng bài đăng',
+      'delete' => 'Xóa bài đăng',
       _ => '',
     };
 
@@ -324,7 +324,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
       'hide' => 'Bài đăng sẽ tạm ẩn khỏi danh sách công khai.',
       'restore' => 'Bài đăng sẽ hiển thị công khai trở lại.',
       'mark_sold' =>
-        'Đóng tin khi sản phẩm không còn sẵn có. Tất cả yêu cầu mua đang chờ (PENDING) sẽ tự động kết thúc. Thao tác này không cộng vào điểm uy tín bán hàng.',
+        'Đóng bài đăng khi sản phẩm không còn sẵn có. Tất cả yêu cầu mua đang chờ sẽ tự động kết thúc. Thao tác này không cộng vào điểm uy tín bán hàng của bạn.',
       'delete' => 'Bài đăng sẽ bị xóa khỏi danh sách quản lý.',
       _ => '',
     };
@@ -1177,7 +1177,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                         ? null
                         : () => _quickOwnerAction(listing, 'mark_sold'),
                     icon: const Icon(Icons.block_outlined, size: 15),
-                    label: const Text('Đóng tin (không còn sẵn có)'),
+                    label: const Text('Đóng bài đăng'),
                   ),
                 ),
               ],
@@ -1299,7 +1299,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   ],
                 ),
               )
-            : Text(widget.mine ? 'Tin đăng của tôi' : 'Hồ sơ thành viên'),
+            : Text(widget.mine ? 'Bài đăng của tôi' : 'Hồ sơ thành viên'),
         backgroundColor: _isHome ? AppColors.primary : AppColors.surface,
         foregroundColor: _isHome ? Colors.white : AppColors.textPrimary,
         shape: _isHome

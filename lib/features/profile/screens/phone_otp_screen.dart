@@ -238,7 +238,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Số điện thoại đã xác minh OTP được dùng để đăng tin, đặt mua, phản hồi yêu cầu mua và đăng nhập tài khoản. Không thể sửa trực tiếp SĐT trong phần chỉnh sửa hồ sơ.',
+                          'Hãy xác minh số điện thoại để đăng bài và mua hàng',
                           style: TextStyle(
                             fontSize: 12.5,
                             color: AppColors.infoText,
@@ -252,7 +252,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                 const SizedBox(height: 12),
 
                 RevoSectionCard(
-                  title: 'Bước 1 · Nhập số điện thoại',
+                  title: 'Nhập số điện thoại',
                   icon: Icons.phone_android_outlined,
                   trailing: StatusBadge(
                     label: widget.currentlyVerified
@@ -318,7 +318,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                 if (hasSent) ...[
                   const SizedBox(height: 12),
                   RevoSectionCard(
-                    title: 'Bước 2 · Nhập mã OTP 6 chữ số',
+                    title: 'Nhập mã OTP 6 chữ số',
                     icon: Icons.pin_outlined,
                     trailing: Text(
                       _expiresSeconds > 0
@@ -340,14 +340,6 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                           style: const TextStyle(
                             fontSize: 12.5,
                             color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Môi trường kiểm thử (Mailpit): sms.$cleanPhoneForMailpit@revo.local',
-                          style: AppTheme.tabularStyle(
-                            fontSize: 11.5,
-                            color: AppColors.textMuted,
                           ),
                         ),
                         const SizedBox(height: 12),

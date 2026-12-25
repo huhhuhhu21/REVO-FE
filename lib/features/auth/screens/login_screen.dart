@@ -198,7 +198,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           const SizedBox(height: 20),
 
-                          _fieldLabel('Email hoặc SĐT đã xác minh'),
+                          _fieldLabel('Email hoặc SĐT'),
                           TextFormField(
                             controller: _loginController,
                             enabled: !auth.isLoading,
@@ -206,7 +206,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             textInputAction: TextInputAction.next,
                             autocorrect: false,
                             decoration: const InputDecoration(
-                              hintText: 'Nhập email hoặc SĐT đã xác minh',
+                              hintText: 'Nhập email hoặc SĐT',
                               prefixIcon: Icon(Icons.person_outline),
                             ),
                             validator: (value) {
@@ -215,14 +215,6 @@ class _LoginScreenState extends State<LoginScreen> {
                               }
                               return null;
                             },
-                          ),
-                          const SizedBox(height: 5),
-                          const Text(
-                            'Đăng nhập bằng SĐT yêu cầu số điện thoại đã xác minh OTP.',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.textMuted,
-                            ),
                           ),
 
                           const SizedBox(height: 14),
@@ -380,7 +372,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: auth.isLoading
                             ? null
                             : () => _openAuthFlow(AuthMode.verify),
-                        icon: const Icon(Icons.mark_email_read_outlined, size: 18),
+                        icon: const Icon(
+                          Icons.mark_email_read_outlined,
+                          size: 18,
+                        ),
                         label: const Text('Tiếp tục xác minh tài khoản'),
                       ),
                     ],
