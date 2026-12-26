@@ -136,21 +136,25 @@ Future<void> showReputationInfoSheet(BuildContext context) {
               _infoBlock(
                 title: '1. Tỷ lệ giao thành công (Người bán)',
                 formula:
-                    'Bán thành công / (Bán thành công + Trả hàng + Hủy do lỗi của bạn)',
+                    'Bán thành công / (Bán thành công + Trả hàng + Hủy do lỗi người bán)',
                 note:
-                    'Lỗi người bán gồm: tự hủy trước khi lấy hàng, quá hạn lấy hàng, lấy hàng thất bại. ',
+                    'Đơn bán thành công chỉ được tính sau khi hoàn thành và đã quyết toán tiền. '
+                    'Lỗi người bán gồm: tự hủy trước khi lấy hàng, quá hạn bàn giao hàng, lấy hàng thất bại. ',
                 boldNote: 'Không bị trừ',
-                noteTail: ' khi người mua tự hủy hoặc do hệ thống.',
+                noteTail:
+                    ' khi người mua hủy đơn, giao hàng thất bại, hoặc đơn bị hủy do quản trị viên xử lý vi phạm.',
               ),
               const SizedBox(height: 10),
               _infoBlock(
                 title: '2. Tỷ lệ nhận hàng (Người mua)',
                 formula:
-                    'Mua thành công / (Mua thành công + Hủy do lỗi của bạn)',
+                    'Mua thành công / (Mua thành công + Hủy do lỗi người mua)',
                 note:
-                    'Lỗi người mua gồm: giao thất bại, hủy khi đang vận chuyển, quá hạn thanh toán VNPay (15 phút). ',
-                boldNote: 'Không phạt',
-                noteTail: ' hủy sớm trước khi lấy hàng.',
+                    'Đơn mua thành công chỉ được tính sau khi hoàn thành và đã quyết toán tiền cho người bán. '
+                    'Lỗi người mua gồm: tự hủy trước khi lấy hàng, hủy khi đang vận chuyển, giao hàng thất bại, quá hạn thanh toán VNPay. ',
+                boldNote: 'Không bị trừ',
+                noteTail:
+                    ' khi người bán hủy hoặc lấy hàng thất bại, trả hàng hợp lệ, hoặc đơn bị hủy do quản trị viên xử lý vi phạm.',
               ),
               const SizedBox(height: 10),
               Container(
@@ -725,7 +729,7 @@ class ReputationRoleDetailBox extends StatelessWidget {
                 : AppColors.textPrimary,
           ),
           _line(
-            'Đơn hàng bạn đã hủy',
+            'Hủy do lỗi người bán',
             '${seller.sellerFaultCanceledCount} đơn',
             valueColor: seller.sellerFaultCanceledCount > 0
                 ? AppColors.dangerText
@@ -738,7 +742,7 @@ class ReputationRoleDetailBox extends StatelessWidget {
           _head(Icons.shopping_bag_outlined, 'Vai trò Người mua'),
           _line('Mua thành công', '${buyer.completedPurchasesCount} đơn'),
           _line(
-            'Đơn hàng bạn đã hủy',
+            'Hủy do lỗi người mua',
             buyerFaultText,
             valueColor: buyer.buyerFaultCanceledCount > 0
                 ? AppColors.dangerText

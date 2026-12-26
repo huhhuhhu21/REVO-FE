@@ -45,7 +45,8 @@ class _AdminScreenState extends State<AdminScreen> {
 
   final List<TransactionRecord> _items = [];
 
-  int _tab = 0; // 0: Tổng quan, 1: Đơn hàng, 2: Trả hàng, 3: Kiểm duyệt, 4: Quản trị
+  int _tab =
+      0; // 0: Tổng quan, 1: Đơn hàng, 2: Trả hàng, 3: Kiểm duyệt, 4: Quản trị
   int _moderationSubTab = 0; // 0: Báo cáo, 1: Người dùng, 2: Bài đăng
   int _manageSubTab = 0; // 0: Hạn chế, 1: Danh mục
   int _page = 0;
@@ -82,6 +83,11 @@ class _AdminScreenState extends State<AdminScreen> {
       value: 'IN_TRANSIT',
       label: 'Đang giao hàng',
       tone: StatusTone.info,
+    ),
+    StatusFilterOption(
+      value: 'CANCEL_PENDING',
+      label: 'Chờ chuyển hoàn',
+      tone: StatusTone.warning,
     ),
     StatusFilterOption(
       value: 'DELIVERED',
@@ -151,7 +157,7 @@ class _AdminScreenState extends State<AdminScreen> {
     ),
     StatusFilterOption(
       value: 'PENDING',
-      label: 'Chờ ADMIN duyệt (PENDING)',
+      label: 'Chờ ADMIN duyệt',
       tone: StatusTone.warning,
     ),
     StatusFilterOption(
@@ -466,7 +472,10 @@ class _AdminScreenState extends State<AdminScreen> {
     );
   }
 
-  Future<void> _openStatusDropdown(List<StatusFilterOption> options, String title) async {
+  Future<void> _openStatusDropdown(
+    List<StatusFilterOption> options,
+    String title,
+  ) async {
     if (_loading) return;
     final chosen = await StatusFilterBottomSheet.show(
       context,
@@ -757,13 +766,44 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: StatusFilterDropdownButton(
-                    label: _codStatus == 'ALL'
-                        ? 'Trạng thái COD: Tất cả'
-                        : 'COD: ${codOpt.label}',
-                    active: _codStatus != 'ALL',
-                    dotTone: _codStatus == 'ALL' ? null : codOpt.tone,
-                    onTap: _loading ? null : _openCodDropdown,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: StatusFilterDropdownButton(
+                          label: _codStatus == 'ALL'
+                              ? 'COD: Tất cả'
+                              : 'COD: ${codOpt.label}',
+                          active: _codStatus != 'ALL',
+                          dotTone: _codStatus == 'ALL' ? null : codOpt.tone,
+                          onTap: _loading ? null : _openCodDropdown,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _quickToggleButton(
+                        label: 'Chờ chuyển hoàn',
+                        active:
+                            !_onlySettleable && _status == 'CANCEL_PENDING',
+                        icon: Icons.undo_outlined,
+                        tone: StatusTone.warning,
+                        onTap: _loading
+                            ? null
+                            : () {
+                                setState(() {
+                                  final turningOn =
+                                      _onlySettleable ||
+                                      _status != 'CANCEL_PENDING';
+                                  _onlySettleable = false;
+                                  if (turningOn) {
+                                    _status = 'CANCEL_PENDING';
+                                    _codStatus = 'ALL';
+                                  } else {
+                                    _status = 'ALL';
+                                  }
+                                });
+                                _load(reset: true);
+                              },
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -1130,11 +1170,7 @@ class _AdminScreenState extends State<AdminScreen> {
             ],
 
             if (canCompleteReturnShipping)
-              _actionButton(
-                order,
-                AdminAction.completeReturnShipping,
-                outlined: true,
-              ),
+              _actionButton(order, AdminAction.completeReturnShipping),
 
             if (canSettleCod)
               Padding(

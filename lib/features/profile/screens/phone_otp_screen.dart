@@ -92,8 +92,23 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
     return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
+  String _formatPhoneOtpError(Object error) {
+    final raw = ApiError.message(error);
+    return raw.replaceAll(
+      RegExp(r'email\s+hoặc\s+số\s+điện\s+thoại', caseSensitive: false),
+      'Số điện thoại',
+    );
+  }
+
   Future<void> _sendOtp() async {
     if (_sending || _verifying || _resendSeconds > 0) return;
+    if (context.read<AuthProvider>().user?.isRestricted == true) {
+      setState(() {
+        _error =
+            'Tài khoản của bạn đang bị hạn chế nên không thể cập nhật số điện thoại.';
+      });
+      return;
+    }
 
     final phone = _phoneController.text.trim();
     if (!_phonePattern.hasMatch(phone)) {
@@ -136,7 +151,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = ApiError.message(e);
+        _error = _formatPhoneOtpError(e);
       });
     } finally {
       if (mounted) {
@@ -149,6 +164,13 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
 
   Future<void> _verifyOtp() async {
     if (_sending || _verifying) return;
+    if (context.read<AuthProvider>().user?.isRestricted == true) {
+      setState(() {
+        _error =
+            'Tài khoản của bạn đang bị hạn chế nên không thể xác minh số điện thoại.';
+      });
+      return;
+    }
     final phone = (_sentPhone ?? _phoneController.text).trim();
     final otp = _otpController.text.trim();
 
@@ -192,7 +214,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = ApiError.message(e);
+        _error = _formatPhoneOtpError(e);
       });
     } finally {
       if (mounted) {
@@ -205,10 +227,11 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isRestricted =
+        context.watch<AuthProvider>().user?.isRestricted == true;
     final busy = _sending || _verifying;
+    final controlsDisabled = busy || isRestricted;
     final hasSent = _challenge != null && _sentPhone != null;
-    final cleanPhoneForMailpit = (_sentPhone ?? _phoneController.text.trim())
-        .replaceFirst('+', '');
 
     return PopScope(
       canPop: !busy,
@@ -220,6 +243,38 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (isRestricted) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.dangerBg,
+                      borderRadius: AppRadius.innerBorder,
+                      border: Border.all(color: AppColors.dangerBorder),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.block_outlined,
+                          size: 18,
+                          color: AppColors.dangerText,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Tài khoản của bạn đang bị hạn chế nên không thể chỉnh sửa hoặc xác minh số điện thoại.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.dangerText,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -269,7 +324,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                     children: [
                       TextField(
                         controller: _phoneController,
-                        enabled: !busy,
+                        enabled: !controlsDisabled,
                         keyboardType: TextInputType.phone,
                         maxLength: 12,
                         style: AppTheme.tabularStyle(
@@ -290,7 +345,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                       ),
                       const SizedBox(height: 10),
                       FilledButton.icon(
-                        onPressed: (busy || _resendSeconds > 0)
+                        onPressed: (controlsDisabled || _resendSeconds > 0)
                             ? null
                             : _sendOtp,
                         icon: _sending
@@ -345,7 +400,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                         const SizedBox(height: 12),
                         TextField(
                           controller: _otpController,
-                          enabled: !busy,
+                          enabled: !controlsDisabled,
                           keyboardType: TextInputType.number,
                           maxLength: 6,
                           textAlign: TextAlign.center,
@@ -370,7 +425,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
                         ),
                         const SizedBox(height: 12),
                         FilledButton.icon(
-                          onPressed: busy ? null : _verifyOtp,
+                          onPressed: controlsDisabled ? null : _verifyOtp,
                           icon: _verifying
                               ? const SizedBox(
                                   width: 16,

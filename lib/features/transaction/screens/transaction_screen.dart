@@ -30,13 +30,14 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   final List<TransactionRecord> _items = [];
   final Map<int, TransactionRecord> _linkedOrders = {};
+  final Map<int, TransactionRecord> _orderReturns = {};
   final Map<int, UserReputation?> _buyerReputations = {};
 
   bool _orders = false;
   bool _received = false;
 
   String _role = 'ALL';
-  String _status = 'ALL';
+  String _status = 'PENDING';
 
   int _page = 0;
   int _total = 0;
@@ -144,8 +145,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
     ),
     StatusFilterOption(
       value: 'CANCEL_PENDING',
-      label: 'Đang yêu cầu hủy',
+      label: 'Chờ chuyển hoàn',
       tone: StatusTone.warning,
+      subtitle: 'Hủy khi đang giao, chờ trả hàng về người bán',
     ),
     StatusFilterOption(
       value: 'COMPLETED',
@@ -211,6 +213,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
       if (reset) {
         _items.clear();
         _linkedOrders.clear();
+        _orderReturns.clear();
         _buyerReputations.clear();
         _page = 0;
         _total = 0;
@@ -243,9 +246,11 @@ class _TransactionScreenState extends State<TransactionScreen> {
         _hasNext = result.hasNext;
       });
 
-      _prefetchThumbnails(result.items, seq);
+      _prefetchThumbnails(result.items, seq, forceRefresh: reset);
 
-      if (!isOrdersTab) {
+      if (isOrdersTab) {
+        _prefetchOrderReturns(result.items, seq);
+      } else {
         _syncLinkedOrderStatuses(result.items, seq);
         if (_received) {
           _prefetchBuyerReputations(result.items, seq);
@@ -268,8 +273,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   Future<void> _prefetchThumbnails(
     List<TransactionRecord> items,
-    int seq,
-  ) async {
+    int seq, {
+    bool forceRefresh = false,
+  }) async {
     final ids = items
         .where((item) {
           final direct = item.object('listing')['thumbnailUrl'] as String?;
@@ -281,9 +287,68 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
     if (ids.isEmpty) return;
 
-    final updated = await ListingThumbnailCache.prefetchAll(ids);
+    final updated = await ListingThumbnailCache.prefetchAll(
+      ids,
+      forceRefresh: forceRefresh,
+    );
     if (updated && mounted && seq == _loadSeq) {
       setState(() {});
+    }
+  }
+
+  Future<void> _handleThumbnailError(int? listingId, String failedUrl) async {
+    if (listingId == null) return;
+    final refreshed = await ListingThumbnailCache.refreshAfterImageError(
+      listingId,
+      failedUrl,
+    );
+    if (refreshed && mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _prefetchOrderReturns(
+    List<TransactionRecord> items,
+    int seq,
+  ) async {
+    final orderIds = items
+        .where(
+          (item) =>
+              item.number('returnRequestId') != null &&
+              (item.text('returnStatus') == null ||
+                  item.text('returnStatus')!.trim().isEmpty) &&
+              !_orderReturns.containsKey(item.id),
+        )
+        .map((item) => item.id)
+        .toSet()
+        .toList();
+
+    if (orderIds.isEmpty) return;
+
+    final fetched = await Future.wait(
+      orderIds.map((orderId) async {
+        try {
+          final ret = await _service.getReturnRequest(orderId);
+          return ret == null ? null : MapEntry(orderId, ret);
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+
+    if (!mounted || seq != _loadSeq) return;
+
+    final updates = <int, TransactionRecord>{};
+    for (final entry in fetched) {
+      if (entry != null) {
+        updates[entry.key] = entry.value;
+      }
+    }
+
+    if (updates.isNotEmpty) {
+      setState(() {
+        _orderReturns.addAll(updates);
+      });
     }
   }
 
@@ -437,7 +502,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 : () {
                     setState(() {
                       _orders = false;
-                      _status = 'ALL';
+                      _status = 'PENDING';
                     });
                     _load(reset: true);
                   },
@@ -560,11 +625,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
                             final key = option.$1;
                             if (activeRole == key) return;
                             setState(() {
-                              _status = 'ALL';
                               if (_orders) {
                                 _role = key;
+                                _status = 'ALL';
                               } else {
                                 _received = key == 'RECEIVED';
+                                _status = 'PENDING';
                               }
                             });
                             _load(reset: true);
@@ -641,7 +707,10 @@ class _TransactionScreenState extends State<TransactionScreen> {
         child: SizedBox(
           width: 56,
           height: 56,
-          child: ListingPhoto(url: thumbUrl),
+          child: ListingPhoto(
+            url: thumbUrl,
+            onImageError: () => _handleThumbnailError(item.listingId, thumbUrl),
+          ),
         ),
       );
     }
@@ -678,6 +747,34 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
     final String? paymentExpiresAt = item.text('paymentExpiresAt');
     final String? expiresAt = item.text('expiresAt');
+    final linkedOrder = (!_orders && item.orderId != null)
+        ? _linkedOrders[item.orderId!]
+        : null;
+    final returnOrderSource = _orders ? item : linkedOrder;
+    final returnRequestRecord = returnOrderSource != null
+        ? _orderReturns[returnOrderSource.id]
+        : null;
+    final String? returnStatus =
+        returnOrderSource?.text('returnStatus') ??
+        (returnOrderSource?.object('returnRequest')['status'] as String?) ??
+        returnRequestRecord?.status;
+    final hasReturnRequest =
+        (returnOrderSource?.number('returnRequestId') != null ||
+            (returnStatus != null && returnStatus.trim().isNotEmpty)) &&
+        effectiveStatus != 'RETURNED';
+    final StatusTone returnTone = returnStatus != null &&
+            returnStatus.trim().isNotEmpty
+        ? AppColors.toneForStatus(returnStatus)
+        : StatusTone.warning;
+    final String returnBannerText = switch (returnStatus) {
+      'PENDING_SELLER_RESPONSE' =>
+        isSeller
+            ? 'Yêu cầu trả hàng · Chờ bạn phản hồi (24h)'
+            : 'Yêu cầu trả hàng · Chờ người bán phản hồi',
+      final s? when s.trim().isNotEmpty =>
+        'Trả hàng · ${returnStatusLabel(s)}',
+      _ => 'Đơn hàng đang có yêu cầu trả hàng',
+    };
     final buyerId = (item.object('buyer')['id'] as num?)?.toInt();
     UserReputation? buyerReputation;
     if (!_orders && _received) {
@@ -713,16 +810,31 @@ class _TransactionScreenState extends State<TransactionScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Đầu thẻ: chỉ hiển thị thẻ trạng thái ở góc trên bên trái
+              // Đầu thẻ: trạng thái đơn & nhãn yêu cầu trả hàng (nếu có)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: StatusBadge.fromStatus(
-                    effectiveStatus,
-                    label: effectiveStatusLabel,
-                    fontSize: 11,
-                  ),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    StatusBadge.fromStatus(
+                      effectiveStatus,
+                      label: effectiveStatusLabel,
+                      fontSize: 11,
+                    ),
+                    if (hasReturnRequest)
+                      StatusBadge(
+                        label: returnStatus == 'PENDING_SELLER_RESPONSE' &&
+                                isSeller
+                            ? 'Cần phản hồi trả hàng'
+                            : 'Có yêu cầu trả hàng',
+                        tone: returnTone,
+                        icon: Icons.assignment_return_outlined,
+                        showDot: false,
+                        fontSize: 10.5,
+                      ),
+                  ],
                 ),
               ),
               const Divider(height: 1, color: AppColors.dividerSoft),
@@ -790,6 +902,49 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           if (buyerReputation != null) ...[
                             const SizedBox(height: 8),
                             BuyerReputationStrip(reputation: buyerReputation),
+                          ],
+                          if (hasReturnRequest) ...[
+                            const SizedBox(height: 8),
+                            Builder(
+                              builder: (_) {
+                                final palette = AppColors.paletteFor(
+                                  returnTone,
+                                );
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: palette.background,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: palette.border),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.assignment_return_outlined,
+                                        size: 14,
+                                        color: palette.foreground,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          returnBannerText,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.foreground,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
                           ],
                           const ReceiptDivider(
                             color: AppColors.border,

@@ -20,7 +20,6 @@ import '../models/listing_models.dart';
 import '../services/listing_service.dart';
 import '../widgets/listing_card.dart';
 import 'listing_detail_screen.dart';
-import 'listing_editor_screen.dart';
 
 class ListingListScreen extends StatefulWidget {
   final bool mine;
@@ -300,32 +299,22 @@ class _ListingListScreenState extends State<ListingListScreen> {
     }
   }
 
-  Future<void> _openEditor({Listing? listing}) async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ListingEditorScreen(listing: listing)),
-    );
-    if (mounted && changed == true) {
-      await _load(targetPage: 0, scrollToTop: true);
-    }
-  }
-
   Future<void> _quickOwnerAction(Listing listing, String action) async {
     if (_actionBusy || _loading) return;
 
     final title = switch (action) {
       'hide' => 'Ẩn bài đăng',
       'restore' => 'Mở bán lại',
-      'mark_sold' => 'Đóng bài đăng',
       'delete' => 'Xóa bài đăng',
       _ => '',
     };
 
     final message = switch (action) {
-      'hide' => 'Bài đăng sẽ tạm ẩn khỏi danh sách công khai.',
-      'restore' => 'Bài đăng sẽ hiển thị công khai trở lại.',
-      'mark_sold' =>
-        'Đóng bài đăng khi sản phẩm không còn sẵn có. Tất cả yêu cầu mua đang chờ sẽ tự động kết thúc. Thao tác này không cộng vào điểm uy tín bán hàng của bạn.',
-      'delete' => 'Bài đăng sẽ bị xóa khỏi danh sách quản lý.',
+      'hide' =>
+        'Bạn có chắc chắn muốn ẩn bài đăng này khỏi trang công khai không?',
+      'restore' => 'Bạn có chắc chắn muốn mở bán lại bài đăng này không?',
+      'delete' =>
+        'Bạn có chắc chắn muốn xóa bài đăng này không? Thao tác này không thể hoàn tác.',
       _ => '',
     };
 
@@ -336,7 +325,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
       confirmText: switch (action) {
         'hide' => 'Ẩn tin',
         'restore' => 'Mở bán lại',
-        'mark_sold' => 'Đóng tin',
         _ => 'Xóa tin',
       },
       destructive: action == 'delete',
@@ -354,8 +342,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
           await _service.hideListing(listing.id);
         case 'restore':
           await _service.restoreListing(listing.id);
-        case 'mark_sold':
-          await _service.markSold(listing.id);
         case 'delete':
           await _service.deleteListing(listing.id);
       }
@@ -755,6 +741,18 @@ class _ListingListScreenState extends State<ListingListScreen> {
                         color: AppColors.textPrimary,
                       ),
                     ),
+                    if (seller.isRestricted) ...[
+                      const SizedBox(height: 4),
+                      const StatusBadge(
+                        label: 'Tài khoản bị hạn chế',
+                        tone: StatusTone.danger,
+                        fontSize: 10.5,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(
                       seller.joinedAt == null
@@ -771,6 +769,16 @@ class _ListingListScreenState extends State<ListingListScreen> {
               if (reputation != null) const ReputationInfoButton(),
             ],
           ),
+
+          if (seller.isRestricted) ...[
+            const SizedBox(height: 12),
+            const ReputationAlertBanner(
+              tone: StatusTone.danger,
+              icon: Icons.block_outlined,
+              message:
+                  'Tài khoản này hiện đang bị hạn chế hoạt động bởi quản trị viên.',
+            ),
+          ],
 
           if (reputation != null) ...[
             const Padding(
@@ -833,7 +841,7 @@ class _ListingListScreenState extends State<ListingListScreen> {
       if (widget.mine) 'IN_TRANSACTION': 'Đang giao dịch',
       if (widget.mine) 'HIDDEN': 'Đã ẩn',
       if (widget.mine) 'ADMIN_HIDDEN': 'Quản trị ẩn',
-      'SOLD': 'Đã bán / Đóng',
+      'SOLD': 'Đã bán',
     };
 
     return Column(
@@ -1160,27 +1168,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
                   ],
                 ],
               ),
-              if (listing.canMarkSold) ...[
-                const SizedBox(height: 7),
-                SizedBox(
-                  height: 36,
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textSecondary,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      textStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    onPressed: _actionBusy
-                        ? null
-                        : () => _quickOwnerAction(listing, 'mark_sold'),
-                    icon: const Icon(Icons.block_outlined, size: 15),
-                    label: const Text('Đóng bài đăng'),
-                  ),
-                ),
-              ],
             ],
           ],
         ),
@@ -1310,15 +1297,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
         actions: [
           if (_isHome && isAuthenticated) const ChatInboxButton(),
           if (_isHome && isAuthenticated) NotificationBellButton(key: _bellKey),
-          if (widget.mine)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: TextButton.icon(
-                onPressed: _loading ? null : () => _openEditor(),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Đăng bán'),
-              ),
-            ),
           IconButton(
             tooltip: 'Làm mới',
             onPressed: _loading
@@ -1513,9 +1491,7 @@ class _HomeFilterBottomSheetState extends State<_HomeFilterBottomSheet> {
     if (maxText.isNotEmpty && (_parsedMax == null || _parsedMax! <= 0)) {
       return 'Giá đến phải là số nguyên dương.';
     }
-    if (_parsedMin != null &&
-        _parsedMax != null &&
-        _parsedMin! > _parsedMax!) {
+    if (_parsedMin != null && _parsedMax != null && _parsedMin! > _parsedMax!) {
       return 'Giá tối thiểu không được lớn hơn giá tối đa.';
     }
     return null;
@@ -1644,7 +1620,9 @@ class _HomeFilterBottomSheetState extends State<_HomeFilterBottomSheet> {
               ),
               const SizedBox(height: 8),
               Material(
-                color: _ward != null ? AppColors.primarySoft : AppColors.surface,
+                color: _ward != null
+                    ? AppColors.primarySoft
+                    : AppColors.surface,
                 shape: RoundedRectangleBorder(
                   borderRadius: AppRadius.inputBorder,
                   side: BorderSide(

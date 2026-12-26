@@ -87,15 +87,15 @@ enum AdminAction {
   String get description => switch (this) {
     pickup => 'Xác nhận đơn vị vận chuyển đã nhận hàng từ người bán.',
     pickupFailed =>
-      'Ghi nhận lấy hàng thất bại, hủy đơn PENDING_PICKUP, mở lại bài bán '
-          'và hoàn tiền nếu là đơn VNPay đang giữ tiền.',
+      'Ghi nhận lấy hàng thất bại, tự động hủy đơn, mở lại bài bán '
+          'và hoàn tiền nếu là đơn VNPay.',
     deliver => 'Xác nhận người mua đã nhận hàng và ghi nhận thu COD (nếu có).',
     deliveryFailed =>
       'Ghi nhận giao hàng thất bại và chuyển đơn sang trạng thái '
-          'chờ chuyển hoàn về người bán.',
+          'chờ chuyển hoàn về người bán (xác nhận chuyển hoàn tại tab Đơn hàng).',
     completeReturnShipping =>
-      'Xác nhận hàng đã được chuyển về người bán '
-          'sau khi có yêu cầu hủy.',
+      'Xác nhận hàng đã được chuyển hoàn về người bán '
+          '(sau khi giao thất bại hoặc hủy khi đang giao).',
     settleCod =>
       'Quyết toán COD sớm cho đơn hàng đã hoàn thành mà không cần chờ đủ 72 giờ.',
     approveReturn =>

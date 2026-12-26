@@ -8,8 +8,14 @@ import '../models/listing_models.dart';
 class ListingPhoto extends StatelessWidget {
   final String? url;
   final BoxFit fit;
+  final VoidCallback? onImageError;
 
-  const ListingPhoto({super.key, required this.url, this.fit = BoxFit.cover});
+  const ListingPhoto({
+    super.key,
+    required this.url,
+    this.fit = BoxFit.cover,
+    this.onImageError,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +39,13 @@ class ListingPhoto extends StatelessWidget {
       fit: fit,
       width: double.infinity,
       height: double.infinity,
-      errorBuilder: (_, _, _) => placeholder,
+      errorBuilder: (_, _, _) {
+        final callback = onImageError;
+        if (callback != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => callback());
+        }
+        return placeholder;
+      },
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
 

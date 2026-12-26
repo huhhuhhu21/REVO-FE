@@ -108,7 +108,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       final directThumb = record.object('listing')['thumbnailUrl'] as String?;
       if (listingId != null &&
           (directThumb == null || directThumb.trim().isEmpty)) {
-        await ListingThumbnailCache.fetch(listingId);
+        await ListingThumbnailCache.fetch(listingId, forceRefresh: true);
         if (!mounted) return;
       }
 
@@ -215,9 +215,17 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         record.object('cancellation')['returnShippingPending'] == true;
   }
 
-  String _resolvedEventLabel(String event) {
+  String _resolvedEventLabel(
+    String event, {
+    String? actorType,
+    String? roleInOrder,
+  }) {
     if (event == 'PICKUP_FAILED') return 'Lấy hàng thất bại';
-    return shippingEventLabel(event);
+    return shippingEventLabel(
+      event,
+      actorType: actorType,
+      roleInOrder: roleInOrder,
+    );
   }
 
   Future<void> _openOrder(int orderId) async {
@@ -401,12 +409,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final message = switch (action) {
       'accept' =>
         isOnline
-            ? 'Đơn hàng sẽ được tạo với mức giá đề xuất. '
-                  'Người mua cần thanh toán qua VNPay trong thời hạn quy định trước khi bàn giao hàng.'
-            : 'Đơn hàng sẽ được tạo với mức giá đề xuất. '
-                  'Bạn cần bàn giao hàng trong vòng 48 giờ.',
-      'reject' => 'Yêu cầu mua sẽ kết thúc và không tạo đơn hàng.',
-      _ => 'Bạn sẽ rút lại đề nghị mua sản phẩm này.',
+            ? 'Bạn có chắc chắn muốn chấp nhận yêu cầu mua này không? '
+                  'Người mua sẽ thanh toán qua VNPay trước khi bạn giao hàng.'
+            : 'Bạn có chắc chắn muốn chấp nhận yêu cầu mua này không? '
+                  'Đơn hàng sẽ được tạo ngay sau đó.',
+      'reject' => 'Bạn có chắc chắn muốn từ chối yêu cầu mua này không?',
+      _ => 'Bạn có chắc chắn muốn rút lại yêu cầu mua này không?',
     };
 
     final confirmed = await showConfirmDialog(
@@ -457,11 +465,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Xác nhận hoàn thành?',
+      title: 'Xác nhận đã nhận hàng?',
       message:
-          'Bạn xác nhận đơn hàng đã được giao thành công. '
-          'Quyền yêu cầu trả hàng trong thời hạn hợp lệ '
-          'vẫn được giữ nguyên.',
+          'Bạn có chắc chắn đã nhận được hàng và muốn hoàn thành đơn hàng này không?',
       confirmText: 'Xác nhận',
     );
 
@@ -668,6 +674,23 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
 
     if (status == 'CANCEL_PENDING') {
+      final orderSource = widget.isOrder ? record : _linkedOrder;
+      final timeline = orderSource?.objects('shippingTimeline') ?? const [];
+      final hasDeliveryFailed = timeline.any(
+        (e) => e['eventType'] == 'DELIVERY_FAILED',
+      );
+      if (hasDeliveryFailed) {
+        return 'Giao hàng thất bại. Đang chờ hàng được chuyển hoàn về người bán.';
+      }
+      String? cancelActor;
+      for (final e in timeline) {
+        if (e['eventType'] == 'CANCEL_REQUESTED') {
+          cancelActor = (e['actorType'] as String?)?.trim().toUpperCase();
+        }
+      }
+      if (cancelActor == 'SYSTEM') {
+        return 'Đơn hàng đang được chuyển hoàn về người bán theo xử lý của hệ thống.';
+      }
       return 'Đã yêu cầu hủy. Đang chờ hàng được chuyển hoàn về người bán.';
     }
 
@@ -1033,7 +1056,21 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                     child: SizedBox(
                       width: 56,
                       height: 56,
-                      child: ListingPhoto(url: thumbUrl),
+                      child: ListingPhoto(
+                        url: thumbUrl,
+                        onImageError: () async {
+                          final lid = record.listingId;
+                          if (lid == null) return;
+                          final refreshed =
+                              await ListingThumbnailCache.refreshAfterImageError(
+                                lid,
+                                thumbUrl,
+                              );
+                          if (refreshed && mounted) {
+                            setState(() {});
+                          }
+                        },
+                      ),
                     ),
                   )
                 else
@@ -1281,14 +1318,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     return RevoSectionCard(
       title: isSeller ? 'Thông tin giao hàng' : 'Địa chỉ nhận hàng',
       icon: Icons.location_on_outlined,
-      trailing: isSeller
-          ? const StatusBadge(
-              label: 'Bảo mật',
-              tone: StatusTone.neutral,
-              showDot: false,
-              fontSize: 10.5,
-            )
-          : null,
+
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1300,36 +1330,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           ),
           if (isSeller) ...[
             _kvRow('Khu vực giao', areaText),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceAlt,
-                borderRadius: BorderRadius.circular(9),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.lock_outline,
-                    size: 15,
-                    color: AppColors.textSecondary,
-                  ),
-                  SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'SĐT người nhận đã được che và địa chỉ chi tiết được ẩn để bảo vệ quyền riêng tư.',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textSecondary,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ] else
             _kvRow('Địa chỉ', fullAddress),
         ],
@@ -1681,6 +1681,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               _verticalTimelineItem(
                 title: _resolvedEventLabel(
                   events[i]['eventType'] as String? ?? '',
+                  actorType: events[i]['actorType'] as String?,
+                  roleInOrder: roleInOrder,
                 ),
                 actualAt: formatTransactionDate(
                   events[i]['actualAt'] as String?,
@@ -2192,7 +2194,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         currentUser != null &&
         !currentUser.isAdmin &&
         currentUser.emailVerified &&
-        (isBuyer || isSeller);
+        isBuyer;
 
     // Các thao tác phụ ngoài nút chính (Thanh toán VNPay / Xác nhận hoàn thành / Phản hồi trả hàng)
     final secondaryActions =

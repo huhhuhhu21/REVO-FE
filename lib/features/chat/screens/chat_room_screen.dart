@@ -43,7 +43,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   Listing? _attachedListing;
   final List<XFile> _pickedImages = [];
   bool _sending = false;
-  String? _contactBlockedError;
   late final ChatProvider _chatProvider;
 
   @override
@@ -174,7 +173,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     setState(() {
       _sending = true;
-      _contactBlockedError = null;
       _textController.clear();
       _pickedImages.clear();
       _attachedListing = null;
@@ -211,29 +209,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       }
     } catch (e) {
       if (!mounted) return;
-      final isContactBlocked = ApiError.code(e) == 'CONTACT_INFO_NOT_ALLOWED';
-      if (isContactBlocked) {
+      _notify(ApiError.message(e));
+      // Khôi phục nội dung nếu gửi tin nhắn đầu tiên (chưa có conversationId) bị lỗi.
+      if (_conversationId == null) {
         setState(() {
-          _contactBlockedError = ApiError.message(e);
           _textController.text = text;
-          _textController.selection = TextSelection.collapsed(
-            offset: text.length,
-          );
-          _pickedImages
-            ..clear()
-            ..addAll(imagesToSend);
+          _pickedImages.addAll(imagesToSend);
           _attachedListing = listingToSend;
         });
-      } else {
-        _notify(ApiError.message(e));
-        // Khôi phục nội dung nếu gửi tin nhắn đầu tiên (chưa có conversationId) bị lỗi.
-        if (_conversationId == null) {
-          setState(() {
-            _textController.text = text;
-            _pickedImages.addAll(imagesToSend);
-            _attachedListing = listingToSend;
-          });
-        }
       }
     } finally {
       if (mounted) {
@@ -630,49 +613,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_contactBlockedError != null)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: AppColors.dangerBg,
-                borderRadius: AppRadius.innerBorder,
-                border: Border.all(color: AppColors.dangerBorder),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.shield_outlined,
-                    size: 17,
-                    color: AppColors.dangerText,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _contactBlockedError!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.dangerText,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _contactBlockedError = null),
-                    child: const Padding(
-                      padding: EdgeInsets.only(left: 4),
-                      child: Icon(
-                        Icons.close,
-                        size: 16,
-                        color: AppColors.dangerText,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
           if (_attachedListing != null)
             Container(
               margin: const EdgeInsets.only(bottom: 8),
@@ -809,44 +749,27 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   maxLength: ChatService.maxTextLength,
                   textInputAction: TextInputAction.newline,
                   style: const TextStyle(fontSize: 13.5),
-                  onChanged: (_) {
-                    if (_contactBlockedError != null) {
-                      setState(() => _contactBlockedError = null);
-                    }
-                  },
                   decoration: InputDecoration(
                     hintText: 'Nhập tin nhắn...',
                     counterText: '',
                     filled: true,
-                    fillColor: _contactBlockedError != null
-                        ? AppColors.dangerBg.withValues(alpha: 0.4)
-                        : AppColors.background,
+                    fillColor: AppColors.background,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 10,
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide(
-                        color: _contactBlockedError != null
-                            ? AppColors.dangerText
-                            : AppColors.border,
-                      ),
+                      borderSide: const BorderSide(color: AppColors.border),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide(
-                        color: _contactBlockedError != null
-                            ? AppColors.dangerText
-                            : AppColors.border,
-                      ),
+                      borderSide: const BorderSide(color: AppColors.border),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(22),
-                      borderSide: BorderSide(
-                        color: _contactBlockedError != null
-                            ? AppColors.dangerText
-                            : AppColors.primary,
+                      borderSide: const BorderSide(
+                        color: AppColors.primary,
                         width: 1.5,
                       ),
                     ),
@@ -905,10 +828,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final hasMoreOlder = convId != null && chat.hasMoreOlderMessages(convId);
     final isRestricted = currentUser?.isRestricted == true;
 
-    final connLabel = switch (chat.connectionStatus) {
-      ChatConnectionStatus.connected => 'Đang kết nối · WebSocket',
+    final String? connLabel = switch (chat.connectionStatus) {
+      ChatConnectionStatus.connected => null,
       ChatConnectionStatus.connecting => 'Đang kết nối lại...',
-      ChatConnectionStatus.disconnected => 'Mất kết nối realtime',
+      ChatConnectionStatus.disconnected => 'Mất kết nối',
     };
     final connColor = switch (chat.connectionStatus) {
       ChatConnectionStatus.connected => AppColors.primary,
@@ -941,6 +864,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -953,16 +877,17 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  Text(
-                    connLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: connColor,
+                  if (connLabel != null)
+                    Text(
+                      connLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: connColor,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

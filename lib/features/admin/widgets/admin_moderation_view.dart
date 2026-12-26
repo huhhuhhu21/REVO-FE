@@ -62,7 +62,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
     ),
     StatusFilterOption(
       value: 'SOLD',
-      label: 'Đã bán / Đóng tin',
+      label: 'Đã bán',
       tone: StatusTone.neutral,
     ),
   ];
@@ -186,7 +186,8 @@ class AdminModerationViewState extends State<AdminModerationView> {
   Future<void> _openQuickHideById() async {
     final result = await Navigator.of(context).push<String>(
       MaterialPageRoute(
-        builder: (_) => const AdminActionScreen(action: AdminAction.hideListing),
+        builder: (_) =>
+            const AdminActionScreen(action: AdminAction.hideListing),
       ),
     );
 
@@ -324,7 +325,10 @@ class AdminModerationViewState extends State<AdminModerationView> {
                 style: AppTheme.tabularStyle(fontSize: 13.5),
                 decoration: InputDecoration(
                   hintText: 'Lọc theo ID người bán...',
-                  prefixIcon: const Icon(Icons.person_search_outlined, size: 20),
+                  prefixIcon: const Icon(
+                    Icons.person_search_outlined,
+                    size: 20,
+                  ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 10,
@@ -437,8 +441,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
                         ? null
                         : () {
                             setState(() {
-                              _adminHiddenFilter =
-                                  _adminHiddenFilter == 'FALSE'
+                              _adminHiddenFilter = _adminHiddenFilter == 'FALSE'
                                   ? 'ALL'
                                   : 'FALSE';
                             });
@@ -573,7 +576,10 @@ class AdminModerationViewState extends State<AdminModerationView> {
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: item.currentModeration!.isHide
                       ? AppColors.dangerBg

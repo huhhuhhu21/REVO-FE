@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_error.dart';
 import '../../../core/storage/auth_storage.dart';
+import '../../transaction/services/listing_thumbnail_cache.dart';
 import '../models/auth_session.dart';
 import '../models/registration_verification.dart';
 import '../services/auth_service.dart';
@@ -99,6 +100,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       await _storage.deleteRefreshToken();
     } finally {
+      ListingThumbnailCache.clear();
       _session = null;
       _accessExpiresAt = null;
 

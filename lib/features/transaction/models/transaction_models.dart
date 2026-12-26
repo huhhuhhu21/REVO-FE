@@ -198,7 +198,24 @@ String cancelCodeLabel(String? code, {String? roleInOrder}) {
   };
 }
 
-String shippingEventLabel(String event) {
+String shippingEventLabel(
+  String event, {
+  String? actorType,
+  String? roleInOrder,
+}) {
+  if (event == 'CANCEL_REQUESTED') {
+    final actor = actorType?.trim().toUpperCase();
+    final role = roleInOrder?.trim().toUpperCase();
+    return switch (actor) {
+      'ADMIN' => 'Chuyển đơn sang chờ chuyển hoàn',
+      'SYSTEM' => 'Hệ thống chuyển đơn sang chờ chuyển hoàn',
+      'BUYER' =>
+        role == 'BUYER'
+            ? 'Bạn đã yêu cầu hủy đơn'
+            : 'Người mua đã yêu cầu hủy đơn',
+      _ => 'Đã yêu cầu hủy đơn',
+    };
+  }
   return switch (event) {
     'PAYMENT_SUCCEEDED' || 'PAYMENT_CONFIRMED' => 'Thanh toán VNPay thành công',
     'LATE_PAYMENT_RECEIVED' =>
@@ -210,7 +227,6 @@ String shippingEventLabel(String event) {
     'DELIVERY_REPORTED_LATE' => 'Ghi nhận giao hàng muộn',
     'ORDER_COMPLETED' => 'Đơn hàng hoàn thành',
     'ORDER_CANCELED' => 'Đơn hàng đã hủy',
-    'CANCEL_REQUESTED' => 'Đã yêu cầu hủy đơn',
     'RETURN_SHIPPING_STARTED' => 'Bắt đầu chuyển hoàn về người bán',
     'RETURN_SHIPPING_COMPLETED' => 'Chuyển hoàn thành công',
     'RETURN_SHIPPING_CONFLICT' => 'Xung đột chuyển hoàn',

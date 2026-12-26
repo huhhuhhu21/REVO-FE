@@ -130,8 +130,8 @@ class _ConversationListScreenState extends State<ConversationListScreen> {
           Expanded(
             child: Text(
               isConnecting
-                  ? 'Đang kết nối realtime...'
-                  : 'Mất kết nối realtime. Kéo xuống để đồng bộ.',
+                  ? 'Đang kết nối lại...'
+                  : 'Mất kết nối. Kéo xuống để tải lại.',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,

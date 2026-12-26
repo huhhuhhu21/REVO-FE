@@ -60,6 +60,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
   final _brand = TextEditingController();
   final _includedAccessories = TextEditingController();
   final _knownDefects = TextEditingController();
+  final _pickupAddressLine = TextEditingController();
 
   final List<_EditorImage> _images = [];
   SelectedVideoData? _video;
@@ -90,6 +91,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
   bool _confirmingExit = false;
 
   String? _error;
+  String? _aiError;
   String _progress = '';
 
   bool get _isEditing => widget.listing != null;
@@ -107,6 +109,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       _brand.text = listing.brand ?? '';
       _includedAccessories.text = listing.includedAccessories ?? '';
       _knownDefects.text = listing.knownDefects ?? '';
+      _pickupAddressLine.text = listing.pickupAddressLine ?? '';
       _selectedProvince = listing.province;
       _selectedWard = listing.ward;
       _categoryId = listing.category.id;
@@ -141,6 +144,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     _brand.dispose();
     _includedAccessories.dispose();
     _knownDefects.dispose();
+    _pickupAddressLine.dispose();
     super.dispose();
   }
 
@@ -156,9 +160,15 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
       if (!mounted) return;
 
-      if (profile.isAdmin ||
-          profile.isRestricted ||
-          profile.status != 'ACTIVE') {
+      if (profile.isRestricted) {
+        setState(() {
+          _error =
+              'Tài khoản của bạn đã bị hạn chế nên không thể đăng hoặc chỉnh sửa bài đăng.';
+        });
+        return;
+      }
+
+      if (profile.isAdmin || profile.status != 'ACTIVE') {
         setState(() {
           _error = 'Tài khoản không đủ quyền đăng hoặc sửa bài.';
         });
@@ -214,6 +224,10 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
         if (!_isEditing) {
           _selectedProvince = kHcmProvince;
+          final profileAddress = profile.addressLine?.trim();
+          if (profileAddress != null && profileAddress.isNotEmpty) {
+            _pickupAddressLine.text = profileAddress;
+          }
           final profileWard = profile.ward?.trim();
           if (profileWard != null && profileWard.isNotEmpty) {
             final matched = wards.where(
@@ -275,6 +289,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       'allowNegotiation': _allowNegotiation,
       'province': _selectedProvince,
       'ward': _selectedWard?.trim() ?? '',
+      'pickupAddressLine': _pickupAddressLine.text.trim(),
     };
   }
 
@@ -318,9 +333,9 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       final confirmed = await showConfirmDialog(
         context,
         title: 'Hủy thay đổi?',
-        message: 'Thông tin chưa lưu sẽ bị mất.',
-        cancelText: 'Tiếp tục',
-        confirmText: 'Hủy thay đổi',
+        message: 'Bạn có chắc chắn muốn rời khỏi mà không lưu thay đổi không?',
+        cancelText: 'Ở lại',
+        confirmText: 'Rời khỏi',
       );
 
       if (confirmed && mounted) {
@@ -534,6 +549,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       _busy = true;
       _progress = 'Đang chuẩn bị dữ liệu cho AI...';
       _error = null;
+      _aiError = null;
       _aiWarnings = [];
     });
 
@@ -715,11 +731,34 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
     } catch (e) {
       if (!mounted) return;
 
+      final isTimeout =
+          e is DioException &&
+          (e.type == DioExceptionType.receiveTimeout ||
+              e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.sendTimeout);
+      final errorText = isTimeout
+          ? 'Revo AI phản hồi quá thời gian. Vui lòng thử lại hoặc nhập thông tin thủ công.'
+          : '${ApiError.message(e)} Bạn vẫn có thể nhập thông tin thủ công.';
+
       setState(() {
-        _error =
-            '${ApiError.message(e)} '
-            'Bạn vẫn có thể nhập thông tin thủ công.';
+        _aiError = errorText;
       });
+
+      if (dialogOpen && mounted) {
+        Navigator.of(context, rootNavigator: false).pop();
+        dialogOpen = false;
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(errorText),
+              duration: const Duration(seconds: 4),
+            ),
+          );
+      }
     } finally {
       if (dialogOpen && mounted) {
         Navigator.of(context, rootNavigator: false).pop();
@@ -775,7 +814,8 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       if (_isEditing) {
         final locationChanged =
             data['province'] != _originalValues['province'] ||
-            data['ward'] != _originalValues['ward'];
+            data['ward'] != _originalValues['ward'] ||
+            data['pickupAddressLine'] != _originalValues['pickupAddressLine'];
         final conditionChanged =
             data['itemCondition'] != _originalValues['itemCondition'] ||
             data['conditionGrade'] != _originalValues['conditionGrade'];
@@ -791,6 +831,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
         if (locationChanged) {
           data['province'] = _selectedProvince;
           data['ward'] = _selectedWard?.trim() ?? '';
+          data['pickupAddressLine'] = _pickupAddressLine.text.trim();
         }
         if (conditionChanged) {
           data['itemCondition'] = _condition;
@@ -1289,6 +1330,40 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                             height: 1.4,
                           ),
                         ),
+                        if (_aiError != null) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.all(11),
+                            decoration: BoxDecoration(
+                              color: AppColors.dangerBg,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: AppColors.dangerBorder,
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(
+                                  Icons.error_outline,
+                                  size: 16,
+                                  color: AppColors.dangerText,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _aiError!,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.dangerText,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                         if (_aiWarnings.isNotEmpty) ...[
                           const SizedBox(height: 10),
                           Container(
@@ -1701,9 +1776,9 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
             const SizedBox(height: 12),
 
-            // Khối 5: Địa điểm TP.HCM
+            // Khối 5: Địa điểm lấy hàng TP.HCM
             RevoSectionCard(
-              title: 'Khu vực bán hàng',
+              title: 'Địa điểm lấy hàng',
               icon: Icons.location_on_outlined,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1724,7 +1799,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _fieldLabel('Phường / Xã bán hàng (TP.HCM)'),
+                  _fieldLabel('Phường / Xã (TP.HCM)'),
                   WardPickerField(
                     value: _selectedWard,
                     wards: _wards.isEmpty ? null : _wards,
@@ -1745,6 +1820,22 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                       }
                       return null;
                     },
+                  ),
+                  const SizedBox(height: 14),
+                  _field(
+                    label: 'Địa chỉ chi tiết (số nhà, tên đường)',
+                    hint: 'VD: 123 Nguyễn Huệ, tòa nhà A',
+                    controller: _pickupAddressLine,
+                    maxLength: 255,
+                    bottomSpacing: 6,
+                  ),
+                  const Text(
+                    'Địa chỉ chi tiết dùng để đơn vị vận chuyển đến lấy hàng và không hiển thị công khai trên bài đăng.',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textMuted,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),

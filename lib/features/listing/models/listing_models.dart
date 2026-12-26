@@ -120,6 +120,8 @@ class ListingSeller {
   final String fullName;
   final String? avatarUrl;
   final String? joinedAt;
+  final String? status;
+  final bool isRestricted;
   final UserReputation? reputation;
   final SellerReputation? sellerReputation;
 
@@ -128,6 +130,8 @@ class ListingSeller {
     required this.fullName,
     this.avatarUrl,
     this.joinedAt,
+    this.status,
+    this.isRestricted = false,
     this.reputation,
     this.sellerReputation,
   });
@@ -150,11 +154,18 @@ class ListingSeller {
       }
     }
 
+    final status = json['status'] as String?;
+    final isRestricted =
+        json['isRestricted'] == true ||
+        status?.trim().toUpperCase() == 'RESTRICTED';
+
     return ListingSeller(
       id: (json['id'] as num).toInt(),
       fullName: json['fullName'] as String,
       avatarUrl: json['avatarUrl'] as String?,
       joinedAt: json['joinedAt'] as String?,
+      status: status,
+      isRestricted: isRestricted,
       reputation: userRep,
       sellerReputation: directSellerRep,
     );
@@ -220,6 +231,7 @@ class Listing {
   final ProductCategory category;
   final String province;
   final String ward;
+  final String? pickupAddressLine;
   final String status;
   final String? thumbnailUrl;
   final ListingSeller? seller;
@@ -229,6 +241,7 @@ class Listing {
   final String? createdAt;
   final String? updatedAt;
 
+  final int? myPendingPurchaseRequestId;
   final bool isAdminHidden;
   final bool canEdit;
   final bool canHide;
@@ -254,6 +267,7 @@ class Listing {
     required this.category,
     required this.province,
     required this.ward,
+    this.pickupAddressLine,
     required this.status,
     this.thumbnailUrl,
     this.seller,
@@ -262,6 +276,7 @@ class Listing {
     this.hasVideo = false,
     this.createdAt,
     this.updatedAt,
+    this.myPendingPurchaseRequestId,
     this.isAdminHidden = false,
     this.canEdit = false,
     this.canHide = false,
@@ -291,7 +306,7 @@ class Listing {
       case 'HIDDEN':
         return 'Đã ẩn';
       case 'SOLD':
-        return 'Đã bán / Đóng';
+        return 'Đã bán';
       default:
         return status;
     }
@@ -333,6 +348,7 @@ class Listing {
       ),
       province: json['province'] as String,
       ward: json['ward'] as String,
+      pickupAddressLine: json['pickupAddressLine'] as String?,
       status: json['status'] as String,
       thumbnailUrl: json['thumbnailUrl'] as String?,
       seller: json['seller'] == null
@@ -345,6 +361,9 @@ class Listing {
           (videoUrl != null && videoUrl.trim().isNotEmpty),
       createdAt: json['createdAt'] as String?,
       updatedAt: json['updatedAt'] as String?,
+      myPendingPurchaseRequestId:
+          (json['myPendingPurchaseRequestId'] as num?)?.toInt() ??
+          (json['pendingPurchaseRequestId'] as num?)?.toInt(),
       isAdminHidden: json['isAdminHidden'] == true,
       canEdit: json['canEdit'] == true,
       canHide: json['canHide'] == true,

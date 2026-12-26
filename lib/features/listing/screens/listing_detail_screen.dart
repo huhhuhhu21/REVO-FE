@@ -16,6 +16,7 @@ import '../../auth/screens/login_screen.dart';
 import '../../chat/screens/chat_room_screen.dart';
 import '../../transaction/screens/purchase_form_screen.dart';
 import '../../transaction/screens/transaction_detail_screen.dart';
+import '../../transaction/services/transaction_service.dart';
 import '../models/listing_models.dart';
 import '../services/listing_service.dart';
 import '../widgets/listing_card.dart';
@@ -33,9 +34,11 @@ class ListingDetailScreen extends StatefulWidget {
 
 class _ListingDetailScreenState extends State<ListingDetailScreen> {
   final _service = ListingService();
+  final _transactionService = TransactionService();
 
   Listing? _listing;
   ListingSeller? _sellerProfile;
+  int? _pendingPurchaseRequestId;
   bool _loading = true;
   bool _busy = false;
   bool _notFound = false;
@@ -60,18 +63,43 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       final result = await _service.getDetail(widget.listingId);
       if (!mounted) return;
 
-      final currentUserId = context.read<AuthProvider>().user?.id;
+      final currentUser = context.read<AuthProvider>().user;
+      final currentUserId = currentUser?.id;
       final isOwner =
           result.seller?.id != null && result.seller?.id == currentUserId;
 
       ListingSeller? sellerProfile = result.seller;
       if (!isOwner &&
           sellerProfile != null &&
-          sellerProfile.effectiveSellerReputation == null) {
+          (sellerProfile.effectiveSellerReputation == null ||
+              sellerProfile.status == null)) {
         try {
           sellerProfile = await _service.getSeller(sellerProfile.id);
         } catch (_) {
           // Giữ thông tin người bán cơ bản từ chi tiết bài đăng nếu lỗi tải hồ sơ công khai.
+        }
+      }
+
+      int? pendingRequestId = result.myPendingPurchaseRequestId;
+      if (!isOwner &&
+          pendingRequestId == null &&
+          currentUser != null &&
+          currentUser.role == 'USER' &&
+          result.status == 'AVAILABLE') {
+        try {
+          final sentPage = await _transactionService.getPurchaseRequests(
+            received: false,
+            status: 'PENDING',
+            size: 50,
+          );
+          for (final req in sentPage.items) {
+            if (req.listingId == result.id && req.status == 'PENDING') {
+              pendingRequestId = req.id;
+              break;
+            }
+          }
+        } catch (_) {
+          // Không chặn hiển thị chi tiết bài đăng nếu lỗi tra cứu yêu cầu mua đang chờ.
         }
       }
 
@@ -80,6 +108,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       setState(() {
         _listing = result;
         _sellerProfile = sellerProfile;
+        _pendingPurchaseRequestId = pendingRequestId;
         _mediaIndex = 0;
       });
     } catch (e) {
@@ -92,6 +121,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       setState(() {
         _listing = null;
         _sellerProfile = null;
+        _pendingPurchaseRequestId = null;
         _notFound = notFound;
         _error = notFound ? 'Bài đăng không tồn tại.' : ApiError.message(e);
       });
@@ -198,6 +228,51 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     }
   }
 
+  Future<void> _withdrawPurchaseRequest() async {
+    final requestId = _pendingPurchaseRequestId;
+    if (_busy || requestId == null) return;
+
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Rút yêu cầu mua?',
+      message: 'Bạn có chắc chắn muốn rút lại yêu cầu mua sản phẩm này không?',
+      confirmText: 'Rút yêu cầu',
+      destructive: true,
+    );
+
+    if (!confirmed || !mounted) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      await _transactionService.withdrawPurchase(requestId);
+      if (!mounted) return;
+
+      setState(() {
+        _pendingPurchaseRequestId = null;
+      });
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã rút yêu cầu mua.')));
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = ApiError.message(e);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
+    }
+  }
+
   Future<void> _reportSeller(ListingSeller seller) async {
     if (_busy) return;
     final ok = await _ensureLoggedIn();
@@ -246,17 +321,15 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final title = switch (action) {
       'hide' => 'Ẩn bài đăng',
       'restore' => 'Mở bán lại',
-      'mark_sold' => 'Đóng bài đăng',
       'delete' => 'Xóa bài đăng',
       _ => '',
     };
 
     final message = switch (action) {
-      'hide' => 'Bài đăng sẽ không còn hiển thị công khai.',
-      'restore' => 'Bài đăng sẽ được mở bán trở lại.',
-      'mark_sold' =>
-        'Đóng tin khi sản phẩm không còn sẵn có. Tất cả yêu cầu mua đang chờ (PENDING) sẽ tự động kết thúc. Thao tác này không cộng vào điểm uy tín bán hàng.',
-      'delete' => 'Bài đăng sẽ bị xóa khỏi danh sách quản lý.',
+      'hide' => 'Bạn có chắc chắn muốn ẩn bài đăng này khỏi trang công khai không?',
+      'restore' => 'Bạn có chắc chắn muốn mở bán lại bài đăng này không?',
+      'delete' =>
+        'Bạn có chắc chắn muốn xóa bài đăng này không? Thao tác này không thể hoàn tác.',
       _ => '',
     };
 
@@ -267,7 +340,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       confirmText: switch (action) {
         'hide' => 'Ẩn bài',
         'restore' => 'Mở bán lại',
-        'mark_sold' => 'Đóng tin',
         _ => 'Xóa bài',
       },
       destructive: action == 'delete',
@@ -293,7 +365,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       final result = switch (action) {
         'hide' => await _service.hideListing(listing.id),
         'restore' => await _service.restoreListing(listing.id),
-        'mark_sold' => await _service.markSold(listing.id),
         _ => throw ArgumentError('Unsupported action: $action'),
       };
 
@@ -807,6 +878,18 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                         color: AppColors.textPrimary,
                       ),
                     ),
+                    if (seller.isRestricted) ...[
+                      const SizedBox(height: 4),
+                      const StatusBadge(
+                        label: 'Tài khoản bị hạn chế',
+                        tone: StatusTone.danger,
+                        fontSize: 10.5,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2.5,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(
                       isOwner
@@ -932,6 +1015,15 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
               const SizedBox(height: 10),
               SellerReputationMiniRow(seller: sellerRep),
             ],
+          ],
+          if (seller.isRestricted) ...[
+            const SizedBox(height: 10),
+            const ReputationAlertBanner(
+              tone: StatusTone.danger,
+              icon: Icons.block_outlined,
+              message:
+                  'Tài khoản người bán này hiện đang bị hạn chế hoạt động bởi quản trị viên.',
+            ),
           ],
           if (alert != null) ...[const SizedBox(height: 10), alert],
           if (canReportSeller) ...[
@@ -1065,6 +1157,32 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                         ),
                       ],
                     ),
+                    if (isOwner &&
+                        listing.pickupAddressLine != null &&
+                        listing.pickupAddressLine!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.home_outlined,
+                            size: 17,
+                            color: AppColors.textMuted,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Địa chỉ lấy hàng: ${listing.pickupAddressLine!.trim()} (chỉ hiển thị với bạn)',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textMuted,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1216,6 +1334,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
       if (!canChatSeller && !canRequestPurchase) return null;
 
+      final hasPendingRequest = _pendingPurchaseRequestId != null;
+
       return StickyBottomBar(
         secondaryFlex: 9,
         primaryFlex: 12,
@@ -1229,18 +1349,30 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
               )
             : null,
         primary: canRequestPurchase
-            ? FilledButton.icon(
-                onPressed: _busy ? null : _requestPurchase,
-                icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                label: Text(
-                  listing.allowNegotiation ? 'Đặt mua' : 'Mua ngay đúng giá',
-                ),
-              )
+            ? (hasPendingRequest
+                  ? OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.dangerText,
+                        side: const BorderSide(color: AppColors.dangerBorder),
+                      ),
+                      onPressed: _busy ? null : _withdrawPurchaseRequest,
+                      icon: const Icon(Icons.undo_outlined, size: 18),
+                      label: const Text('Rút yêu cầu'),
+                    )
+                  : FilledButton.icon(
+                      onPressed: _busy ? null : _requestPurchase,
+                      icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                      label: Text(
+                        listing.allowNegotiation
+                            ? 'Đặt mua'
+                            : 'Mua ngay đúng giá',
+                      ),
+                    ))
             : null,
       );
     }
 
-    // 2. Góc nhìn chủ bài đăng (Sửa, Đóng tin B12, Ẩn, Mở bán lại nếu không ADMIN_HIDDEN, Xóa)
+    // 2. Góc nhìn chủ bài đăng (Sửa, Ẩn, Mở bán lại nếu không ADMIN_HIDDEN, Xóa)
     final allOwnerActions =
         <({String key, String label, IconData icon, bool danger})>[
           if (listing.canEdit)
@@ -1248,13 +1380,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
               key: 'edit',
               label: 'Chỉnh sửa',
               icon: Icons.edit_outlined,
-              danger: false,
-            ),
-          if (listing.canMarkSold)
-            (
-              key: 'mark_sold',
-              label: 'Đóng bài đăng',
-              icon: Icons.block_outlined,
               danger: false,
             ),
           if (listing.canRestore && !listing.isAdminHidden)
@@ -1316,7 +1441,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     final overflowActs = allOwnerActions.skip(2).toList();
 
     final secondaryShortLabel = switch (secondaryAct.key) {
-      'mark_sold' => 'Đóng tin',
       'restore' => 'Mở bán lại',
       'hide' => 'Ẩn bài',
       'delete' => 'Xóa bài',

@@ -107,8 +107,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     return values;
   }
 
+  bool get _isRestricted => _currentProfile.isRestricted;
+
   Future<void> _openPhoneOtp() async {
-    if (_isSaving) return;
+    if (_isSaving || _isRestricted) return;
     final updated = await Navigator.of(context).push<UserProfile>(
       MaterialPageRoute(
         builder: (_) => PhoneOtpScreen(
@@ -125,7 +127,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (_isSaving) return;
+    if (_isSaving || _isRestricted) return;
 
     if (!_formKey.currentState!.validate()) {
       return;
@@ -188,9 +190,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       final confirmed = await showConfirmDialog(
         context,
         title: 'Hủy thay đổi?',
-        message: 'Thông tin chưa lưu sẽ bị mất.',
-        cancelText: 'Tiếp tục',
-        confirmText: 'Hủy thay đổi',
+        message: 'Bạn có chắc chắn muốn rời khỏi mà không lưu thay đổi không?',
+        cancelText: 'Ở lại',
+        confirmText: 'Rời khỏi',
       );
 
       if (confirmed && mounted) {
@@ -234,7 +236,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           _fieldLabel(label),
           TextFormField(
             controller: controller,
-            enabled: !_isSaving,
+            enabled: !_isSaving && !_isRestricted,
             keyboardType: keyboardType,
             maxLength: maxLength,
             maxLines: maxLines,
@@ -276,6 +278,38 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_isRestricted) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.dangerBg,
+                        borderRadius: AppRadius.innerBorder,
+                        border: Border.all(color: AppColors.dangerBorder),
+                      ),
+                      child: const Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.block_outlined,
+                            size: 18,
+                            color: AppColors.dangerText,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Tài khoản của bạn đang bị hạn chế nên không thể chỉnh sửa thông tin cá nhân.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.dangerText,
+                                height: 1.4,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   RevoSectionCard(
                     title: 'Thông tin cá nhân',
                     icon: Icons.person_outline,
@@ -372,7 +406,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ),
                           ),
                         ),
-                        if (!_currentProfile.isAdmin) ...[
+                        if (!_currentProfile.isAdmin && !_isRestricted) ...[
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
                             onPressed: _isSaving ? null : _openPhoneOtp,
@@ -436,7 +470,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           value: _selectedWard,
                           label: 'Phường / Xã',
                           hintText: 'Chọn phường / xã tại TP.HCM',
-                          enabled: !_isSaving,
+                          enabled: !_isSaving && !_isRestricted,
                           allowClear: true,
                           onChanged: (ward) {
                             setState(() {
@@ -501,21 +535,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
           ),
         ),
-        bottomNavigationBar: StickyBottomBar(
-          primary: FilledButton(
-            onPressed: _isSaving ? null : _save,
-            child: _isSaving
-                ? const SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Text('Lưu thay đổi'),
-          ),
-        ),
+        bottomNavigationBar: _isRestricted
+            ? null
+            : StickyBottomBar(
+                primary: FilledButton(
+                  onPressed: _isSaving ? null : _save,
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Lưu thay đổi'),
+                ),
+              ),
       ),
     );
   }

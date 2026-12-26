@@ -289,11 +289,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       if (totalAmount != null) 'Tổng thanh toán: ${formatPrice(totalAmount)}',
       'Phương thức: ${paymentMethodLabel(_paymentMethod)}',
       if (_isInstantOnline)
-        '\nĐơn hàng sẽ được tạo ngay lập tức với thời hạn thanh toán VNPay 15 phút.'
+        '\nBạn có chắc chắn muốn đặt mua ngay và thanh toán qua VNPay không?'
       else if (_isNegotiateOnline)
-        '\nYêu cầu trả giá sẽ chờ người bán duyệt. Sau khi duyệt, bạn có 12 giờ để thanh toán VNPay.'
+        '\nBạn có chắc chắn muốn gửi đề xuất giá này đến người bán không?'
       else
-        '\nYêu cầu mua COD sẽ gửi đến người bán xác nhận trước khi tạo đơn hàng.',
+        '\nBạn có chắc chắn muốn gửi yêu cầu mua sản phẩm này không?',
     ];
 
     final confirmed = await showConfirmDialog(

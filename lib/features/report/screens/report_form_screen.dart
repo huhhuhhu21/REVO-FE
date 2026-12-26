@@ -120,9 +120,8 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           ? 'Gửi khiếu nại đơn hàng?'
           : 'Gửi báo cáo người dùng?',
       message: _isOrderComplaint
-          ? 'Khiếu nại về đơn hàng #${widget.orderId} sẽ được gửi đến quản trị viên để xem xét.'
-          : 'Báo cáo về ${widget.reportedUserName ?? 'người dùng #${widget.reportedUserId}'} '
-                'sẽ được gửi đến quản trị viên để xem xét.',
+          ? 'Bạn có chắc chắn muốn gửi khiếu nại cho đơn hàng #${widget.orderId} không?'
+          : 'Bạn có chắc chắn muốn gửi báo cáo về ${widget.reportedUserName ?? 'người dùng này'} không?',
       cancelText: 'Tiếp tục sửa',
       confirmText: 'Gửi phản ánh',
       destructive: true,

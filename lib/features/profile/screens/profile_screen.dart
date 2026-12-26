@@ -555,10 +555,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
           if (profile.isRestricted)
             _messageBox(
               'Tài khoản của bạn đang bị hạn chế. '
-              'Một số chức năng giao dịch không khả dụng.',
+              'Bạn không thể chỉnh sửa thông tin cá nhân, đăng bán hoặc thực hiện giao dịch mới.',
+              tone: StatusTone.danger,
             ),
 
-          if (!profile.isAdmin && !profile.phoneVerified)
+          if (!profile.isAdmin &&
+              !profile.phoneVerified &&
+              !profile.isRestricted)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Container(
@@ -673,23 +676,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                _actionRow(
-                  icon: Icons.edit_outlined,
-                  label: 'Chỉnh sửa hồ sơ',
-                  onTap: auth.isLoading
-                      ? null
-                      : () => _openEditProfile(profile),
-                ),
-                if (!profile.isAdmin) ...[
-                  const Divider(height: 1),
+                if (!profile.isRestricted) ...[
                   _actionRow(
-                    icon: Icons.sms_outlined,
-                    label: profile.phoneVerified
-                        ? 'Đổi số điện thoại (OTP)'
-                        : 'Xác minh số điện thoại (OTP)',
-                    onTap: auth.isLoading ? null : () => _openPhoneOtp(profile),
+                    icon: Icons.edit_outlined,
+                    label: 'Chỉnh sửa hồ sơ',
+                    onTap: auth.isLoading
+                        ? null
+                        : () => _openEditProfile(profile),
                   ),
+                  if (!profile.isAdmin) ...[
+                    const Divider(height: 1),
+                    _actionRow(
+                      icon: Icons.sms_outlined,
+                      label: profile.phoneVerified
+                          ? 'Đổi số điện thoại'
+                          : 'Xác minh số điện thoại',
+                      onTap: auth.isLoading
+                          ? null
+                          : () => _openPhoneOtp(profile),
+                    ),
+                  ],
                   const Divider(height: 1),
+                ],
+                if (!profile.isAdmin) ...[
                   _actionRow(
                     icon: Icons.bar_chart_outlined,
                     label: 'Thống kê cá nhân',
@@ -717,8 +726,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             );
                           },
                   ),
+                  const Divider(height: 1),
                 ],
-                const Divider(height: 1),
                 _actionRow(
                   icon: Icons.lock_outline,
                   label: 'Đổi mật khẩu',

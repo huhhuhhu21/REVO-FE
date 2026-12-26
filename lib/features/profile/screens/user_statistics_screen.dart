@@ -383,7 +383,7 @@ class _UserStatisticsScreenState extends State<UserStatisticsScreen> {
         _orderBreakdownCard('Đơn bán trong kỳ', s.orders),
         const SizedBox(height: 12),
         RevoSectionCard(
-          title: 'Ảnh chụp tin đăng & yêu cầu hiện tại',
+          title: 'Tổng quan bài đăng & yêu cầu',
           icon: Icons.storefront_outlined,
           trailing: const StatusBadge(
             label: 'Hiện tại',
@@ -406,10 +406,7 @@ class _UserStatisticsScreenState extends State<UserStatisticsScreen> {
                 valueColor: AppColors.infoText,
               ),
               ReceiptRow(label: 'Đang ẩn', value: '${s.listings.hidden}'),
-              ReceiptRow(
-                label: 'Đã đóng / Đã bán',
-                value: '${s.listings.sold}',
-              ),
+              ReceiptRow(label: 'Đã bán', value: '${s.listings.sold}'),
               const ReceiptDivider(),
               ReceiptRow(
                 label: 'Yêu cầu mua đang chờ bạn duyệt',
