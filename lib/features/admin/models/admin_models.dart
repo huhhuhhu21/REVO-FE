@@ -36,6 +36,7 @@ enum AdminAction {
   approveReturn('Chấp nhận trả hàng', 'Mã yêu cầu trả hàng'),
   rejectReturn('Từ chối trả hàng', 'Mã yêu cầu trả hàng'),
   returnHandover('Xác nhận bàn giao hàng trả', 'Mã yêu cầu trả hàng'),
+  returnHandoverFailed('Báo bàn giao hàng trả thất bại', 'Mã yêu cầu trả hàng'),
   returnReceipt('Xác nhận nhận lại hàng', 'Mã yêu cầu trả hàng'),
   restrictUser('Hạn chế tài khoản', 'ID người dùng'),
   releaseRestriction('Gỡ hạn chế', 'Mã hạn chế'),
@@ -63,7 +64,8 @@ enum AdminAction {
     hideListing ||
     unhideListing ||
     pickupFailed ||
-    deliveryFailed => true,
+    deliveryFailed ||
+    returnHandoverFailed => true,
     _ => false,
   };
 
@@ -72,7 +74,8 @@ enum AdminAction {
     restrictUser ||
     hideListing ||
     pickupFailed ||
-    deliveryFailed => true,
+    deliveryFailed ||
+    returnHandoverFailed => true,
     _ => false,
   };
 
@@ -103,6 +106,9 @@ enum AdminAction {
     rejectReturn => 'Từ chối yêu cầu trả hàng. Cần ghi rõ lý do.',
     returnHandover =>
       'Xác nhận người mua đã bàn giao hàng trả cho đơn vị vận chuyển.',
+    returnHandoverFailed =>
+      'Ghi nhận bàn giao hàng trả thất bại (người mua không giao hàng trả). '
+          'Yêu cầu trả hàng sẽ kết thúc và đơn hàng tiếp tục luồng hoàn thành/quyết toán.',
     returnReceipt =>
       'Xác nhận người bán đã nhận lại hàng. ',
     restrictUser =>

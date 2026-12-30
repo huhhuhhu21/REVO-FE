@@ -238,6 +238,7 @@ String shippingEventLabel(
     'RETURN_APPROVED' => 'Đã duyệt trả hàng',
     'RETURN_REJECTED' => 'Đã từ chối trả hàng',
     'RETURN_HANDOVER' => 'Đã bàn giao hàng trả',
+    'RETURN_HANDOVER_FAILED' => 'Bàn giao hàng trả thất bại',
     'RETURN_HANDOVER_EXPIRED' => 'Quá hạn bàn giao hàng trả',
     'RETURN_RECEIVED' => 'Người bán đã nhận lại hàng',
     'COD_SETTLED' => 'Đã quyết toán cho người bán',

@@ -1512,8 +1512,11 @@ class _AdminScreenState extends State<AdminScreen> {
                 _actionButton(request, AdminAction.rejectReturn),
             ],
 
-            if (request.flag('canRecordHandover'))
+            if (request.flag('canRecordHandover')) ...[
               _actionButton(request, AdminAction.returnHandover),
+              _actionButton(request, AdminAction.returnHandoverFailed),
+            ] else if (request.status == 'AWAITING_HANDOVER')
+              _actionButton(request, AdminAction.returnHandoverFailed),
 
             if (request.flag('canRecordReceipt'))
               _actionButton(request, AdminAction.returnReceipt),

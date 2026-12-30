@@ -224,6 +224,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             controller: _passwordController,
                             enabled: !auth.isLoading,
                             obscureText: _obscurePassword,
+                            obscuringCharacter: '*',
                             autocorrect: false,
                             enableSuggestions: false,
                             textInputAction: TextInputAction.done,

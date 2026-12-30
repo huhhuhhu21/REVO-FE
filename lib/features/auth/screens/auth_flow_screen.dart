@@ -391,6 +391,7 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
             enabled: !_busy,
             readOnly: readOnly,
             obscureText: password && !_showPassword,
+            obscuringCharacter: '*',
             keyboardType: keyboardType,
             autocorrect: false,
             enableSuggestions: !password,

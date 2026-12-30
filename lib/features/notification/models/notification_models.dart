@@ -114,6 +114,7 @@ String notificationTypeLabel(String type) {
     'RETURN_SELLER_RESPONSE_EXPIRED' => 'Quá hạn 24h phản hồi trả hàng',
     'RETURN_APPROVED' => 'Đã duyệt yêu cầu trả hàng',
     'RETURN_HANDOVER_RECORDED' => 'Đã bàn giao hàng trả',
+    'RETURN_HANDOVER_FAILED' => 'Bàn giao hàng trả thất bại',
     'RETURN_REJECTED' => 'Yêu cầu trả hàng bị từ chối',
     'RETURN_SHIPPING_COMPLETED' => 'Chuyển hoàn thành công',
     'RETURN_HANDOVER_EXPIRED' => 'Hết hạn bàn giao hàng trả',
@@ -147,6 +148,7 @@ IconData notificationTypeIcon(String type) {
     'RETURN_SELLER_RESPONSE_EXPIRED' ||
     'RETURN_APPROVED' ||
     'RETURN_HANDOVER_RECORDED' ||
+    'RETURN_HANDOVER_FAILED' ||
     'RETURN_REJECTED' ||
     'RETURN_SHIPPING_COMPLETED' ||
     'RETURN_HANDOVER_EXPIRED' => Icons.assignment_return_outlined,

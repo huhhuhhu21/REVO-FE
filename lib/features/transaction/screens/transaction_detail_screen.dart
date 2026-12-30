@@ -635,7 +635,47 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     return currentUserId != null && currentUserId == sellerId;
   }
 
+  static const Set<String> _activeReturnStatuses = {
+    'PENDING_SELLER_RESPONSE',
+    'PENDING',
+    'AWAITING_HANDOVER',
+    'RETURNING',
+  };
+
+  String? _activeReturnStatus(TransactionRecord record) {
+    if (!widget.isOrder) return null;
+    if (record.status == 'RETURNED' || record.status == 'CANCELED') {
+      return null;
+    }
+    final returnStatus = _returnRequest?.status;
+    if (returnStatus != null && _activeReturnStatuses.contains(returnStatus)) {
+      return returnStatus;
+    }
+    return null;
+  }
+
+  String _bannerTitle(TransactionRecord record) {
+    final activeReturn = _activeReturnStatus(record);
+    if (activeReturn != null) {
+      return switch (activeReturn) {
+        'PENDING_SELLER_RESPONSE' => 'Trả hàng · Chờ người bán phản hồi',
+        'PENDING' => 'Trả hàng · Chờ ADMIN xử lý',
+        'AWAITING_HANDOVER' => 'Chờ bàn giao hàng trả',
+        'RETURNING' => 'Đang chuyển hoàn hàng trả',
+        _ => returnStatusLabel(activeReturn),
+      };
+    }
+    return transactionStatusLabel(_effectiveStatus(record));
+  }
+
   Color _bannerColor(TransactionRecord record) {
+    final activeReturn = _activeReturnStatus(record);
+    if (activeReturn != null) {
+      return switch (activeReturn) {
+        'RETURNING' => AppColors.infoText,
+        _ => AppColors.warningBanner,
+      };
+    }
     return switch (_effectiveStatus(record)) {
       'COMPLETED' || 'DELIVERED' || 'ACCEPTED' => AppColors.primary,
       'IN_TRANSIT' || 'PENDING_PICKUP' => AppColors.infoText,
@@ -649,6 +689,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   }
 
   IconData _bannerIcon(TransactionRecord record) {
+    final activeReturn = _activeReturnStatus(record);
+    if (activeReturn != null) {
+      return switch (activeReturn) {
+        'RETURNING' => Icons.local_shipping_outlined,
+        _ => Icons.assignment_return_outlined,
+      };
+    }
     return switch (_effectiveStatus(record)) {
       'COMPLETED' || 'ACCEPTED' => Icons.check_circle_outline,
       'DELIVERED' => Icons.inventory_2_outlined,
@@ -695,6 +742,47 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     }
 
     if (widget.isOrder) {
+      final activeReturn = _activeReturnStatus(record);
+      if (activeReturn != null && _returnRequest != null) {
+        final req = _returnRequest!;
+        if (activeReturn == 'PENDING_SELLER_RESPONSE') {
+          final dl = req.text('sellerResponseDeadline');
+          if (dl != null && dl.isNotEmpty) {
+            return isSeller
+                ? 'Vui lòng phản hồi yêu cầu trả hàng trước ${formatTransactionDate(dl)}.'
+                : 'Đang chờ người bán phản hồi trước ${formatTransactionDate(dl)}.';
+          }
+          return 'Yêu cầu trả hàng #${req.id} đang chờ người bán phản hồi.';
+        }
+        if (activeReturn == 'PENDING') {
+          final respondedAt = req.text('sellerRespondedAt');
+          if (respondedAt != null && respondedAt.isNotEmpty) {
+            return 'Chuyển quản trị viên xét duyệt lúc ${formatTransactionDate(respondedAt)}.';
+          }
+          final createdAt = req.text('createdAt');
+          if (createdAt != null && createdAt.isNotEmpty) {
+            return 'Yêu cầu lúc ${formatTransactionDate(createdAt)} · Đang chờ quản trị viên xét duyệt.';
+          }
+          return 'Yêu cầu trả hàng #${req.id} đang chờ quản trị viên xét duyệt.';
+        }
+        if (activeReturn == 'AWAITING_HANDOVER') {
+          final dl = req.text('returnDeadline');
+          if (dl != null && dl.isNotEmpty) {
+            return isBuyer
+                ? 'Vui lòng bàn giao hàng trả trước ${formatTransactionDate(dl)}.'
+                : 'Chờ người mua bàn giao hàng trả trước ${formatTransactionDate(dl)}.';
+          }
+          return 'Yêu cầu trả hàng #${req.id} đã được duyệt, chờ bàn giao hàng trả.';
+        }
+        if (activeReturn == 'RETURNING') {
+          final handedOverAt = req.text('handedOverAt');
+          if (handedOverAt != null && handedOverAt.isNotEmpty) {
+            return 'Đã bàn giao hàng trả lúc ${formatTransactionDate(handedOverAt)} · Đang chuyển hoàn về người bán.';
+          }
+          return 'Hàng trả đang được chuyển hoàn về người bán.';
+        }
+      }
+
       if (status == 'CANCELED') {
         final cancelLabel = _resolvedCancelCodeLabel(
           record.text('cancelCode'),
@@ -718,12 +806,34 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               : 'Người bán cần bàn giao hàng trước ${formatTransactionDate(dl)}.';
         }
       }
+      if (status == 'IN_TRANSIT') {
+        final pickedUpAt = record.text('pickedUpAt');
+        if (pickedUpAt != null && pickedUpAt.isNotEmpty) {
+          return 'Đã lấy hàng lúc ${formatTransactionDate(pickedUpAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+        }
+      }
+      if (status == 'DELIVERED') {
+        final deliveredAt = record.text('deliveredAt');
+        if (deliveredAt != null && deliveredAt.isNotEmpty) {
+          return 'Đã giao hàng lúc ${formatTransactionDate(deliveredAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+        }
+      }
+      if (status == 'RETURNED') {
+        final returnedAt = _returnRequest?.text('returnedAt');
+        if (returnedAt != null && returnedAt.isNotEmpty) {
+          return 'Hoàn tất trả hàng lúc ${formatTransactionDate(returnedAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+        }
+      }
       if (status == 'COMPLETED') {
         if (isSeller) {
           final settled = record.text('codSettledAt');
           if (settled != null && settled.isNotEmpty) {
             return 'Đã quyết toán lúc ${formatTransactionDate(settled)}.';
           }
+        }
+        final completedAt = record.text('completedAt');
+        if (completedAt != null && completedAt.isNotEmpty) {
+          return 'Đơn hàng đã hoàn thành lúc ${formatTransactionDate(completedAt)}.';
         }
         return 'Đơn hàng đã hoàn thành.';
       }
@@ -779,7 +889,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  transactionStatusLabel(effectiveStatus),
+                  _bannerTitle(record),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 17,
@@ -846,6 +956,41 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                 ),
               ),
             ),
+          ],
+        ),
+      );
+    }
+
+    final activeReturn = _activeReturnStatus(record);
+    if (activeReturn != null) {
+      const returnSteps = [
+        'Yêu cầu trả',
+        'Chờ bàn giao',
+        'Chuyển hoàn',
+        'Đã trả hàng',
+      ];
+      final int returnActiveIndex = switch (activeReturn) {
+        'PENDING_SELLER_RESPONSE' || 'PENDING' => 0,
+        'AWAITING_HANDOVER' => 1,
+        'RETURNING' => 2,
+        _ => 0,
+      };
+      return RevoSectionCard(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (int i = 0; i < returnSteps.length; i++)
+              Expanded(
+                child: _stepperNode(
+                  index: i,
+                  total: returnSteps.length,
+                  label: returnSteps[i],
+                  done: i < returnActiveIndex,
+                  active: i == returnActiveIndex,
+                  prevDone: i > 0 && (i - 1) < returnActiveIndex,
+                ),
+              ),
           ],
         ),
       );
@@ -1039,6 +1184,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final thumbUrl = (directThumb != null && directThumb.trim().isNotEmpty)
         ? directThumb
         : ListingThumbnailCache.getCached(record.listingId);
+    final showPurchasedChip =
+        widget.isOrder &&
+        const {
+          'PENDING_PICKUP',
+          'IN_TRANSIT',
+          'DELIVERED',
+          'COMPLETED',
+        }.contains(_effectiveStatus(record));
 
     return RevoSectionCard(
       padding: const EdgeInsets.all(14),
@@ -1050,43 +1203,74 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
             borderRadius: BorderRadius.circular(10),
             child: Row(
               children: [
-                if (thumbUrl != null && thumbUrl.trim().isNotEmpty)
-                  ClipRRect(
-                    borderRadius: AppRadius.innerBorder,
-                    child: SizedBox(
-                      width: 56,
-                      height: 56,
-                      child: ListingPhoto(
-                        url: thumbUrl,
-                        onImageError: () async {
-                          final lid = record.listingId;
-                          if (lid == null) return;
-                          final refreshed =
-                              await ListingThumbnailCache.refreshAfterImageError(
-                                lid,
-                                thumbUrl,
-                              );
-                          if (refreshed && mounted) {
-                            setState(() {});
-                          }
-                        },
-                      ),
-                    ),
-                  )
-                else
-                  Container(
-                    width: 56,
-                    height: 56,
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
-                      borderRadius: AppRadius.innerBorder,
-                    ),
-                    child: const Icon(
-                      Icons.inventory_2_outlined,
-                      size: 24,
-                      color: AppColors.primary,
+                ClipRRect(
+                  borderRadius: AppRadius.innerBorder,
+                  child: SizedBox(
+                    width: showPurchasedChip ? 72 : 56,
+                    height: showPurchasedChip ? 72 : 56,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (thumbUrl != null && thumbUrl.trim().isNotEmpty)
+                          ListingPhoto(
+                            url: thumbUrl,
+                            onImageError: () async {
+                              final lid = record.listingId;
+                              if (lid == null) return;
+                              final refreshed =
+                                  await ListingThumbnailCache.refreshAfterImageError(
+                                    lid,
+                                    thumbUrl,
+                                  );
+                              if (refreshed && mounted) {
+                                setState(() {});
+                              }
+                            },
+                          )
+                        else
+                          const ColoredBox(
+                            color: AppColors.primarySoft,
+                            child: Icon(
+                              Icons.inventory_2_outlined,
+                              size: 24,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        if (showPurchasedChip)
+                          Positioned(
+                            left: 3,
+                            right: 3,
+                            top: 3,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(
+                                  alpha: 0.92,
+                                ),
+                                borderRadius: AppRadius.pillBorder,
+                              ),
+                              child: const FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  'Đã hết hàng',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
+                ),
                 const SizedBox(width: 11),
                 Expanded(
                   child: Column(
@@ -1663,7 +1847,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         children: [
           _dateRow(record, 'createdAt', 'Ngày tạo đơn'),
           _dateRow(record, 'paymentExpiresAt', 'Hạn thanh toán'),
-          _dateRow(record, 'pickupDeadline', 'Hạn bàn giao'),
           _dateRow(record, 'pickedUpAt', 'Đã bàn giao'),
           _dateRow(record, 'deliveredAt', 'Đã giao hàng'),
           _dateRow(record, 'completedAt', 'Hoàn thành'),

@@ -241,6 +241,8 @@ class AdminService {
 
       AdminAction.returnHandover => '/admin/returns/$id/handover',
 
+      AdminAction.returnHandoverFailed => '/admin/returns/$id/handover-failed',
+
       AdminAction.returnReceipt => '/admin/returns/$id/receipt',
 
       AdminAction.restrictUser => '/admin/users/$id/restrictions',
@@ -265,7 +267,8 @@ class AdminService {
 
       data['note'] = value.isEmpty ? null : value;
     } else if (action == AdminAction.deliveryFailed ||
-        action == AdminAction.pickupFailed) {
+        action == AdminAction.pickupFailed ||
+        action == AdminAction.returnHandoverFailed) {
       data['actualAt'] = (actualAt ?? DateTime.now()).toUtc().toIso8601String();
       data['reason'] = value;
     } else if (action == AdminAction.settleCod) {

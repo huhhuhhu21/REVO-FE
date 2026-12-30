@@ -758,6 +758,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
         returnOrderSource?.text('returnStatus') ??
         (returnOrderSource?.object('returnRequest')['status'] as String?) ??
         returnRequestRecord?.status;
+    final bool isActiveReturn =
+        const {
+          'PENDING_SELLER_RESPONSE',
+          'PENDING',
+          'AWAITING_HANDOVER',
+          'RETURNING',
+        }.contains(returnStatus) &&
+        effectiveStatus != 'RETURNED' &&
+        effectiveStatus != 'CANCELED';
     final hasReturnRequest =
         (returnOrderSource?.number('returnRequestId') != null ||
             (returnStatus != null && returnStatus.trim().isNotEmpty)) &&
@@ -818,22 +827,35 @@ class _TransactionScreenState extends State<TransactionScreen> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    StatusBadge.fromStatus(
-                      effectiveStatus,
-                      label: effectiveStatusLabel,
-                      fontSize: 11,
-                    ),
-                    if (hasReturnRequest)
-                      StatusBadge(
-                        label: returnStatus == 'PENDING_SELLER_RESPONSE' &&
-                                isSeller
-                            ? 'Cần phản hồi trả hàng'
-                            : 'Có yêu cầu trả hàng',
-                        tone: returnTone,
-                        icon: Icons.assignment_return_outlined,
-                        showDot: false,
-                        fontSize: 10.5,
+                    if (isActiveReturn) ...[
+                      StatusBadge.fromStatus(
+                        returnStatus!,
+                        label: returnStatusLabel(returnStatus),
+                        fontSize: 11,
                       ),
+                      if (returnStatus == 'PENDING_SELLER_RESPONSE' && isSeller)
+                        const StatusBadge(
+                          label: 'Cần phản hồi (24h)',
+                          tone: StatusTone.warning,
+                          icon: Icons.schedule_outlined,
+                          showDot: false,
+                          fontSize: 10.5,
+                        ),
+                    ] else ...[
+                      StatusBadge.fromStatus(
+                        effectiveStatus,
+                        label: effectiveStatusLabel,
+                        fontSize: 11,
+                      ),
+                      if (hasReturnRequest)
+                        StatusBadge(
+                          label: 'Có yêu cầu trả hàng',
+                          tone: returnTone,
+                          icon: Icons.assignment_return_outlined,
+                          showDot: false,
+                          fontSize: 10.5,
+                        ),
+                    ],
                   ],
                 ),
               ),
