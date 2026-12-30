@@ -12,7 +12,7 @@ class _ThumbnailEntry {
 }
 
 /// Bộ nhớ đệm ảnh bìa sản phẩm theo `listingId` cho phân hệ Giao dịch
-/// (vì DTO `ListingRef` của đơn hàng / yêu cầu mua không trả trực tiếp `thumbnailUrl`,
+/// (vì DTO `ListingRef` của đơn hàng không trả trực tiếp `thumbnailUrl`,
 /// đồng thời URL ảnh ký tạm có thời hạn nên cần TTL và làm mới khi hết hạn).
 class ListingThumbnailCache {
   ListingThumbnailCache._();

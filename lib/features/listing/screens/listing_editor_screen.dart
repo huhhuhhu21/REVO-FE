@@ -79,7 +79,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
   String _warrantyType = 'NONE';
   String? _warrantyUntil; // yyyy-MM-dd
   bool _hasDefects = false;
-  bool _allowNegotiation = true;
 
   String _selectedProvince = kHcmProvince;
   String? _selectedWard;
@@ -122,7 +121,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
           ? null
           : listing.warrantyUntil;
       _hasDefects = listing.hasDefects;
-      _allowNegotiation = listing.allowNegotiation;
 
       _images.addAll(listing.images.map(_EditorImage.existing));
       if (listing.videoUrl != null && listing.videoUrl!.trim().isNotEmpty) {
@@ -286,7 +284,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       'includedAccessories': _nullable(_includedAccessories.text),
       'hasDefects': _hasDefects,
       'knownDefects': effectiveKnownDefects,
-      'allowNegotiation': _allowNegotiation,
       'province': _selectedProvince,
       'ward': _selectedWard?.trim() ?? '',
       'pickupAddressLine': _pickupAddressLine.text.trim(),
@@ -716,10 +713,6 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
             result.knownDefects != null &&
             result.knownDefects!.trim().isNotEmpty) {
           _knownDefects.text = result.knownDefects!.trim();
-        }
-        // 12. Cho phép trả giá
-        if (result.allowNegotiation != null) {
-          _allowNegotiation = result.allowNegotiation!;
         }
 
         _aiWarnings = result.warnings
@@ -1254,7 +1247,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
             const SizedBox(height: 12),
 
-            // Khối 2: Mô tả + Revo AI (12 trường, không gửi video)
+            // Khối 2: Mô tả + Revo AI (11 trường, không gửi video)
             RevoSectionCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1433,7 +1426,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
             const SizedBox(height: 12),
 
-            // Khối 3: Thông tin cơ bản & Thương lượng giá
+            // Khối 3: Thông tin cơ bản
             RevoSectionCard(
               title: 'Thông tin sản phẩm',
               icon: Icons.inventory_2_outlined,
@@ -1493,46 +1486,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                     controller: _price,
                     maxLength: 19,
                     price: true,
-                    bottomSpacing: 8,
-                  ),
-                  const Divider(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Cho phép trả giá',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            Text(
-                              _allowNegotiation
-                                  ? 'Người mua có thể đề xuất giá thấp hơn'
-                                  : 'Chỉ bán đúng giá niêm yết',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Switch(
-                        value: _allowNegotiation,
-                        onChanged: disabled
-                            ? null
-                            : (val) {
-                                setState(() {
-                                  _allowNegotiation = val;
-                                });
-                              },
-                      ),
-                    ],
+                    bottomSpacing: 0,
                   ),
                 ],
               ),

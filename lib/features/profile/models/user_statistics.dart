@@ -100,13 +100,11 @@ class BuyingFinanceStats {
 
 class SellingStatistics {
   final UserListingSnapshotStats listings;
-  final int pendingReceivedRequests;
   final UserOrderPeriodStats orders;
   final SellingFinanceStats finance;
 
   const SellingStatistics({
     required this.listings,
-    required this.pendingReceivedRequests,
     required this.orders,
     required this.finance,
   });
@@ -114,7 +112,6 @@ class SellingStatistics {
   factory SellingStatistics.fromJson(Map<String, dynamic> json) {
     return SellingStatistics(
       listings: UserListingSnapshotStats.fromJson(_asMap(json['listings'])),
-      pendingReceivedRequests: _asInt(json['pendingReceivedRequests']),
       orders: UserOrderPeriodStats.fromJson(_asMap(json['orders'])),
       finance: SellingFinanceStats.fromJson(_asMap(json['finance'])),
     );
@@ -122,19 +119,16 @@ class SellingStatistics {
 }
 
 class BuyingStatistics {
-  final int pendingSentRequests;
   final UserOrderPeriodStats orders;
   final BuyingFinanceStats finance;
 
   const BuyingStatistics({
-    required this.pendingSentRequests,
     required this.orders,
     required this.finance,
   });
 
   factory BuyingStatistics.fromJson(Map<String, dynamic> json) {
     return BuyingStatistics(
-      pendingSentRequests: _asInt(json['pendingSentRequests']),
       orders: UserOrderPeriodStats.fromJson(_asMap(json['orders'])),
       finance: BuyingFinanceStats.fromJson(_asMap(json['finance'])),
     );

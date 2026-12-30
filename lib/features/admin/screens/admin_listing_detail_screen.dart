@@ -328,7 +328,7 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
                 const SizedBox(height: 12),
 
                 RevoSectionCard(
-                  title: 'Thông số chi tiết (8 trường)',
+                  title: 'Thông số chi tiết',
                   icon: Icons.fact_check_outlined,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -369,12 +369,6 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
                           detail.knownDefects != null &&
                           detail.knownDefects!.trim().isNotEmpty)
                         _line('Mô tả lỗi', detail.knownDefects),
-                      _line(
-                        'Cho phép trả giá',
-                        detail.allowNegotiation
-                            ? 'Cho phép trả giá'
-                            : 'Giá cố định',
-                      ),
                     ],
                   ),
                 ),

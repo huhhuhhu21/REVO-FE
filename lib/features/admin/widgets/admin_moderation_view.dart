@@ -1105,12 +1105,6 @@ class _AdminListingDetailBottomSheetState
                                 detail.knownDefects != null &&
                                 detail.knownDefects!.trim().isNotEmpty)
                               _kv('Mô tả lỗi', detail.knownDefects),
-                            _kv(
-                              'Trả giá',
-                              detail.allowNegotiation
-                                  ? 'Cho phép trả giá'
-                                  : 'Giá cố định',
-                            ),
                             if (detail.description != null &&
                                 detail.description!.trim().isNotEmpty) ...[
                               const Padding(

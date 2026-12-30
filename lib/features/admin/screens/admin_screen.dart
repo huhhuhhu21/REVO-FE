@@ -1005,12 +1005,8 @@ class _AdminScreenState extends State<AdminScreen> {
     final pendingCancellation = order.flag('hasCancellationPending');
     final pendingException = order.flag('hasPendingException');
 
-    final cod = order.text('codStatus');
     final paymentMethod = order.text('paymentMethod') ?? 'COD';
     final isOnline = paymentMethod == 'ONLINE';
-    final validPreDeliveryPayment = isOnline
-        ? cod == 'HELD'
-        : cod == 'NOT_COLLECTED';
 
     final price = order.number('transactionPrice');
     final shippingFee = order.number('shippingFee');
@@ -1018,23 +1014,7 @@ class _AdminScreenState extends State<AdminScreen> {
     final platformFee = order.number('platformFeeAmount');
     final feeRate = order.decimal('platformFeeRate');
     final sellerPayout = order.number('sellerPayoutAmount');
-
-    final canPickup =
-        order.status == 'PENDING_PICKUP' &&
-        validPreDeliveryPayment &&
-        !pendingCancellation;
-
-    final canDeliver =
-        order.status == 'IN_TRANSIT' &&
-        order.text('pickedUpAt') != null &&
-        validPreDeliveryPayment &&
-        !pendingCancellation &&
-        !pendingException;
-
-    final canCompleteReturnShipping =
-        order.status == 'IN_TRANSIT' &&
-        order.text('pickedUpAt') != null &&
-        pendingCancellation;
+    final shipperId = order.number('shipperId');
 
     final canSettleCod = order.flag('canSettleCod');
 
@@ -1082,7 +1062,9 @@ class _AdminScreenState extends State<AdminScreen> {
             const SizedBox(height: 6),
             Text(
               'Buyer #${order.number('buyerId') ?? '—'} · '
-              'Seller #${order.number('sellerId') ?? '—'} · ${order.codLabel}',
+              'Seller #${order.number('sellerId') ?? '—'}'
+              '${shipperId != null ? ' · Shipper #$shipperId' : ''}'
+              ' · ${order.codLabel}',
               style: AppTheme.tabularStyle(
                 fontSize: 12,
                 color: AppColors.textSecondary,
@@ -1158,19 +1140,6 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                 ),
               ),
-
-            if (canPickup) ...[
-              _actionButton(order, AdminAction.pickup),
-              _actionButton(order, AdminAction.pickupFailed),
-            ],
-
-            if (canDeliver) ...[
-              _actionButton(order, AdminAction.deliver),
-              _actionButton(order, AdminAction.deliveryFailed),
-            ],
-
-            if (canCompleteReturnShipping)
-              _actionButton(order, AdminAction.completeReturnShipping),
 
             if (canSettleCod)
               Padding(
@@ -1460,6 +1429,13 @@ class _AdminScreenState extends State<AdminScreen> {
 
             const SizedBox(height: 8),
             _line('ADMIN xử lý', request.number('processedBy'), tabular: true),
+            _line(
+              'Shipper phụ trách',
+              request.number('returnShipperId') != null
+                  ? '#${request.number('returnShipperId')}'
+                  : null,
+              tabular: true,
+            ),
             _line('Phản hồi ADMIN', request.text('adminReason')),
             _date(request, 'processedAt', 'Ngày xử lý'),
             _date(request, 'returnDeadline', 'Hạn bàn giao'),
@@ -1511,15 +1487,6 @@ class _AdminScreenState extends State<AdminScreen> {
               if (request.flag('canReject'))
                 _actionButton(request, AdminAction.rejectReturn),
             ],
-
-            if (request.flag('canRecordHandover')) ...[
-              _actionButton(request, AdminAction.returnHandover),
-              _actionButton(request, AdminAction.returnHandoverFailed),
-            ] else if (request.status == 'AWAITING_HANDOVER')
-              _actionButton(request, AdminAction.returnHandoverFailed),
-
-            if (request.flag('canRecordReceipt'))
-              _actionButton(request, AdminAction.returnReceipt),
           ],
         ),
       ),

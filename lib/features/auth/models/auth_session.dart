@@ -17,6 +17,8 @@ class AuthUser {
 
   bool get isAdmin => role == 'ADMIN';
 
+  bool get isShipper => role == 'SHIPPER';
+
   bool get isRestricted => status == 'RESTRICTED';
 
   factory AuthUser.fromJson(Map<String, dynamic> json) {

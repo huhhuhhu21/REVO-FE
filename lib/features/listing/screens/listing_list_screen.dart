@@ -994,17 +994,6 @@ class _ListingListScreenState extends State<ListingListScreen> {
                               color: AppColors.primary,
                             ),
                           ),
-                          if (!listing.allowNegotiation)
-                            const StatusBadge(
-                              label: 'Giá cố định',
-                              tone: StatusTone.neutral,
-                              showDot: false,
-                              fontSize: 10,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                            ),
                           if (listing.hasVideoMedia)
                             const StatusBadge(
                               label: 'Video',

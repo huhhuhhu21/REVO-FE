@@ -21,22 +21,7 @@ class AppNotification {
 
   bool get isRead => readAt != null && readAt!.isNotEmpty;
 
-  String get typeLabel {
-    if (type == 'PURCHASE_REQUEST_UPDATED') {
-      final lower = content.toLowerCase();
-      if (lower.contains('chấp nhận')) {
-        return 'Yêu cầu mua được chấp nhận';
-      }
-      if (lower.contains('từ chối')) {
-        return 'Yêu cầu mua bị từ chối';
-      }
-      if (lower.contains('hết hạn')) {
-        return 'Yêu cầu mua đã hết hạn';
-      }
-      return 'Yêu cầu mua đã kết thúc';
-    }
-    return notificationTypeLabel(type);
-  }
+  String get typeLabel => notificationTypeLabel(type);
 
   IconData get icon => notificationTypeIcon(type);
 
@@ -95,9 +80,7 @@ class NotificationPage {
 
 String notificationTypeLabel(String type) {
   return switch (type) {
-    'PURCHASE_REQUEST_RECEIVED' => 'Yêu cầu mua mới',
-    'PURCHASE_REQUEST_UPDATED' => 'Yêu cầu mua đã kết thúc',
-    'INSTANT_BUY_ORDER_CREATED' => 'Đơn mua ngay mới',
+    'ORDER_CREATED' => 'Đơn hàng mới',
     'ORDER_CANCEL_REQUESTED' => 'Yêu cầu hủy đơn hàng',
     'ORDER_CANCELED' => 'Đơn hàng đã hủy',
     'ORDER_DELIVERED' => 'Giao hàng thành công',
@@ -130,9 +113,7 @@ String notificationTypeLabel(String type) {
 
 IconData notificationTypeIcon(String type) {
   return switch (type) {
-    'PURCHASE_REQUEST_RECEIVED' ||
-    'PURCHASE_REQUEST_UPDATED' ||
-    'INSTANT_BUY_ORDER_CREATED' => Icons.shopping_bag_outlined,
+    'ORDER_CREATED' => Icons.shopping_bag_outlined,
     'ORDER_DELIVERED' ||
     'ORDER_COMPLETED' => Icons.local_shipping_outlined,
     'ORDER_CANCELED' ||

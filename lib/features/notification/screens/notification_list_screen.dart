@@ -221,13 +221,16 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
     final refType = item.refType;
     if (refId == null || refType == null) return;
 
-    final isAdmin = context.read<AuthProvider>().user?.isAdmin == true;
+    final user = context.read<AuthProvider>().user;
+    final isAdmin = user?.isAdmin == true;
+    final isShipper = user?.isShipper == true;
 
     Widget? target;
     switch (refType) {
       case 'ORDER':
-        target = TransactionDetailScreen(id: refId, isOrder: true);
+        target = TransactionDetailScreen(id: refId);
       case 'RETURN_REQUEST':
+        if (isShipper) return;
         setState(() {
           _resolvingTarget = true;
         });
@@ -240,7 +243,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
           _resolvingTarget = false;
         });
         if (orderId != null) {
-          target = TransactionDetailScreen(id: orderId, isOrder: true);
+          target = TransactionDetailScreen(id: orderId);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -249,10 +252,6 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
               ),
             ),
           );
-        }
-      case 'PURCHASE_REQUEST':
-        if (!isAdmin) {
-          target = TransactionDetailScreen(id: refId, isOrder: false);
         }
       case 'LISTING':
         target = isAdmin
@@ -296,7 +295,7 @@ class _NotificationListScreenState extends State<NotificationListScreen> {
         upper.contains('REFUNDED')) {
       return StatusTone.success;
     }
-    if (upper.contains('INSTANT_BUY') ||
+    if (upper.contains('ORDER_CREATED') ||
         upper.contains('PAYMENT') ||
         upper.contains('HANDOVER_RECORDED') ||
         upper.contains('PICKED_UP') ||

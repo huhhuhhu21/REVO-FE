@@ -6,11 +6,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/receipt_row.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
-import '../../../shared/widgets/reputation_widgets.dart';
 import '../../../shared/widgets/status_filter_bottom_sheet.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
-import '../../profile/services/profile_service.dart';
 import '../models/transaction_models.dart';
 import '../services/listing_thumbnail_cache.dart';
 import '../services/transaction_service.dart';
@@ -25,19 +23,13 @@ class TransactionScreen extends StatefulWidget {
 
 class _TransactionScreenState extends State<TransactionScreen> {
   final _service = TransactionService();
-  final _profileService = ProfileService();
   final _scrollController = ScrollController();
 
   final List<TransactionRecord> _items = [];
-  final Map<int, TransactionRecord> _linkedOrders = {};
   final Map<int, TransactionRecord> _orderReturns = {};
-  final Map<int, UserReputation?> _buyerReputations = {};
-
-  bool _orders = false;
-  bool _received = false;
 
   String _role = 'ALL';
-  String _status = 'PENDING';
+  String _status = 'ALL';
 
   int _page = 0;
   int _total = 0;
@@ -77,39 +69,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
     'DELIVERED',
     'CANCEL_PENDING',
   };
-
-  static const List<StatusFilterOption> _requestStatusOptions = [
-    StatusFilterOption(
-      value: 'ALL',
-      label: 'Tất cả trạng thái',
-      tone: StatusTone.neutral,
-    ),
-    StatusFilterOption(
-      value: 'PENDING',
-      label: 'Chờ phản hồi',
-      tone: StatusTone.warning,
-    ),
-    StatusFilterOption(
-      value: 'ACCEPTED',
-      label: 'Đã chấp nhận',
-      tone: StatusTone.success,
-    ),
-    StatusFilterOption(
-      value: 'REJECTED',
-      label: 'Đã từ chối',
-      tone: StatusTone.danger,
-    ),
-    StatusFilterOption(
-      value: 'EXPIRED',
-      label: 'Hết hạn',
-      tone: StatusTone.neutral,
-    ),
-    StatusFilterOption(
-      value: 'ENDED',
-      label: 'Đã kết thúc',
-      tone: StatusTone.neutral,
-    ),
-  ];
 
   static const List<StatusFilterOption> _orderStatusOptions = [
     StatusFilterOption(
@@ -167,7 +126,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   ];
 
   bool get _isClientOrderSubFilter =>
-      _orders && _detailedOrderSubStatuses.contains(_status);
+      _detailedOrderSubStatuses.contains(_status);
 
   String get _backendOrderStatus =>
       _isClientOrderSubFilter ? 'PROCESSING' : _status;
@@ -178,20 +137,18 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   StatusFilterOption _selectedStatusOption() {
-    final options = _orders ? _orderStatusOptions : _requestStatusOptions;
-    for (final opt in options) {
+    for (final opt in _orderStatusOptions) {
       if (opt.value == _status) return opt;
     }
-    return options.first;
+    return _orderStatusOptions.first;
   }
 
   Future<void> _openStatusFilterSheet() async {
     if (_loading) return;
-    final options = _orders ? _orderStatusOptions : _requestStatusOptions;
     final chosen = await StatusFilterBottomSheet.show(
       context,
-      title: _orders ? 'Lọc trạng thái đơn hàng' : 'Lọc trạng thái yêu cầu mua',
-      options: options,
+      title: 'Lọc trạng thái đơn hàng',
+      options: _orderStatusOptions,
       selectedValue: _status,
     );
     if (chosen == null || chosen == _status || !mounted) return;
@@ -212,9 +169,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
       if (reset) {
         _items.clear();
-        _linkedOrders.clear();
         _orderReturns.clear();
-        _buyerReputations.clear();
         _page = 0;
         _total = 0;
         _hasNext = false;
@@ -223,19 +178,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
     try {
       final nextPage = reset ? 0 : _page + 1;
-      final isOrdersTab = _orders;
 
-      final result = isOrdersTab
-          ? await _service.getOrders(
-              role: _role,
-              status: _backendOrderStatus,
-              page: nextPage,
-            )
-          : await _service.getPurchaseRequests(
-              received: _received,
-              status: _status,
-              page: nextPage,
-            );
+      final result = await _service.getOrders(
+        role: _role,
+        status: _backendOrderStatus,
+        page: nextPage,
+      );
 
       if (!mounted || seq != _loadSeq) return;
 
@@ -247,15 +195,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
       });
 
       _prefetchThumbnails(result.items, seq, forceRefresh: reset);
-
-      if (isOrdersTab) {
-        _prefetchOrderReturns(result.items, seq);
-      } else {
-        _syncLinkedOrderStatuses(result.items, seq);
-        if (_received) {
-          _prefetchBuyerReputations(result.items, seq);
-        }
-      }
+      _prefetchOrderReturns(result.items, seq);
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
 
@@ -352,91 +292,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
     }
   }
 
-  Future<void> _syncLinkedOrderStatuses(
-    List<TransactionRecord> items,
-    int seq,
-  ) async {
-    final orderIds = items
-        .where(
-          (item) =>
-              item.status == 'ACCEPTED' &&
-              item.orderId != null &&
-              !_linkedOrders.containsKey(item.orderId),
-        )
-        .map((item) => item.orderId!)
-        .toSet()
-        .toList();
-
-    if (orderIds.isEmpty) return;
-
-    final fetched = await Future.wait(
-      orderIds.map((orderId) async {
-        try {
-          return await _service.getOrderDetail(orderId);
-        } catch (_) {
-          return null;
-        }
-      }),
-    );
-
-    if (!mounted || seq != _loadSeq) return;
-
-    final updates = <int, TransactionRecord>{};
-    for (final order in fetched) {
-      if (order != null) {
-        updates[order.id] = order;
-      }
-    }
-
-    if (updates.isNotEmpty) {
-      setState(() {
-        _linkedOrders.addAll(updates);
-      });
-    }
-  }
-
-  Future<void> _prefetchBuyerReputations(
-    List<TransactionRecord> items,
-    int seq,
-  ) async {
-    // C03 V1.2 đã nhúng trực tiếp buyerReputation; chỉ fallback gọi A14 nếu item thiếu trường này.
-    final buyerIds = items
-        .where((item) => item.object('buyerReputation').isEmpty)
-        .map((item) => (item.object('buyer')['id'] as num?)?.toInt())
-        .whereType<int>()
-        .where((id) => !_buyerReputations.containsKey(id))
-        .toSet()
-        .toList();
-
-    if (buyerIds.isEmpty) return;
-
-    final fetched = await Future.wait(
-      buyerIds.map((buyerId) async {
-        try {
-          final rep = await _profileService.getUserReputation(buyerId);
-          return MapEntry(buyerId, rep);
-        } catch (_) {
-          return null;
-        }
-      }),
-    );
-
-    if (!mounted || seq != _loadSeq) return;
-
-    final updates = <int, UserReputation?>{};
-    for (final entry in fetched) {
-      if (entry != null) {
-        updates[entry.key] = entry.value;
-      }
-    }
-
-    if (updates.isNotEmpty) {
-      setState(() {
-        _buyerReputations.addAll(updates);
-      });
-    }
-  }
-
   bool _hasCancellationPending(TransactionRecord? record) {
     if (record == null) return false;
     return record.flag('hasCancellationPending') ||
@@ -444,39 +299,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
   }
 
   String _effectiveStatus(TransactionRecord item) {
-    if (_orders) {
-      if (_hasCancellationPending(item)) {
-        return 'CANCEL_PENDING';
-      }
-      return item.status;
-    }
-
-    if (item.status == 'ACCEPTED') {
-      final linked = item.orderId != null ? _linkedOrders[item.orderId!] : null;
-      if (_hasCancellationPending(linked)) {
-        return 'CANCEL_PENDING';
-      }
-      final orderStatus = linked?.status ?? item.text('orderStatus');
-      if (orderStatus != null && orderStatus.isNotEmpty) {
-        return orderStatus;
-      }
-      if (item.text('cancelCode') == 'PAYMENT_EXPIRED') {
-        return 'CANCELED';
-      }
+    if (_hasCancellationPending(item)) {
+      return 'CANCEL_PENDING';
     }
     return item.status;
   }
 
   Future<void> _openDetail(TransactionRecord item) async {
-    final openLinkedOrder =
-        !_orders && item.status == 'ACCEPTED' && item.orderId != null;
-
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => TransactionDetailScreen(
-          id: openLinkedOrder ? item.orderId! : item.id,
-          isOrder: _orders || openLinkedOrder,
-        ),
+        builder: (_) => TransactionDetailScreen(id: item.id),
       ),
     );
 
@@ -485,115 +317,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
     }
   }
 
-  // Tầng 1: Tab Yêu cầu mua / Đơn hàng
-  Widget _tierOneTabs() {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
-      ),
-      child: Row(
-        children: [
-          _tabItem(
-            label: 'Yêu cầu mua',
-            active: !_orders,
-            onTap: _loading || !_orders
-                ? null
-                : () {
-                    setState(() {
-                      _orders = false;
-                      _status = 'PENDING';
-                    });
-                    _load(reset: true);
-                  },
-          ),
-          _tabItem(
-            label: 'Đơn hàng',
-            active: _orders,
-            onTap: _loading || _orders
-                ? null
-                : () {
-                    setState(() {
-                      _orders = true;
-                      _status = 'ALL';
-                    });
-                    _load(reset: true);
-                  },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tabItem({
-    required String label,
-    required bool active,
-    required VoidCallback? onTap,
-  }) {
-    return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: active ? AppColors.primary : Colors.transparent,
-                width: 2.5,
-              ),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                  color: active ? AppColors.primary : AppColors.textSecondary,
-                ),
-              ),
-              if (active && !_loading) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 1.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: AppRadius.pillBorder,
-                  ),
-                  child: Text(
-                    '$_total',
-                    style: AppTheme.tabularStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // Tầng 2 (Phương án 1): Thanh 1 hàng gồm Segmented chọn Vai trò bên trái
+  // Thanh 1 hàng gồm Segmented chọn Vai trò bên trái
   // và nút Dropdown mở StatusFilterBottomSheet bên phải.
   Widget _tierTwoChipStrip() {
-    final roleOptions = _orders
-        ? const [
-            ('ALL', 'Tất cả'),
-            ('BUYER', 'Mua'),
-            ('SELLER', 'Bán'),
-          ]
-        : const [('RECEIVED', 'Đã nhận'), ('SENT', 'Đã gửi')];
+    const roleOptions = [
+      ('ALL', 'Tất cả'),
+      ('BUYER', 'Mua'),
+      ('SELLER', 'Bán'),
+    ];
 
-    final activeRole = _orders ? _role : (_received ? 'RECEIVED' : 'SENT');
     final selectedStatus = _selectedStatusOption();
     final hasStatusFilter = _status != 'ALL';
 
@@ -618,20 +350,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 for (final option in roleOptions)
                   _roleSegmentButton(
                     label: option.$2,
-                    selected: activeRole == option.$1,
+                    selected: _role == option.$1,
                     onTap: _loading
                         ? null
                         : () {
                             final key = option.$1;
-                            if (activeRole == key) return;
+                            if (_role == key) return;
                             setState(() {
-                              if (_orders) {
-                                _role = key;
-                                _status = 'ALL';
-                              } else {
-                                _received = key == 'RECEIVED';
-                                _status = 'PENDING';
-                              }
+                              _role = key;
+                              _status = 'ALL';
                             });
                             _load(reset: true);
                           },
@@ -723,7 +450,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
         borderRadius: AppRadius.innerBorder,
       ),
       child: Icon(
-        _orders ? Icons.shopping_bag_outlined : Icons.receipt_long_outlined,
+        Icons.shopping_bag_outlined,
         size: 24,
         color: muted ? AppColors.textMuted : AppColors.primary,
       ),
@@ -733,30 +460,21 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Widget _card(TransactionRecord item) {
     final effectiveStatus = _effectiveStatus(item);
     final effectiveStatusLabel = transactionStatusLabel(effectiveStatus);
-    final price = item.number(_orders ? 'transactionPrice' : 'offeredPrice');
+    final price = item.number('transactionPrice');
     final shippingFee = item.number('shippingFee');
-    final total = item.number(_orders ? 'codAmount' : 'totalAmount') ?? price;
+    final total = item.number('codAmount') ?? price;
     final sellerPayout = item.number('sellerPayoutAmount');
-    final estimatedFee = item.number('estimatedPlatformFeeAmount');
-    final estimatedPayout = item.number('estimatedSellerPayoutAmount');
     final method = item.text('paymentMethod');
     final isOnline = method == 'ONLINE';
     final role = item.text('roleInOrder');
     final isSeller = role == 'SELLER';
-    final isPendingPayment = _orders && effectiveStatus == 'PENDING_PAYMENT';
+    final isPendingPayment = effectiveStatus == 'PENDING_PAYMENT';
 
     final String? paymentExpiresAt = item.text('paymentExpiresAt');
-    final String? expiresAt = item.text('expiresAt');
-    final linkedOrder = (!_orders && item.orderId != null)
-        ? _linkedOrders[item.orderId!]
-        : null;
-    final returnOrderSource = _orders ? item : linkedOrder;
-    final returnRequestRecord = returnOrderSource != null
-        ? _orderReturns[returnOrderSource.id]
-        : null;
+    final returnRequestRecord = _orderReturns[item.id];
     final String? returnStatus =
-        returnOrderSource?.text('returnStatus') ??
-        (returnOrderSource?.object('returnRequest')['status'] as String?) ??
+        item.text('returnStatus') ??
+        (item.object('returnRequest')['status'] as String?) ??
         returnRequestRecord?.status;
     final bool isActiveReturn =
         const {
@@ -768,7 +486,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
         effectiveStatus != 'RETURNED' &&
         effectiveStatus != 'CANCELED';
     final hasReturnRequest =
-        (returnOrderSource?.number('returnRequestId') != null ||
+        (item.number('returnRequestId') != null ||
             (returnStatus != null && returnStatus.trim().isNotEmpty)) &&
         effectiveStatus != 'RETURNED';
     final StatusTone returnTone = returnStatus != null &&
@@ -784,26 +502,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
         'Trả hàng · ${returnStatusLabel(s)}',
       _ => 'Đơn hàng đang có yêu cầu trả hàng',
     };
-    final buyerId = (item.object('buyer')['id'] as num?)?.toInt();
-    UserReputation? buyerReputation;
-    if (!_orders && _received) {
-      final embeddedBuyerRep = item.object('buyerReputation');
-      if (embeddedBuyerRep.isNotEmpty) {
-        final buyerRep = BuyerReputation.fromJson(embeddedBuyerRep);
-        buyerReputation = UserReputation(
-          totalCompletedOrders: buyerRep.completedPurchasesCount,
-          seller: const SellerReputation(
-            completedSalesCount: 0,
-            returnedSalesCount: 0,
-            sellerFaultCanceledCount: 0,
-            fulfillmentRate: null,
-          ),
-          buyer: buyerRep,
-        );
-      } else if (buyerId != null) {
-        buyerReputation = _buyerReputations[buyerId];
-      }
-    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
@@ -902,29 +600,16 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                   vertical: 2.5,
                                 ),
                               ),
-                              if (_orders && item.codLabel.isNotEmpty)
+                              if (item.codLabel.isNotEmpty)
                                 Text(
                                   '· ${item.codLabel}',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     color: AppColors.textSecondary,
                                   ),
-                                )
-                                else if (!_orders && item.buyerName.isNotEmpty)
-                                  Text(
-                                    '· ${item.buyerName}',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
+                                ),
                             ],
                           ),
-                          if (buyerReputation != null) ...[
-                            const SizedBox(height: 8),
-                            BuyerReputationStrip(reputation: buyerReputation),
-                          ],
                           if (hasReturnRequest) ...[
                             const SizedBox(height: 8),
                             Builder(
@@ -978,20 +663,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  _orders && isSeller
+                                  isSeller
                                       ? (price != null
                                             ? 'Giá bán ${formatPrice(price)}'
                                             : '')
-                                      : (!_orders &&
-                                                _received &&
-                                                estimatedFee != null
-                                            ? 'Phí sàn ~${formatPrice(estimatedFee)}'
-                                            : (price != null &&
-                                                      shippingFee != null
-                                                  ? '${_orders ? 'SP' : 'Đề xuất'} ${formatPrice(price)} + Ship ${formatPrice(shippingFee)}'
-                                                  : price != null
-                                                  ? '${_orders ? 'Giá SP' : 'Đề xuất'} ${formatPrice(price)}'
-                                                  : '')),
+                                      : (price != null && shippingFee != null
+                                            ? 'SP ${formatPrice(price)} + Ship ${formatPrice(shippingFee)}'
+                                            : price != null
+                                            ? 'Giá SP ${formatPrice(price)}'
+                                            : ''),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTheme.tabularStyle(
@@ -1000,24 +680,12 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                   ),
                                 ),
                               ),
-                              if (_orders && isSeller && sellerPayout != null) ...[
+                              if (isSeller && sellerPayout != null) ...[
                                 const SizedBox(width: 8),
                                 Text(
                                   formatPrice(sellerPayout),
                                   style: AppTheme.tabularStyle(
                                     fontSize: 15.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ] else if (!_orders &&
-                                  _received &&
-                                  estimatedPayout != null) ...[
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Nhận ~${formatPrice(estimatedPayout)}',
-                                  style: AppTheme.tabularStyle(
-                                    fontSize: 14.5,
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.primary,
                                   ),
@@ -1123,9 +791,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           color: AppColors.primary,
                         ),
                       ),
-                    ] else if (_orders &&
-                        isSeller &&
-                        sellerPayout != null) ...[
+                    ] else if (isSeller && sellerPayout != null) ...[
                       Expanded(
                         child: Text(
                           'Thực nhận ${formatPrice(sellerPayout)}',
@@ -1146,28 +812,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           color: AppColors.primary,
                         ),
                       ),
-                    ] else if (!_orders &&
-                        effectiveStatus == 'PENDING' &&
-                        expiresAt != null) ...[
-                      Expanded(
-                        child: Text(
-                          'Hạn phản hồi: ${formatTransactionDate(expiresAt)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTheme.tabularStyle(
-                            fontSize: 11.5,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        _received ? 'Phản hồi ›' : 'Chi tiết ›',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
-                        ),
-                      ),
                     ] else ...[
                       Expanded(
                         child: Text(
@@ -1180,13 +824,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           ),
                         ),
                       ),
-                      Text(
-                        !_orders &&
-                                item.status == 'ACCEPTED' &&
-                                item.orderId != null
-                            ? 'Xem đơn hàng ›'
-                            : 'Chi tiết ›',
-                        style: const TextStyle(
+                      const Text(
+                        'Chi tiết ›',
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppColors.primary,
@@ -1259,8 +899,8 @@ class _TransactionScreenState extends State<TransactionScreen> {
               const SizedBox(height: 12),
               Text(
                 _status == 'ALL'
-                    ? 'Chưa có giao dịch phù hợp.'
-                    : 'Không có ${_orders ? 'đơn hàng' : 'yêu cầu mua'} ở trạng thái "${_selectedStatusOption().label}".',
+                    ? 'Chưa có đơn hàng phù hợp.'
+                    : 'Không có đơn hàng ở trạng thái "${_selectedStatusOption().label}".',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 14,
@@ -1320,7 +960,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      '$displayCount ${_orders ? 'đơn hàng' : 'yêu cầu mua'}',
+                      '$displayCount đơn hàng',
                       style: AppTheme.tabularStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -1373,7 +1013,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Giao dịch'),
+        title: const Text('Đơn hàng'),
         shape: const Border(),
         actions: [
           IconButton(
@@ -1386,7 +1026,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _tierOneTabs(),
             _tierTwoChipStrip(),
             Expanded(child: _content()),
           ],

@@ -6,6 +6,7 @@ import '../../admin/screens/admin_screen.dart';
 import '../../listing/screens/listing_editor_screen.dart';
 import '../../listing/screens/listing_list_screen.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../shipper/screens/shipper_screen.dart';
 import '../../transaction/screens/transaction_screen.dart';
 import '../providers/auth_provider.dart';
 import 'auth_flow_screen.dart';
@@ -21,7 +22,7 @@ class SessionScreen extends StatefulWidget {
 class _SessionScreenState extends State<SessionScreen> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   bool _wasAuthenticated = false;
-  bool _wasAdmin = false;
+  String? _lastRole;
 
   Future<void> _openPassword(BuildContext context) async {
     await Navigator.of(context).push(
@@ -48,17 +49,17 @@ class _SessionScreenState extends State<SessionScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final isAuthenticated = auth.isAuthenticated;
-    final isAdmin = auth.user?.isAdmin == true;
+    final currentRole = auth.user?.role;
 
-    // Khi đăng xuất hoặc chuyển đổi giữa chế độ ADMIN <-> USER/Khách,
-    // đưa ngăn xếp điều hướng về thẳng route đầu tiên (Trang chủ / Admin).
-    if ((_wasAuthenticated && !isAuthenticated) || (_wasAdmin != isAdmin)) {
+    // Khi đăng xuất hoặc chuyển đổi giữa các vai trò (ADMIN <-> SHIPPER <-> USER/Khách),
+    // đưa ngăn xếp điều hướng về thẳng route đầu tiên.
+    if ((_wasAuthenticated && !isAuthenticated) || (_lastRole != currentRole)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _navigatorKey.currentState?.popUntil((route) => route.isFirst);
       });
     }
     _wasAuthenticated = isAuthenticated;
-    _wasAdmin = isAdmin;
+    _lastRole = currentRole;
 
     return NavigatorPopHandler<Object?>(
       onPopWithResult: (_) {
@@ -99,6 +100,10 @@ class _SessionRoot extends StatelessWidget {
 
     if (user != null && user.isAdmin) {
       return AdminScreen(onOpenProfile: onOpenProfile);
+    }
+
+    if (user != null && user.isShipper) {
+      return ShipperScreen(onOpenProfile: onOpenProfile);
     }
 
     return _UserMainShell(onChangePassword: onChangePassword);
@@ -143,8 +148,11 @@ class _UserMainShellState extends State<_UserMainShell> {
     final authenticated = await _ensureAuthenticated();
     if (!authenticated || !mounted) return;
 
-    // Nếu vừa đăng nhập bằng tài khoản ADMIN thì root sẽ tự chuyển sang AdminScreen.
-    if (context.read<AuthProvider>().user?.isAdmin == true) return;
+    // Nếu vừa đăng nhập bằng tài khoản ADMIN hoặc SHIPPER thì root sẽ tự chuyển giao diện.
+    final loggedInUser = context.read<AuthProvider>().user;
+    if (loggedInUser?.isAdmin == true || loggedInUser?.isShipper == true) {
+      return;
+    }
 
     if (index == 2) {
       final created = await Navigator.of(

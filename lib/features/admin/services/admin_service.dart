@@ -202,6 +202,34 @@ class AdminService {
     return AdminUserPage.fromJson(response.data as Map<String, dynamic>);
   }
 
+  /// Tạo tài khoản nhân viên vận chuyển (SHIPPER) bởi ADMIN.
+  Future<AdminUserItem> createShipper({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    final response = await _dio.post(
+      '/admin/users/shippers',
+      data: {
+        'fullName': fullName.trim(),
+        'email': email.trim(),
+        'phone': phone.trim(),
+        'password': password,
+      },
+    );
+    return AdminUserItem.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  /// Bật / khóa tài khoản SHIPPER (ACTIVE <-> RESTRICTED).
+  Future<AdminUserItem> updateShipperStatus(int userId, String status) async {
+    final response = await _dio.patch(
+      '/admin/users/shippers/$userId/status',
+      data: {'status': status},
+    );
+    return AdminUserItem.fromJson(response.data as Map<String, dynamic>);
+  }
+
   /// D06b: Quyết toán COD thủ công cho đơn hàng COMPLETED + HELD.
   Future<void> settleCod(int orderId, {String? note}) async {
     final trimmed = note?.trim();
@@ -222,28 +250,11 @@ class AdminService {
     DateTime? actualAt,
   }) async {
     final path = switch (action) {
-      AdminAction.pickup => '/admin/orders/$id/pickup',
-
-      AdminAction.pickupFailed => '/admin/orders/$id/pickup-failed',
-
-      AdminAction.deliver => '/admin/orders/$id/deliver',
-
-      AdminAction.deliveryFailed => '/admin/orders/$id/delivery-failed',
-
-      AdminAction.completeReturnShipping =>
-        '/admin/orders/$id/return-shipping/complete',
-
       AdminAction.settleCod => '/admin/orders/$id/settle-cod',
 
       AdminAction.approveReturn => '/admin/returns/$id/approve',
 
       AdminAction.rejectReturn => '/admin/returns/$id/reject',
-
-      AdminAction.returnHandover => '/admin/returns/$id/handover',
-
-      AdminAction.returnHandoverFailed => '/admin/returns/$id/handover-failed',
-
-      AdminAction.returnReceipt => '/admin/returns/$id/receipt',
 
       AdminAction.restrictUser => '/admin/users/$id/restrictions',
 
@@ -258,20 +269,7 @@ class AdminService {
 
     final data = <String, dynamic>{};
 
-    if (action.requiresTime) {
-      if (actualAt == null) {
-        throw ArgumentError('actualAt is required');
-      }
-
-      data['actualAt'] = actualAt.toUtc().toIso8601String();
-
-      data['note'] = value.isEmpty ? null : value;
-    } else if (action == AdminAction.deliveryFailed ||
-        action == AdminAction.pickupFailed ||
-        action == AdminAction.returnHandoverFailed) {
-      data['actualAt'] = (actualAt ?? DateTime.now()).toUtc().toIso8601String();
-      data['reason'] = value;
-    } else if (action == AdminAction.settleCod) {
+    if (action == AdminAction.settleCod) {
       if (value.isNotEmpty) {
         data['note'] = value;
       }
@@ -288,11 +286,8 @@ class AdminService {
     if (action == AdminAction.hideListing && response.data is Map) {
       final result = response.data as Map;
 
-      final ended = result['endedPendingRequests'];
-
       final messages = [
         'Đã ẩn bài đăng #$id.',
-        if (ended is int && ended > 0) '$ended yêu cầu mua đã kết thúc.',
         if (result['canceledOrder'] == true) 'Đơn hàng liên quan đã bị hủy.',
         if (result['returnShippingPending'] == true)
           'Đơn hàng đang chờ chuyển hoàn.',

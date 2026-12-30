@@ -30,13 +30,8 @@ import 'return_form_screen.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   final int id;
-  final bool isOrder;
 
-  const TransactionDetailScreen({
-    super.key,
-    required this.id,
-    required this.isOrder,
-  });
+  const TransactionDetailScreen({super.key, required this.id});
 
   @override
   State<TransactionDetailScreen> createState() =>
@@ -49,7 +44,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   final _profileService = ProfileService();
 
   TransactionRecord? _record;
-  TransactionRecord? _linkedOrder;
   TransactionRecord? _returnRequest;
   UserReputation? _counterpartyReputation;
 
@@ -76,7 +70,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed &&
-        widget.isOrder &&
         !_loading &&
         !_busy &&
         (_awaitingPaymentReturn || _record?.status == 'PENDING_PAYMENT')) {
@@ -90,15 +83,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       _loading = true;
       _error = null;
       _returnError = null;
-      _linkedOrder = null;
       _returnRequest = null;
       _counterpartyReputation = null;
     });
 
     try {
-      final record = widget.isOrder
-          ? await _service.getOrderDetail(widget.id)
-          : await _service.getPurchaseDetail(widget.id);
+      final record = await _service.getOrderDetail(widget.id);
 
       if (!mounted) return;
 
@@ -112,19 +102,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         if (!mounted) return;
       }
 
-      if (!widget.isOrder &&
-          record.status == 'ACCEPTED' &&
-          record.orderId != null) {
-        try {
-          final order = await _service.getOrderDetail(record.orderId!);
-          if (!mounted) return;
-          _linkedOrder = order;
-        } catch (_) {
-          // Không chặn hiển thị chi tiết yêu cầu nếu không đọc được đơn liên kết.
-        }
-      }
-
-      if (widget.isOrder && record.number('returnRequestId') != null) {
+      if (record.number('returnRequestId') != null) {
         try {
           final result = await _service.getReturnRequest(widget.id);
 
@@ -145,20 +123,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       final sellerId = (record.object('seller')['id'] as num?)?.toInt();
       final counterpartyId = isBuyer ? sellerId : (isSeller ? buyerId : null);
 
-      final embeddedBuyerRep = record.object('buyerReputation');
-      if (!widget.isOrder && isSeller && embeddedBuyerRep.isNotEmpty) {
-        final buyerRep = BuyerReputation.fromJson(embeddedBuyerRep);
-        _counterpartyReputation = UserReputation(
-          totalCompletedOrders: buyerRep.completedPurchasesCount,
-          seller: const SellerReputation(
-            completedSalesCount: 0,
-            returnedSalesCount: 0,
-            sellerFaultCanceledCount: 0,
-            fulfillmentRate: null,
-          ),
-          buyer: buyerRep,
-        );
-      } else if (counterpartyId != null) {
+      if (counterpartyId != null) {
         try {
           final reputation = await _profileService.getUserReputation(
             counterpartyId,
@@ -226,18 +191,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       actorType: actorType,
       roleInOrder: roleInOrder,
     );
-  }
-
-  Future<void> _openOrder(int orderId) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => TransactionDetailScreen(id: orderId, isOrder: true),
-      ),
-    );
-
-    if (mounted) {
-      await _load();
-    }
   }
 
   Future<void> _openListing(TransactionRecord record) async {
@@ -395,71 +348,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     }
   }
 
-  Future<void> _purchaseAction(String action) async {
-    if (_busy) return;
-
-    final title = switch (action) {
-      'accept' => 'Chấp nhận yêu cầu?',
-      'reject' => 'Từ chối yêu cầu?',
-      _ => 'Rút yêu cầu mua?',
-    };
-
-    final isOnline = _record?.text('paymentMethod') == 'ONLINE';
-
-    final message = switch (action) {
-      'accept' =>
-        isOnline
-            ? 'Bạn có chắc chắn muốn chấp nhận yêu cầu mua này không? '
-                  'Người mua sẽ thanh toán qua VNPay trước khi bạn giao hàng.'
-            : 'Bạn có chắc chắn muốn chấp nhận yêu cầu mua này không? '
-                  'Đơn hàng sẽ được tạo ngay sau đó.',
-      'reject' => 'Bạn có chắc chắn muốn từ chối yêu cầu mua này không?',
-      _ => 'Bạn có chắc chắn muốn rút lại yêu cầu mua này không?',
-    };
-
-    final confirmed = await showConfirmDialog(
-      context,
-      title: title,
-      message: message,
-      confirmText: switch (action) {
-        'accept' => 'Chấp nhận',
-        'reject' => 'Từ chối',
-        _ => 'Rút yêu cầu',
-      },
-      destructive: action != 'accept',
-    );
-
-    if (!confirmed || !mounted) return;
-
-    int? createdOrderId;
-
-    await _execute(() async {
-      if (action == 'accept') {
-        createdOrderId = await _service.acceptPurchase(widget.id);
-
-        if (mounted) {
-          _notify('Đã chấp nhận yêu cầu mua.');
-        }
-      } else if (action == 'reject') {
-        await _service.rejectPurchase(widget.id);
-
-        if (mounted) {
-          _notify('Đã từ chối yêu cầu mua.');
-        }
-      } else {
-        await _service.withdrawPurchase(widget.id);
-
-        if (mounted) {
-          _notify('Đã rút yêu cầu mua.');
-        }
-      }
-    });
-
-    if (mounted && createdOrderId != null) {
-      await _openOrder(createdOrderId!);
-    }
-  }
-
   Future<void> _confirmCompletion() async {
     if (_busy) return;
 
@@ -598,23 +486,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   }
 
   String _effectiveStatus(TransactionRecord record) {
-    if (widget.isOrder) {
-      if (_hasCancellationPending(record)) {
-        return 'CANCEL_PENDING';
-      }
-      return record.status;
-    }
-    if (record.status == 'ACCEPTED') {
-      if (_hasCancellationPending(_linkedOrder)) {
-        return 'CANCEL_PENDING';
-      }
-      final orderStatus = _linkedOrder?.status ?? record.text('orderStatus');
-      if (orderStatus != null && orderStatus.isNotEmpty) {
-        return orderStatus;
-      }
-      if (record.text('cancelCode') == 'PAYMENT_EXPIRED') {
-        return 'CANCELED';
-      }
+    if (_hasCancellationPending(record)) {
+      return 'CANCEL_PENDING';
     }
     return record.status;
   }
@@ -643,7 +516,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   };
 
   String? _activeReturnStatus(TransactionRecord record) {
-    if (!widget.isOrder) return null;
     if (record.status == 'RETURNED' || record.status == 'CANCELED') {
       return null;
     }
@@ -721,8 +593,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
 
     if (status == 'CANCEL_PENDING') {
-      final orderSource = widget.isOrder ? record : _linkedOrder;
-      final timeline = orderSource?.objects('shippingTimeline') ?? const [];
+      final timeline = record.objects('shippingTimeline');
       final hasDeliveryFailed = timeline.any(
         (e) => e['eventType'] == 'DELIVERY_FAILED',
       );
@@ -741,120 +612,102 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       return 'Đã yêu cầu hủy. Đang chờ hàng được chuyển hoàn về người bán.';
     }
 
-    if (widget.isOrder) {
-      final activeReturn = _activeReturnStatus(record);
-      if (activeReturn != null && _returnRequest != null) {
-        final req = _returnRequest!;
-        if (activeReturn == 'PENDING_SELLER_RESPONSE') {
-          final dl = req.text('sellerResponseDeadline');
-          if (dl != null && dl.isNotEmpty) {
-            return isSeller
-                ? 'Vui lòng phản hồi yêu cầu trả hàng trước ${formatTransactionDate(dl)}.'
-                : 'Đang chờ người bán phản hồi trước ${formatTransactionDate(dl)}.';
-          }
-          return 'Yêu cầu trả hàng #${req.id} đang chờ người bán phản hồi.';
-        }
-        if (activeReturn == 'PENDING') {
-          final respondedAt = req.text('sellerRespondedAt');
-          if (respondedAt != null && respondedAt.isNotEmpty) {
-            return 'Chuyển quản trị viên xét duyệt lúc ${formatTransactionDate(respondedAt)}.';
-          }
-          final createdAt = req.text('createdAt');
-          if (createdAt != null && createdAt.isNotEmpty) {
-            return 'Yêu cầu lúc ${formatTransactionDate(createdAt)} · Đang chờ quản trị viên xét duyệt.';
-          }
-          return 'Yêu cầu trả hàng #${req.id} đang chờ quản trị viên xét duyệt.';
-        }
-        if (activeReturn == 'AWAITING_HANDOVER') {
-          final dl = req.text('returnDeadline');
-          if (dl != null && dl.isNotEmpty) {
-            return isBuyer
-                ? 'Vui lòng bàn giao hàng trả trước ${formatTransactionDate(dl)}.'
-                : 'Chờ người mua bàn giao hàng trả trước ${formatTransactionDate(dl)}.';
-          }
-          return 'Yêu cầu trả hàng #${req.id} đã được duyệt, chờ bàn giao hàng trả.';
-        }
-        if (activeReturn == 'RETURNING') {
-          final handedOverAt = req.text('handedOverAt');
-          if (handedOverAt != null && handedOverAt.isNotEmpty) {
-            return 'Đã bàn giao hàng trả lúc ${formatTransactionDate(handedOverAt)} · Đang chuyển hoàn về người bán.';
-          }
-          return 'Hàng trả đang được chuyển hoàn về người bán.';
-        }
-      }
-
-      if (status == 'CANCELED') {
-        final cancelLabel = _resolvedCancelCodeLabel(
-          record.text('cancelCode'),
-          roleInOrder: roleInOrder,
-        );
-        return cancelLabel.isNotEmpty ? cancelLabel : 'Đơn hàng đã bị hủy.';
-      }
-      if (status == 'PENDING_PAYMENT') {
-        final exp = record.text('paymentExpiresAt');
-        if (exp != null && exp.isNotEmpty) {
-          return isSeller
-              ? 'Đang chờ người mua thanh toán VNPay trước ${formatTransactionDate(exp)}.'
-              : 'Hoàn tất thanh toán VNPay trước ${formatTransactionDate(exp)}.';
-        }
-      }
-      if (status == 'PENDING_PICKUP') {
-        final dl = record.text('pickupDeadline');
+    final activeReturn = _activeReturnStatus(record);
+    if (activeReturn != null && _returnRequest != null) {
+      final req = _returnRequest!;
+      if (activeReturn == 'PENDING_SELLER_RESPONSE') {
+        final dl = req.text('sellerResponseDeadline');
         if (dl != null && dl.isNotEmpty) {
           return isSeller
-              ? 'Hạn bàn giao vận chuyển: ${formatTransactionDate(dl)}.'
-              : 'Người bán cần bàn giao hàng trước ${formatTransactionDate(dl)}.';
+              ? 'Vui lòng phản hồi yêu cầu trả hàng trước ${formatTransactionDate(dl)}.'
+              : 'Đang chờ người bán phản hồi trước ${formatTransactionDate(dl)}.';
         }
+        return 'Yêu cầu trả hàng #${req.id} đang chờ người bán phản hồi.';
       }
-      if (status == 'IN_TRANSIT') {
-        final pickedUpAt = record.text('pickedUpAt');
-        if (pickedUpAt != null && pickedUpAt.isNotEmpty) {
-          return 'Đã lấy hàng lúc ${formatTransactionDate(pickedUpAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+      if (activeReturn == 'PENDING') {
+        final respondedAt = req.text('sellerRespondedAt');
+        if (respondedAt != null && respondedAt.isNotEmpty) {
+          return 'Chuyển quản trị viên xét duyệt lúc ${formatTransactionDate(respondedAt)}.';
         }
-      }
-      if (status == 'DELIVERED') {
-        final deliveredAt = record.text('deliveredAt');
-        if (deliveredAt != null && deliveredAt.isNotEmpty) {
-          return 'Đã giao hàng lúc ${formatTransactionDate(deliveredAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+        final createdAt = req.text('createdAt');
+        if (createdAt != null && createdAt.isNotEmpty) {
+          return 'Yêu cầu lúc ${formatTransactionDate(createdAt)} · Đang chờ quản trị viên xét duyệt.';
         }
+        return 'Yêu cầu trả hàng #${req.id} đang chờ quản trị viên xét duyệt.';
       }
-      if (status == 'RETURNED') {
-        final returnedAt = _returnRequest?.text('returnedAt');
-        if (returnedAt != null && returnedAt.isNotEmpty) {
-          return 'Hoàn tất trả hàng lúc ${formatTransactionDate(returnedAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+      if (activeReturn == 'AWAITING_HANDOVER') {
+        final dl = req.text('returnDeadline');
+        if (dl != null && dl.isNotEmpty) {
+          return isBuyer
+              ? 'Vui lòng bàn giao hàng trả trước ${formatTransactionDate(dl)}.'
+              : 'Chờ người mua bàn giao hàng trả trước ${formatTransactionDate(dl)}.';
         }
+        return 'Yêu cầu trả hàng #${req.id} đã được duyệt, chờ bàn giao hàng trả.';
       }
-      if (status == 'COMPLETED') {
-        if (isSeller) {
-          final settled = record.text('codSettledAt');
-          if (settled != null && settled.isNotEmpty) {
-            return 'Đã quyết toán lúc ${formatTransactionDate(settled)}.';
-          }
+      if (activeReturn == 'RETURNING') {
+        final handedOverAt = req.text('handedOverAt');
+        if (handedOverAt != null && handedOverAt.isNotEmpty) {
+          return 'Đã bàn giao hàng trả lúc ${formatTransactionDate(handedOverAt)} · Đang chuyển hoàn về người bán.';
         }
-        final completedAt = record.text('completedAt');
-        if (completedAt != null && completedAt.isNotEmpty) {
-          return 'Đơn hàng đã hoàn thành lúc ${formatTransactionDate(completedAt)}.';
-        }
-        return 'Đơn hàng đã hoàn thành.';
+        return 'Hàng trả đang được chuyển hoàn về người bán.';
       }
-      return 'Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
-    } else {
-      if (status == 'CANCELED') {
-        final linkedCancel = _resolvedCancelCodeLabel(
-          _linkedOrder?.text('cancelCode') ?? record.text('cancelCode'),
-          roleInOrder: roleInOrder,
-        );
-        if (linkedCancel.isNotEmpty) {
-          return 'Đơn hàng liên kết đã bị hủy: $linkedCancel.';
-        }
-        return 'Đơn hàng liên kết đã bị hủy.';
-      }
-      final exp = record.text('expiresAt');
-      if (status == 'PENDING' && exp != null && exp.isNotEmpty) {
-        return 'Hạn phản hồi: ${formatTransactionDate(exp)}.';
-      }
-      return paymentMethodLabel(record.text('paymentMethod'));
     }
+
+    if (status == 'CANCELED') {
+      final cancelLabel = _resolvedCancelCodeLabel(
+        record.text('cancelCode'),
+        roleInOrder: roleInOrder,
+      );
+      return cancelLabel.isNotEmpty ? cancelLabel : 'Đơn hàng đã bị hủy.';
+    }
+    if (status == 'PENDING_PAYMENT') {
+      final exp = record.text('paymentExpiresAt');
+      if (exp != null && exp.isNotEmpty) {
+        return isSeller
+            ? 'Đang chờ người mua thanh toán VNPay trước ${formatTransactionDate(exp)}.'
+            : 'Hoàn tất thanh toán VNPay trước ${formatTransactionDate(exp)}.';
+      }
+    }
+    if (status == 'PENDING_PICKUP') {
+      final dl = record.text('pickupDeadline');
+      if (dl != null && dl.isNotEmpty) {
+        return isSeller
+            ? 'Hạn bàn giao vận chuyển: ${formatTransactionDate(dl)}.'
+            : 'Người bán cần bàn giao hàng trước ${formatTransactionDate(dl)}.';
+      }
+    }
+    if (status == 'IN_TRANSIT') {
+      final pickedUpAt = record.text('pickedUpAt');
+      if (pickedUpAt != null && pickedUpAt.isNotEmpty) {
+        return 'Đã lấy hàng lúc ${formatTransactionDate(pickedUpAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+      }
+    }
+    if (status == 'DELIVERED') {
+      final deliveredAt = record.text('deliveredAt');
+      if (deliveredAt != null && deliveredAt.isNotEmpty) {
+        return 'Đã giao hàng lúc ${formatTransactionDate(deliveredAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+      }
+    }
+    if (status == 'RETURNED') {
+      final returnedAt = _returnRequest?.text('returnedAt');
+      if (returnedAt != null && returnedAt.isNotEmpty) {
+        return 'Hoàn tất trả hàng lúc ${formatTransactionDate(returnedAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+      }
+    }
+    if (status == 'COMPLETED') {
+      if (isSeller) {
+        final settled = record.text('codSettledAt');
+        if (settled != null && settled.isNotEmpty) {
+          return 'Đã quyết toán lúc ${formatTransactionDate(settled)}.';
+        }
+      }
+      final completedAt = record.text('completedAt');
+      if (completedAt != null && completedAt.isNotEmpty) {
+        return 'Đơn hàng đã hoàn thành lúc ${formatTransactionDate(completedAt)}.';
+      }
+      return 'Đơn hàng đã hoàn thành.';
+    }
+    return 'Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
   }
 
   Widget _statusBanner(
@@ -863,12 +716,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     required bool isSeller,
   }) {
     final effectiveStatus = _effectiveStatus(record);
-    final rawCancelCode = widget.isOrder
-        ? record.text('cancelCode')
-        : (_linkedOrder?.text('cancelCode') ?? record.text('cancelCode'));
-    final rawCancelReason = widget.isOrder
-        ? record.text('cancelReason')
-        : (_linkedOrder?.text('cancelReason') ?? record.text('cancelReason'));
+    final rawCancelCode = record.text('cancelCode');
+    final rawCancelReason = record.text('cancelReason');
     final showCancelReason =
         effectiveStatus == 'CANCELED' &&
         _shouldShowCancelReason(rawCancelCode, rawCancelReason);
@@ -1184,14 +1033,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final thumbUrl = (directThumb != null && directThumb.trim().isNotEmpty)
         ? directThumb
         : ListingThumbnailCache.getCached(record.listingId);
-    final showPurchasedChip =
-        widget.isOrder &&
-        const {
-          'PENDING_PICKUP',
-          'IN_TRANSIT',
-          'DELIVERED',
-          'COMPLETED',
-        }.contains(_effectiveStatus(record));
+    final showPurchasedChip = const {
+      'PENDING_PICKUP',
+      'IN_TRANSIT',
+      'DELIVERED',
+      'COMPLETED',
+    }.contains(_effectiveStatus(record));
 
     return RevoSectionCard(
       padding: const EdgeInsets.all(14),
@@ -1361,11 +1208,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     required String counterpartyName,
   }) {
     if (!isBuyer && !isSeller) {
+      final shipperName = record.object('shipper')['fullName'] as String?;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _kvRow('Người mua', record.buyerName),
           _kvRow('Người bán', record.sellerName),
+          if (shipperName != null && shipperName.isNotEmpty)
+            _kvRow('Vận chuyển', shipperName),
         ],
       );
     }
@@ -1516,94 +1366,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
             _kvRow('Khu vực giao', areaText),
           ] else
             _kvRow('Địa chỉ', fullAddress),
-        ],
-      ),
-    );
-  }
-
-  Widget _purchaseReceiptCard(
-    TransactionRecord record, {
-    required bool isSeller,
-  }) {
-    final offeredPrice = record.number('offeredPrice');
-    final shippingFee = record.number('shippingFee');
-    final totalAmount = record.number('totalAmount');
-    final estimatedFee = record.number('estimatedPlatformFeeAmount');
-    final estimatedPayout = record.number('estimatedSellerPayoutAmount');
-    final method = record.text('paymentMethod');
-    final isOnline = method == 'ONLINE';
-
-    return RevoSectionCard(
-      title: isSeller
-          ? 'Chi tiết đề nghị & dự tính nhận'
-          : 'Chi tiết yêu cầu mua',
-      icon: Icons.receipt_long_outlined,
-      accentTop: true,
-      trailing: StatusBadge(
-        label: paymentMethodShortLabel(method),
-        tone: isOnline ? StatusTone.info : StatusTone.neutral,
-        showDot: false,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (offeredPrice != null)
-            ReceiptRow(label: 'Giá đề xuất', value: formatPrice(offeredPrice)),
-          if (!isSeller && shippingFee != null)
-            ReceiptRow(label: 'Phí giao hàng', value: formatPrice(shippingFee)),
-          if (isSeller && estimatedFee != null)
-            ReceiptRow(
-              label: 'Phí sàn dự tính',
-              value: '−${formatPrice(estimatedFee)}',
-              valueColor: AppColors.dangerText,
-            ),
-          const ReceiptDivider(),
-          if (isSeller && estimatedPayout != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.primarySoft,
-                borderRadius: AppRadius.innerBorder,
-                border: Border.all(color: AppColors.successBorder, width: 1.2),
-              ),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Thực nhận dự tính',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    formatPrice(estimatedPayout),
-                    style: AppTheme.tabularStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else if (totalAmount != null)
-            ReceiptRow(
-              label: 'Tổng thanh toán',
-              value: formatPrice(totalAmount),
-              emphasize: true,
-            ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Divider(height: 1),
-          ),
-          _kvRow('Phương thức', paymentMethodLabel(method)),
-          _dateRow(record, 'createdAt', 'Ngày gửi'),
-          _dateRow(record, 'expiresAt', 'Hạn phản hồi'),
-          _dateRow(record, 'respondedAt', 'Ngày phản hồi'),
           _kvRow('Ghi chú', record.text('note')),
         ],
       ),
@@ -2244,127 +2006,12 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final canChatCounterparty =
         currentUser != null &&
         !currentUser.isAdmin &&
+        !currentUser.isShipper &&
         currentUser.emailVerified &&
         (isBuyer || isSeller) &&
         counterpartyId != null;
 
-    // 1. Yêu cầu mua
-    if (!widget.isOrder) {
-      final canAccept = record.flag('canAccept');
-      final canReject = record.flag('canReject');
-      final canWithdraw = record.flag('canWithdraw');
-
-      if (canAccept && canReject) {
-        return StickyBottomBar(
-          leading: canChatCounterparty
-              ? SizedBox(
-                  width: AppSpacing.buttonHeight,
-                  height: AppSpacing.buttonHeight,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      side: const BorderSide(color: AppColors.borderStrong),
-                      foregroundColor: AppColors.primary,
-                    ),
-                    onPressed: _busy
-                        ? null
-                        : () => _openChat(
-                            counterpartyId: counterpartyId,
-                            name: counterpartyName,
-                          ),
-                    child: const Icon(Icons.chat_bubble_outline, size: 20),
-                  ),
-                )
-              : null,
-          secondary: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.dangerText,
-              side: const BorderSide(color: AppColors.dangerBorder),
-            ),
-            onPressed: _busy ? null : () => _purchaseAction('reject'),
-            child: const Text('Từ chối'),
-          ),
-          primary: FilledButton(
-            onPressed: _busy ? null : () => _purchaseAction('accept'),
-            child: const Text('Chấp nhận'),
-          ),
-        );
-      }
-
-      if (canAccept || canReject || canWithdraw) {
-        return StickyBottomBar(
-          secondary: canChatCounterparty
-              ? OutlinedButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _openChat(
-                          counterpartyId: counterpartyId,
-                          name: counterpartyName,
-                        ),
-                  icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                  label: const Text('Nhắn tin'),
-                )
-              : null,
-          primary: canAccept
-              ? FilledButton(
-                  onPressed: _busy ? null : () => _purchaseAction('accept'),
-                  child: const Text('Chấp nhận'),
-                )
-              : OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.dangerText,
-                    side: const BorderSide(color: AppColors.dangerBorder),
-                  ),
-                  onPressed: _busy
-                      ? null
-                      : () =>
-                            _purchaseAction(canReject ? 'reject' : 'withdraw'),
-                  child: Text(canReject ? 'Từ chối yêu cầu' : 'Rút yêu cầu'),
-                ),
-        );
-      }
-
-      if (record.orderId != null) {
-        return StickyBottomBar(
-          secondary: canChatCounterparty
-              ? OutlinedButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => _openChat(
-                          counterpartyId: counterpartyId,
-                          name: counterpartyName,
-                        ),
-                  icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                  label: const Text('Nhắn tin'),
-                )
-              : null,
-          primary: FilledButton.icon(
-            onPressed: _busy ? null : () => _openOrder(record.orderId!),
-            icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-            label: const Text('Xem đơn hàng'),
-          ),
-        );
-      }
-
-      if (canChatCounterparty) {
-        return StickyBottomBar(
-          primary: OutlinedButton.icon(
-            onPressed: _busy
-                ? null
-                : () => _openChat(
-                    counterpartyId: counterpartyId,
-                    name: counterpartyName,
-                  ),
-            icon: const Icon(Icons.chat_bubble_outline, size: 18),
-            label: Text(isBuyer ? 'Nhắn tin người bán' : 'Nhắn tin người mua'),
-          ),
-        );
-      }
-
-      return null;
-    }
-
-    // 2. Đơn hàng
+    // Đơn hàng
     final canPay = record.flag('canPay');
     final canConfirm = record.flag('canConfirmCompletion');
     final canReturn = record.flag('canRequestReturn');
@@ -2376,6 +2023,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final canFileComplaint =
         currentUser != null &&
         !currentUser.isAdmin &&
+        !currentUser.isShipper &&
         currentUser.emailVerified &&
         isBuyer;
 
@@ -2568,6 +2216,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     final canChatCounterparty =
         currentUser != null &&
         !currentUser.isAdmin &&
+        !currentUser.isShipper &&
         currentUser.emailVerified &&
         (isBuyer || isSeller) &&
         counterpartyId != null;
@@ -2580,7 +2229,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         children: [
           _statusBanner(record, isBuyer: isBuyer, isSeller: isSeller),
 
-          if (widget.isOrder && record.status != 'CANCELED') ...[
+          if (record.status != 'CANCELED') ...[
             const SizedBox(height: 12),
             _orderStepper(record),
           ],
@@ -2602,28 +2251,23 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
           const SizedBox(height: 12),
 
-          if (widget.isOrder)
-            isSeller ? _sellerSettlementCard(record) : _buyerPaymentCard(record)
-          else
-            _purchaseReceiptCard(record, isSeller: isSeller),
+          isSeller ? _sellerSettlementCard(record) : _buyerPaymentCard(record),
 
-          if (widget.isOrder) ...[
-            const SizedBox(height: 12),
-            _shippingTimelineCard(
-              record,
-              roleInOrder: _resolveRoleInOrder(
-                isBuyer: isBuyer,
-                isSeller: isSeller,
-              ),
+          const SizedBox(height: 12),
+          _shippingTimelineCard(
+            record,
+            roleInOrder: _resolveRoleInOrder(
+              isBuyer: isBuyer,
+              isSeller: isSeller,
             ),
-          ],
+          ),
 
-          if (widget.isOrder && _returnRequest != null) ...[
+          if (_returnRequest != null) ...[
             const SizedBox(height: 12),
             _returnInfoCard(_returnRequest!, isSeller: isSeller),
           ],
 
-          if (widget.isOrder && _returnError != null) ...[
+          if (_returnError != null) ...[
             const SizedBox(height: 12),
             RevoSectionCard(
               title: 'Yêu cầu trả hàng',
@@ -2668,9 +2312,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       canPop: !_busy,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            widget.isOrder ? 'Đơn hàng #${widget.id}' : 'Chi tiết yêu cầu mua',
-          ),
+          title: Text('Đơn hàng #${widget.id}'),
           actions: [
             IconButton(
               tooltip: 'Làm mới',

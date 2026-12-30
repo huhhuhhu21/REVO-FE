@@ -16,7 +16,6 @@ import '../../auth/screens/login_screen.dart';
 import '../../chat/screens/chat_room_screen.dart';
 import '../../transaction/screens/purchase_form_screen.dart';
 import '../../transaction/screens/transaction_detail_screen.dart';
-import '../../transaction/services/transaction_service.dart';
 import '../models/listing_models.dart';
 import '../services/listing_service.dart';
 import '../widgets/listing_card.dart';
@@ -34,11 +33,9 @@ class ListingDetailScreen extends StatefulWidget {
 
 class _ListingDetailScreenState extends State<ListingDetailScreen> {
   final _service = ListingService();
-  final _transactionService = TransactionService();
 
   Listing? _listing;
   ListingSeller? _sellerProfile;
-  int? _pendingPurchaseRequestId;
   bool _loading = true;
   bool _busy = false;
   bool _notFound = false;
@@ -80,35 +77,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
         }
       }
 
-      int? pendingRequestId = result.myPendingPurchaseRequestId;
-      if (!isOwner &&
-          pendingRequestId == null &&
-          currentUser != null &&
-          currentUser.role == 'USER' &&
-          result.status == 'AVAILABLE') {
-        try {
-          final sentPage = await _transactionService.getPurchaseRequests(
-            received: false,
-            status: 'PENDING',
-            size: 50,
-          );
-          for (final req in sentPage.items) {
-            if (req.listingId == result.id && req.status == 'PENDING') {
-              pendingRequestId = req.id;
-              break;
-            }
-          }
-        } catch (_) {
-          // Không chặn hiển thị chi tiết bài đăng nếu lỗi tra cứu yêu cầu mua đang chờ.
-        }
-      }
-
       if (!mounted) return;
 
       setState(() {
         _listing = result;
         _sellerProfile = sellerProfile;
-        _pendingPurchaseRequestId = pendingRequestId;
         _mediaIndex = 0;
       });
     } catch (e) {
@@ -121,7 +94,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       setState(() {
         _listing = null;
         _sellerProfile = null;
-        _pendingPurchaseRequestId = null;
         _notFound = notFound;
         _error = notFound ? 'Bài đăng không tồn tại.' : ApiError.message(e);
       });
@@ -195,81 +167,22 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
       return;
     }
 
-    final submitResult = await Navigator.of(context).push<PurchaseSubmitResult>(
+    final createdOrderId = await Navigator.of(context).push<int>(
       MaterialPageRoute(builder: (_) => PurchaseFormScreen(listing: listing)),
     );
 
     if (!mounted) return;
 
-    if (submitResult != null) {
-      if (submitResult.orderId != null) {
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => TransactionDetailScreen(
-              id: submitResult.orderId!,
-              isOrder: true,
-            ),
-          ),
-        );
-      } else {
-        await Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => TransactionDetailScreen(
-              id: submitResult.requestId,
-              isOrder: false,
-            ),
-          ),
-        );
-      }
+    if (createdOrderId != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TransactionDetailScreen(id: createdOrderId),
+        ),
+      );
     }
 
     if (mounted) {
       await _load();
-    }
-  }
-
-  Future<void> _withdrawPurchaseRequest() async {
-    final requestId = _pendingPurchaseRequestId;
-    if (_busy || requestId == null) return;
-
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Rút yêu cầu mua?',
-      message: 'Bạn có chắc chắn muốn rút lại yêu cầu mua sản phẩm này không?',
-      confirmText: 'Rút yêu cầu',
-      destructive: true,
-    );
-
-    if (!confirmed || !mounted) return;
-
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-
-    try {
-      await _transactionService.withdrawPurchase(requestId);
-      if (!mounted) return;
-
-      setState(() {
-        _pendingPurchaseRequestId = null;
-      });
-
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Đã rút yêu cầu mua.')));
-      await _load();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = ApiError.message(e);
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-        });
-      }
     }
   }
 
@@ -710,15 +623,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                 : 'Không có',
           ),
           _specRow(
-            'Thương lượng giá',
-            listing.allowNegotiation
-                ? 'Cho phép trả giá'
-                : 'Giá cố định (không trả giá)',
-            valueColor: listing.allowNegotiation
-                ? AppColors.primary
-                : AppColors.textPrimary,
-          ),
-          _specRow(
             'Lỗi / trầy xước',
             listing.hasDefects ? 'Có lỗi' : 'Không có lỗi',
             valueColor: listing.hasDefects
@@ -1091,12 +995,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                           tone: StatusTone.neutral,
                           showDot: false,
                         ),
-                        if (!listing.allowNegotiation)
-                          const StatusBadge(
-                            label: 'Giá cố định',
-                            tone: StatusTone.neutral,
-                            showDot: false,
-                          ),
                         if (listing.hasVideoMedia)
                           const StatusBadge(
                             label: 'Có video',
@@ -1125,11 +1023,9 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      listing.allowNegotiation
-                          ? 'Giá niêm yết · Hỗ trợ mua ngay VNPay hoặc đề xuất giá'
-                          : 'Giá cố định · Người bán chỉ chấp nhận mua đúng giá niêm yết',
-                      style: const TextStyle(
+                    const Text(
+                      'Giá niêm yết · Đặt mua trực tiếp bằng VNPay hoặc COD',
+                      style: TextStyle(
                         fontSize: 11.5,
                         color: AppColors.textMuted,
                       ),
@@ -1334,8 +1230,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
 
       if (!canChatSeller && !canRequestPurchase) return null;
 
-      final hasPendingRequest = _pendingPurchaseRequestId != null;
-
       return StickyBottomBar(
         secondaryFlex: 9,
         primaryFlex: 12,
@@ -1349,25 +1243,11 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
               )
             : null,
         primary: canRequestPurchase
-            ? (hasPendingRequest
-                  ? OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.dangerText,
-                        side: const BorderSide(color: AppColors.dangerBorder),
-                      ),
-                      onPressed: _busy ? null : _withdrawPurchaseRequest,
-                      icon: const Icon(Icons.undo_outlined, size: 18),
-                      label: const Text('Rút yêu cầu'),
-                    )
-                  : FilledButton.icon(
-                      onPressed: _busy ? null : _requestPurchase,
-                      icon: const Icon(Icons.shopping_bag_outlined, size: 18),
-                      label: Text(
-                        listing.allowNegotiation
-                            ? 'Đặt mua'
-                            : 'Mua ngay đúng giá',
-                      ),
-                    ))
+            ? FilledButton.icon(
+                onPressed: _busy ? null : _requestPurchase,
+                icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                label: const Text('Đặt mua ngay'),
+              )
             : null,
       );
     }

@@ -17,6 +17,7 @@ import 'package:revo/features/notification/models/notification_models.dart';
 import 'package:revo/features/profile/models/user_profile.dart';
 import 'package:revo/features/profile/models/user_statistics.dart';
 import 'package:revo/features/report/models/report_models.dart';
+import 'package:revo/features/shipper/models/shipper_models.dart';
 import 'package:revo/features/transaction/models/transaction_models.dart';
 
 void main() {
@@ -412,15 +413,136 @@ void main() {
       expect(listing.canMarkSold, isTrue);
     });
 
-    test('AdminAction.deliveryFailed và maxLength lý do 2000', () {
-      expect(AdminAction.deliveryFailed.requiresTime, isFalse);
-      expect(AdminAction.deliveryFailed.requiresReason, isTrue);
-      expect(AdminAction.deliveryFailed.destructive, isTrue);
-      expect(AdminAction.deliveryFailed.maxLength, 2000);
+    test('AdminAction đã tách thao tác vận chuyển và ShipperAction giữ đủ 8 thao tác', () {
+      expect(AdminAction.rejectReturn.requiresReason, isTrue);
       expect(AdminAction.rejectReturn.maxLength, 2000);
       expect(AdminAction.restrictUser.maxLength, 2000);
       expect(AdminAction.releaseRestriction.maxLength, 2000);
       expect(AdminAction.hideListing.maxLength, 2000);
+      expect(AdminAction.settleCod.requiresTime, isFalse);
+
+      expect(ShipperAction.values, hasLength(8));
+      expect(ShipperAction.deliveryFailed.requiresReason, isTrue);
+      expect(ShipperAction.deliveryFailed.destructive, isTrue);
+      expect(ShipperAction.deliveryFailed.maxLength, 2000);
+      expect(ShipperAction.pickup.requiresReason, isFalse);
+      expect(ShipperAction.deliver.destructive, isFalse);
+    });
+
+    test('AuthUser, UserProfile, AdminUserItem và Shipper models hỗ trợ vai trò SHIPPER', () {
+      final shipperAuth = AuthUser.fromJson({
+        'id': 9,
+        'role': 'SHIPPER',
+        'status': 'ACTIVE',
+        'fullName': 'Shipper 01',
+        'emailVerified': true,
+        'phoneVerified': true,
+      });
+      expect(shipperAuth.isShipper, isTrue);
+      expect(shipperAuth.isAdmin, isFalse);
+
+      final shipperProfile = UserProfile.fromJson({
+        'id': 9,
+        'role': 'SHIPPER',
+        'status': 'ACTIVE',
+        'fullName': 'Shipper 01',
+        'email': 'shipper01@revo.local',
+        'phone': '0981234567',
+        'emailVerified': true,
+        'phoneVerified': true,
+        'avatarUrl': null,
+        'addressLine': null,
+        'province': null,
+        'ward': null,
+        'createdAt': '2026-12-13T07:00:00Z',
+        'updatedAt': '2026-12-13T07:00:00Z',
+      });
+      expect(shipperProfile.isShipper, isTrue);
+
+      expect(
+        shippingEventLabel('CANCEL_REQUESTED', actorType: 'SHIPPER'),
+        'Đơn vị vận chuyển chuyển đơn sang chờ hoàn',
+      );
+
+      final orderPage = ShipperOrderPage.fromJson({
+        'items': [
+          {
+            'id': 88,
+            'listingId': 12,
+            'listingTitle': 'iPhone 13',
+            'buyerId': 3,
+            'buyerName': 'Người Mua',
+            'sellerId': 2,
+            'sellerName': 'Người Bán',
+            'sellerPhone': '0901112222',
+            'pickupAddressLine': '45 Nguyễn Huệ',
+            'pickupProvince': 'Thành phố Hồ Chí Minh',
+            'pickupWard': 'Phường Bến Nghé',
+            'recipientName': 'Người Nhận',
+            'recipientPhone': '0903334444',
+            'deliveryAddressLine': '123 Lê Lợi',
+            'deliveryProvince': 'Thành phố Hồ Chí Minh',
+            'deliveryWard': 'Phường Bến Thành',
+            'shipperId': null,
+            'status': 'PENDING_PICKUP',
+            'codStatus': 'NOT_COLLECTED',
+            'paymentMethod': 'COD',
+            'transactionPrice': 5000000,
+            'shippingFee': 25000,
+            'codAmount': 5025000,
+            'hasCancellationPending': false,
+            'canPickup': true,
+            'canMarkPickupFailed': true,
+            'canDeliver': false,
+            'canMarkDeliveryFailed': false,
+            'canCompleteReturnShipping': false,
+          },
+        ],
+        'page': 0,
+        'size': 20,
+        'totalElements': 1,
+        'hasNext': false,
+      });
+      expect(orderPage.items, hasLength(1));
+      expect(orderPage.items.first.cashToCollect, 5025000);
+      expect(orderPage.items.first.pickupAddress, contains('45 Nguyễn Huệ'));
+      expect(orderPage.items.first.canPickup, isTrue);
+
+      final returnPage = ShipperReturnPage.fromJson({
+        'items': [
+          {
+            'id': 19,
+            'orderId': 88,
+            'listingId': 12,
+            'listingTitle': 'iPhone 13',
+            'buyerId': 3,
+            'buyerName': 'Người Mua',
+            'buyerPickupPhone': '0903334444',
+            'buyerPickupAddressLine': '123 Lê Lợi',
+            'buyerPickupProvince': 'Thành phố Hồ Chí Minh',
+            'buyerPickupWard': 'Phường Bến Thành',
+            'sellerId': 2,
+            'sellerName': 'Người Bán',
+            'sellerPhone': '0901112222',
+            'sellerReturnAddressLine': '45 Nguyễn Huệ',
+            'sellerReturnProvince': 'Thành phố Hồ Chí Minh',
+            'sellerReturnWard': 'Phường Bến Nghé',
+            'returnShipperId': 9,
+            'status': 'RETURNING',
+            'reason': 'Lỗi màn hình',
+            'canRecordHandover': false,
+            'canRecordHandoverFailed': false,
+            'canRecordReceipt': true,
+          },
+        ],
+        'page': 0,
+        'size': 20,
+        'totalElements': 1,
+        'hasNext': false,
+      });
+      expect(returnPage.items, hasLength(1));
+      expect(returnPage.items.first.returnShipperId, 9);
+      expect(returnPage.items.first.canRecordReceipt, isTrue);
     });
 
     test('ApiError.statusCode và lọc message rỗng', () {
@@ -1040,7 +1162,7 @@ void main() {
   });
 
   group('API V1.2 Models & Labels', () {
-    test('Listing đọc đủ 8 trường chi tiết, videoUrl và SellerReputation của B03', () {
+    test('Listing đọc đủ 7 trường chi tiết, videoUrl và SellerReputation của B03', () {
       final listing = Listing.fromJson({
         'id': 15,
         'category': {'id': 1, 'name': 'Điện tử', 'status': 'ACTIVE'},
@@ -1055,7 +1177,6 @@ void main() {
         'includedAccessories': 'Hộp đựng và cáp sạc zin',
         'hasDefects': false,
         'knownDefects': null,
-        'allowNegotiation': false,
         'province': 'Thành phố Hồ Chí Minh',
         'ward': 'Phường Bến Thành',
         'status': 'AVAILABLE',
@@ -1080,13 +1201,12 @@ void main() {
       expect(listing.includedAccessories, 'Hộp đựng và cáp sạc zin');
       expect(listing.hasDefects, isFalse);
       expect(listing.knownDefects, isNull);
-      expect(listing.allowNegotiation, isFalse);
       expect(listing.hasVideo, isTrue);
       expect(listing.seller?.sellerReputation?.completedSalesCount, 5);
       expect(listing.seller?.sellerReputation?.fulfillmentRate, 100.0);
     });
 
-    test('ListingSuggestion (B13) đọc đủ 12 trường và warnings', () {
+    test('ListingSuggestion (B13) đọc đủ 11 trường và warnings', () {
       final s = ListingSuggestion.fromJson({
         'suggestedTitle': 'Tai nghe Sony WH-1000XM5 đen',
         'suggestedCategory': {'id': 1, 'name': 'Điện tử'},
@@ -1099,7 +1219,6 @@ void main() {
         'includedAccessories': 'Hộp đựng và cáp sạc',
         'hasDefects': true,
         'knownDefects': 'Xước nhẹ nắp hộp',
-        'allowNegotiation': true,
         'warnings': ['Hạn bảo hành ước tính theo mô tả.'],
       });
 
@@ -1110,7 +1229,6 @@ void main() {
       expect(s.includedAccessories, 'Hộp đựng và cáp sạc');
       expect(s.hasDefects, isTrue);
       expect(s.knownDefects, 'Xước nhẹ nắp hộp');
-      expect(s.allowNegotiation, isTrue);
       expect(s.warnings, hasLength(1));
     });
 
@@ -1127,7 +1245,6 @@ void main() {
             'hidden': 1,
             'sold': 4,
           },
-          'pendingReceivedRequests': 2,
           'orders': {
             'total': 5,
             'processing': 1,
@@ -1143,7 +1260,6 @@ void main() {
           },
         },
         'buying': {
-          'pendingSentRequests': 1,
           'orders': {
             'total': 4,
             'processing': 1,
@@ -1162,7 +1278,7 @@ void main() {
       expect(stats.period, '30D');
       expect(stats.selling.listings.available, 4);
       expect(stats.selling.finance.settledPayoutVnd, 2890000);
-      expect(stats.buying.pendingSentRequests, 1);
+      expect(stats.buying.orders.total, 4);
       expect(stats.buying.finance.refundedAmountVnd, 1050000);
 
       final otp = PhoneOtpChallenge.fromJson({
@@ -1259,8 +1375,8 @@ void main() {
         'Quá hạn 24h phản hồi — chuyển ADMIN xử lý',
       );
       expect(
-        notificationTypeLabel('INSTANT_BUY_ORDER_CREATED'),
-        'Đơn mua ngay mới',
+        notificationTypeLabel('ORDER_CREATED'),
+        'Đơn hàng mới',
       );
       expect(
         notificationTypeLabel('RETURN_SELLER_AGREED'),

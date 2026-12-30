@@ -27,17 +27,9 @@ class AdminPage {
 }
 
 enum AdminAction {
-  pickup('Xác nhận lấy hàng', 'Mã đơn hàng'),
-  pickupFailed('Báo lấy hàng thất bại', 'Mã đơn hàng'),
-  deliver('Xác nhận giao hàng', 'Mã đơn hàng'),
-  deliveryFailed('Báo giao thất bại', 'Mã đơn hàng'),
-  completeReturnShipping('Xác nhận chuyển hoàn', 'Mã đơn hàng'),
   settleCod('Quyết toán COD thủ công', 'Mã đơn hàng'),
   approveReturn('Chấp nhận trả hàng', 'Mã yêu cầu trả hàng'),
   rejectReturn('Từ chối trả hàng', 'Mã yêu cầu trả hàng'),
-  returnHandover('Xác nhận bàn giao hàng trả', 'Mã yêu cầu trả hàng'),
-  returnHandoverFailed('Báo bàn giao hàng trả thất bại', 'Mã yêu cầu trả hàng'),
-  returnReceipt('Xác nhận nhận lại hàng', 'Mã yêu cầu trả hàng'),
   restrictUser('Hạn chế tài khoản', 'ID người dùng'),
   releaseRestriction('Gỡ hạn chế', 'Mã hạn chế'),
   hideListing('Ẩn bài đăng', 'ID bài đăng'),
@@ -48,39 +40,24 @@ enum AdminAction {
 
   const AdminAction(this.label, this.idLabel);
 
-  bool get requiresTime => switch (this) {
-    pickup ||
-    deliver ||
-    completeReturnShipping ||
-    returnHandover ||
-    returnReceipt => true,
-    _ => false,
-  };
+  bool get requiresTime => false;
 
   bool get requiresReason => switch (this) {
     rejectReturn ||
     restrictUser ||
     releaseRestriction ||
     hideListing ||
-    unhideListing ||
-    pickupFailed ||
-    deliveryFailed ||
-    returnHandoverFailed => true,
+    unhideListing => true,
     _ => false,
   };
 
   bool get destructive => switch (this) {
-    rejectReturn ||
-    restrictUser ||
-    hideListing ||
-    pickupFailed ||
-    deliveryFailed ||
-    returnHandoverFailed => true,
+    rejectReturn || restrictUser || hideListing => true,
     _ => false,
   };
 
   int? get maxLength {
-    if (requiresTime || this == settleCod) return 500;
+    if (this == settleCod) return 500;
 
     if (requiresReason || this == approveReturn) return 2000;
 
@@ -88,36 +65,17 @@ enum AdminAction {
   }
 
   String get description => switch (this) {
-    pickup => 'Xác nhận đơn vị vận chuyển đã nhận hàng từ người bán.',
-    pickupFailed =>
-      'Ghi nhận lấy hàng thất bại, tự động hủy đơn, mở lại bài bán '
-          'và hoàn tiền nếu là đơn VNPay.',
-    deliver => 'Xác nhận người mua đã nhận hàng và ghi nhận thu COD (nếu có).',
-    deliveryFailed =>
-      'Ghi nhận giao hàng thất bại và chuyển đơn sang trạng thái '
-          'chờ chuyển hoàn về người bán (xác nhận chuyển hoàn tại tab Đơn hàng).',
-    completeReturnShipping =>
-      'Xác nhận hàng đã được chuyển hoàn về người bán '
-          '(sau khi giao thất bại hoặc hủy khi đang giao).',
     settleCod =>
       'Quyết toán COD sớm cho đơn hàng đã hoàn thành mà không cần chờ đủ 72 giờ.',
     approveReturn =>
-      'Chấp nhận yêu cầu và cho phép người mua bàn giao hàng trả.',
+      'Chấp nhận yêu cầu và cho phép người mua bàn giao hàng trả cho nhân viên vận chuyển.',
     rejectReturn => 'Từ chối yêu cầu trả hàng. Cần ghi rõ lý do.',
-    returnHandover =>
-      'Xác nhận người mua đã bàn giao hàng trả cho đơn vị vận chuyển.',
-    returnHandoverFailed =>
-      'Ghi nhận bàn giao hàng trả thất bại (người mua không giao hàng trả). '
-          'Yêu cầu trả hàng sẽ kết thúc và đơn hàng tiếp tục luồng hoàn thành/quyết toán.',
-    returnReceipt =>
-      'Xác nhận người bán đã nhận lại hàng. ',
     restrictUser =>
-      'Hạn chế tài khoản và xử lý các giao dịch liên quan '
-          'theo quy tắc',
+      'Hạn chế tài khoản và xử lý các giao dịch liên quan theo quy tắc.',
     releaseRestriction => 'Gỡ hạn chế tài khoản nếu đáp ứng đủ điều kiện.',
     hideListing =>
       'Ẩn bài đăng khỏi hệ thống. Thao tác có thể ảnh hưởng '
-          'đến các yêu cầu mua và đơn hàng liên quan.',
+          'đến các đơn hàng liên quan.',
     unhideListing =>
       'Gỡ cờ ẩn vi phạm của quản trị viên đối với bài đăng. '
           'Trạng thái gốc của bài đăng được giữ nguyên.',
@@ -187,7 +145,6 @@ class AdminListingItem {
   final String itemCondition;
   final String? conditionGrade;
   final String? brand;
-  final bool allowNegotiation;
   final ProductCategory category;
   final String province;
   final String ward;
@@ -210,7 +167,6 @@ class AdminListingItem {
     required this.itemCondition,
     this.conditionGrade,
     this.brand,
-    this.allowNegotiation = true,
     required this.category,
     required this.province,
     required this.ward,
@@ -244,7 +200,6 @@ class AdminListingItem {
       itemCondition: json['itemCondition'] as String? ?? 'USED',
       conditionGrade: json['conditionGrade'] as String?,
       brand: json['brand'] as String?,
-      allowNegotiation: json['allowNegotiation'] != false,
       category: ProductCategory.fromJson(
         json['category'] as Map<String, dynamic>,
       ),
@@ -335,7 +290,6 @@ class AdminListingDetail {
   final String? includedAccessories;
   final bool hasDefects;
   final String? knownDefects;
-  final bool allowNegotiation;
   final String province;
   final String ward;
   final List<ListingImage> images;
@@ -366,7 +320,6 @@ class AdminListingDetail {
     this.includedAccessories,
     this.hasDefects = false,
     this.knownDefects,
-    this.allowNegotiation = true,
     required this.province,
     required this.ward,
     required this.images,
@@ -422,7 +375,6 @@ class AdminListingDetail {
       includedAccessories: json['includedAccessories'] as String?,
       hasDefects: json['hasDefects'] == true,
       knownDefects: json['knownDefects'] as String?,
-      allowNegotiation: json['allowNegotiation'] != false,
       province: json['province'] as String? ?? '',
       ward: json['ward'] as String? ?? '',
       images: images,
@@ -608,6 +560,14 @@ class AdminUserItem {
   bool get isRestricted => status == 'RESTRICTED';
 
   bool get isAdmin => role == 'ADMIN';
+
+  bool get isShipper => role == 'SHIPPER';
+
+  String get roleLabel => switch (role) {
+    'ADMIN' => 'Quản trị viên',
+    'SHIPPER' => 'Vận chuyển (SHIPPER)',
+    _ => 'Thành viên',
+  };
 
   String get statusLabel => switch (status) {
     'ACTIVE' => 'Hoạt động',

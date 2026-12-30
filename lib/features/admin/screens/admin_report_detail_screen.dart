@@ -168,8 +168,8 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
           : 'Bỏ qua phản ánh này?',
       message: isRestrict
           ? 'Tài khoản #$targetUserId sẽ bị hạn chế.\n\n'
-                'Cảnh báo: Hệ thống sẽ tự động kết thúc các yêu cầu mua đang chờ, '
-                'hủy các đơn chưa lấy hàng và yêu cầu chuyển hoàn đối với đơn đang vận chuyển '
+                'Cảnh báo: Hệ thống sẽ tự động hủy các đơn chưa lấy hàng '
+                'và yêu cầu chuyển hoàn đối với đơn đang vận chuyển '
                 'liên quan đến tài khoản này.'
           : 'Phản ánh #${report.id} sẽ được đánh dấu đã giải quyết với kết quả '
                 'không phát hiện vi phạm (IGNORE).',
@@ -322,7 +322,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                 ),
                 child: const Text(
                   'Hạn chế tài khoản sẽ áp dụng đồng thời các tác động giao dịch '
-                  'theo quy tắc hệ thống (kết thúc yêu cầu mua chờ, hủy đơn chưa lấy '
+                  'theo quy tắc hệ thống (hủy đơn chưa lấy '
                   'và chuyển hoàn đơn đang giao).',
                   style: TextStyle(
                     fontSize: 12.5,
@@ -517,7 +517,6 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                               MaterialPageRoute(
                                 builder: (_) => TransactionDetailScreen(
                                   id: report.orderId!,
-                                  isOrder: true,
                                 ),
                               ),
                             );

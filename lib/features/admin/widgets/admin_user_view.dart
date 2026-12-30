@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
+import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/status_filter_bottom_sheet.dart';
 import '../../transaction/models/transaction_models.dart';
 import '../models/admin_models.dart';
@@ -305,6 +306,7 @@ class AdminUserViewState extends State<AdminUserView> {
                       segments: const [
                         ButtonSegment(value: 'ALL', label: Text('Tất cả')),
                         ButtonSegment(value: 'USER', label: Text('USER')),
+                        ButtonSegment(value: 'SHIPPER', label: Text('SHIPPER')),
                         ButtonSegment(value: 'ADMIN', label: Text('ADMIN')),
                       ],
                       selected: {tempRole},
@@ -350,6 +352,214 @@ class AdminUserViewState extends State<AdminUserView> {
       ).showSnackBar(SnackBar(content: Text(result)));
     }
     await reload();
+  }
+
+  Future<void> _openCreateShipperDialog() async {
+    if (_loading) return;
+    final formKey = GlobalKey<FormState>();
+    final nameCtrl = TextEditingController();
+    final emailCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final passwordCtrl = TextEditingController();
+    bool submitting = false;
+    String? dialogError;
+
+    final created = await showDialog<AdminUserItem>(
+      context: context,
+      useRootNavigator: false,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Tạo tài khoản Shipper'),
+              content: SingleChildScrollView(
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        controller: nameCtrl,
+                        enabled: !submitting,
+                        decoration: const InputDecoration(
+                          labelText: 'Họ và tên',
+                          prefixIcon: Icon(Icons.badge_outlined, size: 19),
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Vui lòng nhập họ tên.'
+                            : null,
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: emailCtrl,
+                        enabled: !submitting,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'Email đăng nhập',
+                          prefixIcon: Icon(Icons.email_outlined, size: 19),
+                        ),
+                        validator: (v) {
+                          final value = v?.trim() ?? '';
+                          if (value.isEmpty || !value.contains('@')) {
+                            return 'Email không hợp lệ.';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: phoneCtrl,
+                        enabled: !submitting,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Số điện thoại (10 số)',
+                          hintText: '09xxxxxxxx',
+                          prefixIcon: Icon(Icons.phone_outlined, size: 19),
+                        ),
+                        validator: (v) {
+                          final value = v?.trim() ?? '';
+                          if (!RegExp(r'^(?:0[0-9]{9}|\+84[0-9]{9})$')
+                              .hasMatch(value)) {
+                            return 'Số điện thoại không hợp lệ.';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        controller: passwordCtrl,
+                        enabled: !submitting,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Mật khẩu (>= 8 ký tự)',
+                          prefixIcon: Icon(Icons.lock_outline, size: 19),
+                        ),
+                        validator: (v) => (v == null || v.length < 8)
+                            ? 'Mật khẩu phải từ 8 ký tự trở lên.'
+                            : null,
+                      ),
+                      if (dialogError != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          dialogError!,
+                          style: const TextStyle(
+                            color: AppColors.dangerText,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: submitting
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: const Text('Hủy'),
+                ),
+                FilledButton(
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          if (!formKey.currentState!.validate()) return;
+                          setDialogState(() {
+                            submitting = true;
+                            dialogError = null;
+                          });
+                          try {
+                            final item = await _service.createShipper(
+                              fullName: nameCtrl.text,
+                              email: emailCtrl.text,
+                              phone: phoneCtrl.text,
+                              password: passwordCtrl.text,
+                            );
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext, item);
+                            }
+                          } catch (e) {
+                            setDialogState(() {
+                              submitting = false;
+                              dialogError = ApiError.message(e);
+                            });
+                          }
+                        },
+                  child: Text(submitting ? 'Đang tạo...' : 'Tạo Shipper'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    nameCtrl.dispose();
+    emailCtrl.dispose();
+    phoneCtrl.dispose();
+    passwordCtrl.dispose();
+
+    if (created != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Đã tạo tài khoản Shipper ${created.fullName} (#${created.id}).'),
+        ),
+      );
+      await reload();
+    }
+  }
+
+  Future<void> _toggleShipperStatus(AdminUserItem shipper) async {
+    if (_loading) return;
+    final locking = !shipper.isRestricted;
+    final nextStatus = locking ? 'RESTRICTED' : 'ACTIVE';
+
+    final confirmed = await showConfirmDialog(
+      context,
+      title: locking ? 'Khóa tài khoản Shipper?' : 'Mở khóa tài khoản Shipper?',
+      message: locking
+          ? 'Khóa tài khoản ${shipper.fullName} (#${shipper.id}) và thu hồi toàn bộ phiên đăng nhập. '
+                'Hệ thống sẽ từ chối nếu shipper đang giữ đơn đang giao hoặc đơn trả đang chuyển hoàn.'
+          : 'Kích hoạt lại tài khoản vận chuyển ${shipper.fullName} (#${shipper.id}).',
+      cancelText: 'Hủy',
+      confirmText: locking ? 'Khóa tài khoản' : 'Mở khóa',
+      destructive: locking,
+    );
+
+    if (!confirmed || !mounted) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      await _service.updateShipperStatus(shipper.id, nextStatus);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            locking
+                ? 'Đã khóa tài khoản Shipper #${shipper.id}.'
+                : 'Đã mở khóa tài khoản Shipper #${shipper.id}.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(ApiError.message(e))));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+        await reload();
+      }
+    }
   }
 
   String _dropdownLabel() {
@@ -502,14 +712,33 @@ class AdminUserViewState extends State<AdminUserView> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Text(
-            '$_total người dùng',
-            style: AppTheme.tabularStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
-            ),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$_total người dùng',
+                  style: AppTheme.tabularStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  textStyle: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onPressed: _loading ? null : _openCreateShipperDialog,
+                icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                label: const Text('+ Tạo Shipper'),
+              ),
+            ],
           ),
         ),
       ],
@@ -600,16 +829,18 @@ class AdminUserViewState extends State<AdminUserView> {
             if (user.phone != null && user.phone!.isNotEmpty)
               _kv('Số điện thoại', user.phone!, tabular: true),
             if (locationText.isNotEmpty) _kv('Khu vực', locationText),
-            _kv(
-              'Tin đăng',
-              '${mod.totalListingsCount} tổng · ${mod.activeListingsCount} mở bán · ${mod.adminHiddenListingsCount} ẩn',
-              tabular: true,
-            ),
-            _kv(
-              'Báo cáo & Hạn chế',
-              '${mod.totalReportsAgainstCount} báo cáo · ${mod.totalRestrictionsCount} lần hạn chế',
-              tabular: true,
-            ),
+            if (!user.isShipper && !user.isAdmin) ...[
+              _kv(
+                'Tin đăng',
+                '${mod.totalListingsCount} tổng · ${mod.activeListingsCount} mở bán · ${mod.adminHiddenListingsCount} ẩn',
+                tabular: true,
+              ),
+              _kv(
+                'Báo cáo & Hạn chế',
+                '${mod.totalReportsAgainstCount} báo cáo · ${mod.totalRestrictionsCount} lần hạn chế',
+                tabular: true,
+              ),
+            ],
             _kv(
               'Ngày tham gia',
               formatTransactionDate(user.createdAt),
@@ -646,6 +877,31 @@ class AdminUserViewState extends State<AdminUserView> {
                     ),
                   ],
                 ),
+              ),
+            ],
+            if (user.isShipper) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 40,
+                child: user.isRestricted
+                    ? FilledButton.icon(
+                        onPressed: _loading
+                            ? null
+                            : () => _toggleShipperStatus(user),
+                        icon: const Icon(Icons.lock_open_outlined, size: 17),
+                        label: const Text('Mở khóa tài khoản Shipper'),
+                      )
+                    : OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.dangerText,
+                          side: const BorderSide(color: AppColors.dangerBorder),
+                        ),
+                        onPressed: _loading
+                            ? null
+                            : () => _toggleShipperStatus(user),
+                        icon: const Icon(Icons.block_outlined, size: 17),
+                        label: const Text('Khóa tài khoản Shipper'),
+                      ),
               ),
             ],
             if (user.canRestrict ||

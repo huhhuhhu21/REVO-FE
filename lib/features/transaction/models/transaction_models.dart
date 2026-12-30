@@ -207,6 +207,7 @@ String shippingEventLabel(
     final actor = actorType?.trim().toUpperCase();
     final role = roleInOrder?.trim().toUpperCase();
     return switch (actor) {
+      'SHIPPER' => 'Đơn vị vận chuyển chuyển đơn sang chờ hoàn',
       'ADMIN' => 'Chuyển đơn sang chờ chuyển hoàn',
       'SYSTEM' => 'Hệ thống chuyển đơn sang chờ chuyển hoàn',
       'BUYER' =>

@@ -12,62 +12,14 @@ class TransactionService {
   }
 
   // =========================
-  // YÊU CẦU MUA
-  // =========================
-
-  Future<TransactionRecord> createPurchaseRequest(
-    Map<String, dynamic> data,
-  ) async {
-    final response = await _dio.post('/purchase-requests', data: data);
-
-    return _record(response.data);
-  }
-
-  Future<TransactionPage> getPurchaseRequests({
-    required bool received,
-    String status = 'ALL',
-    int page = 0,
-    int size = 20,
-  }) async {
-    final path = received
-        ? '/purchase-requests/received'
-        : '/purchase-requests/sent';
-
-    final response = await _dio.get(
-      path,
-      queryParameters: {'status': status, 'page': page, 'size': size},
-    );
-
-    return TransactionPage.fromJson(response.data as Map<String, dynamic>);
-  }
-
-  Future<TransactionRecord> getPurchaseDetail(int id) async {
-    final response = await _dio.get('/purchase-requests/$id');
-
-    return _record(response.data);
-  }
-
-  Future<int> acceptPurchase(int id) async {
-    final response = await _dio.post('/purchase-requests/$id/accept');
-
-    final data = response.data as Map<String, dynamic>;
-
-    final order = data['order'] as Map<String, dynamic>;
-
-    return (order['id'] as num).toInt();
-  }
-
-  Future<void> rejectPurchase(int id) async {
-    await _dio.post('/purchase-requests/$id/reject');
-  }
-
-  Future<void> withdrawPurchase(int id) async {
-    await _dio.post('/purchase-requests/$id/withdraw');
-  }
-
-  // =========================
   // ĐƠN HÀNG & THANH TOÁN
   // =========================
+
+  Future<TransactionRecord> createOrder(Map<String, dynamic> data) async {
+    final response = await _dio.post('/orders', data: data);
+
+    return _record(response.data);
+  }
 
   Future<TransactionPage> getOrders({
     String role = 'ALL',

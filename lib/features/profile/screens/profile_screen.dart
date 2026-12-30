@@ -63,7 +63,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       UserReputation? reputation = profile.reputation;
       String? reputationError;
 
-      if (!profile.isAdmin && reputation == null) {
+      final isStaff = profile.isAdmin || profile.isShipper;
+
+      if (!isStaff && reputation == null) {
         try {
           reputation = await _service.getUserReputation(profile.id);
         } catch (e) {
@@ -80,8 +82,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       setState(() {
         _profile = profile;
-        _reputation = profile.isAdmin ? null : reputation;
-        _reputationError = profile.isAdmin ? null : reputationError;
+        _reputation = isStaff ? null : reputation;
+        _reputationError = isStaff ? null : reputationError;
       });
     } catch (e) {
       if (!mounted) return;
@@ -269,6 +271,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Text(
                   profile.isAdmin
                       ? 'Quản trị viên Revo'
+                      : profile.isShipper
+                      ? 'Nhân viên vận chuyển Revo'
                       : 'Thành viên Revo · TP.HCM',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.88),
@@ -464,7 +468,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget? _buildReputationSection(UserProfile profile) {
-    if (profile.isAdmin) return null;
+    if (profile.isAdmin || profile.isShipper) return null;
 
     final reputation = _reputation;
     if (reputation == null &&
@@ -560,6 +564,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
 
           if (!profile.isAdmin &&
+              !profile.isShipper &&
               !profile.phoneVerified &&
               !profile.isRestricted)
             Padding(
@@ -647,7 +652,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   value: profile.phone ?? 'Chưa cập nhật',
                   tabular: profile.phone != null,
                   muted: profile.phone == null,
-                  trailing: !profile.isAdmin
+                  trailing: !profile.isAdmin && !profile.isShipper
                       ? StatusBadge(
                           label: profile.phoneVerified
                               ? 'Đã xác minh'
@@ -684,7 +689,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ? null
                         : () => _openEditProfile(profile),
                   ),
-                  if (!profile.isAdmin) ...[
+                  if (!profile.isAdmin && !profile.isShipper) ...[
                     const Divider(height: 1),
                     _actionRow(
                       icon: Icons.sms_outlined,
@@ -698,7 +703,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ],
                   const Divider(height: 1),
                 ],
-                if (!profile.isAdmin) ...[
+                if (!profile.isAdmin && !profile.isShipper) ...[
                   _actionRow(
                     icon: Icons.bar_chart_outlined,
                     label: 'Thống kê cá nhân',

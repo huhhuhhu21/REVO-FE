@@ -227,7 +227,6 @@ class Listing {
   final String? includedAccessories;
   final bool hasDefects;
   final String? knownDefects;
-  final bool allowNegotiation;
   final ProductCategory category;
   final String province;
   final String ward;
@@ -241,7 +240,6 @@ class Listing {
   final String? createdAt;
   final String? updatedAt;
 
-  final int? myPendingPurchaseRequestId;
   final bool isAdminHidden;
   final bool canEdit;
   final bool canHide;
@@ -263,7 +261,6 @@ class Listing {
     this.includedAccessories,
     this.hasDefects = false,
     this.knownDefects,
-    this.allowNegotiation = true,
     required this.category,
     required this.province,
     required this.ward,
@@ -276,7 +273,6 @@ class Listing {
     this.hasVideo = false,
     this.createdAt,
     this.updatedAt,
-    this.myPendingPurchaseRequestId,
     this.isAdminHidden = false,
     this.canEdit = false,
     this.canHide = false,
@@ -342,7 +338,6 @@ class Listing {
       includedAccessories: json['includedAccessories'] as String?,
       hasDefects: json['hasDefects'] == true,
       knownDefects: json['knownDefects'] as String?,
-      allowNegotiation: json['allowNegotiation'] != false,
       category: ProductCategory.fromJson(
         json['category'] as Map<String, dynamic>,
       ),
@@ -361,9 +356,6 @@ class Listing {
           (videoUrl != null && videoUrl.trim().isNotEmpty),
       createdAt: json['createdAt'] as String?,
       updatedAt: json['updatedAt'] as String?,
-      myPendingPurchaseRequestId:
-          (json['myPendingPurchaseRequestId'] as num?)?.toInt() ??
-          (json['pendingPurchaseRequestId'] as num?)?.toInt(),
       isAdminHidden: json['isAdminHidden'] == true,
       canEdit: json['canEdit'] == true,
       canHide: json['canHide'] == true,
@@ -435,7 +427,6 @@ class ListingSuggestion {
   final String? includedAccessories;
   final bool? hasDefects;
   final String? knownDefects;
-  final bool? allowNegotiation;
   final List<String> warnings;
 
   const ListingSuggestion({
@@ -450,7 +441,6 @@ class ListingSuggestion {
     this.includedAccessories,
     this.hasDefects,
     this.knownDefects,
-    this.allowNegotiation,
     this.warnings = const [],
   });
 
@@ -471,7 +461,6 @@ class ListingSuggestion {
       includedAccessories: json['includedAccessories'] as String?,
       hasDefects: json['hasDefects'] as bool?,
       knownDefects: json['knownDefects'] as String?,
-      allowNegotiation: json['allowNegotiation'] as bool?,
       warnings: List<String>.from(json['warnings'] as List? ?? []),
     );
   }

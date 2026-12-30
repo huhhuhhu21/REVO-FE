@@ -438,6 +438,34 @@ void main() {
       expect(find.text('Chỉ số uy tín của bạn'), findsNothing);
     });
 
+    testWidgets('Ẩn khối chỉ số uy tín và hiển thị vai trò Nhân viên vận chuyển cho SHIPPER', (
+      WidgetTester tester,
+    ) async {
+      bool reputationFetched = false;
+      final service = _FakeProfileService(
+        profile: _sampleProfile(role: 'SHIPPER'),
+        onGetReputation: (_) async {
+          reputationFetched = true;
+          return null;
+        },
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => AuthProvider(),
+          child: MaterialApp(
+            home: ProfileScreen(onChangePassword: () {}, service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(reputationFetched, isFalse);
+      expect(find.text('Chỉ số uy tín của bạn'), findsNothing);
+      expect(find.text('Nhân viên vận chuyển Revo'), findsOneWidget);
+      expect(find.text('Thống kê cá nhân'), findsNothing);
+    });
+
     testWidgets('Vẫn hiển thị hồ sơ và nút Thử lại khi lỗi tải chỉ số uy tín', (
       WidgetTester tester,
     ) async {

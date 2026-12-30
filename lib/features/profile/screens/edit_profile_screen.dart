@@ -406,7 +406,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ),
                           ),
                         ),
-                        if (!_currentProfile.isAdmin && !_isRestricted) ...[
+                        if (!_currentProfile.isAdmin &&
+                            !_currentProfile.isShipper &&
+                            !_isRestricted) ...[
                           const SizedBox(height: 8),
                           OutlinedButton.icon(
                             onPressed: _isSaving ? null : _openPhoneOtp,
@@ -431,7 +433,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         const Text(
-                          'Thông tin này được sử dụng khi bạn gửi yêu cầu mua sản phẩm.',
+                          'Thông tin này được sử dụng khi bạn đặt mua sản phẩm.',
                           style: TextStyle(
                             fontSize: 12.5,
                             color: AppColors.textSecondary,

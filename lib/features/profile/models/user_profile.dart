@@ -37,6 +37,8 @@ class UserProfile {
 
   bool get isAdmin => role == 'ADMIN';
 
+  bool get isShipper => role == 'SHIPPER';
+
   bool get isRestricted => status == 'RESTRICTED';
 
   bool get hasPhone => phone != null && phone!.trim().isNotEmpty;
