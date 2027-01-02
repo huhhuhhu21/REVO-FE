@@ -363,12 +363,12 @@ class _UserStatisticsScreenState extends State<UserStatisticsScreen> {
           subtitle: 'Theo kỳ đã chọn · Không bao gồm phí giao hàng',
           subMetrics: [
             (
-              'Chờ quyết toán (đang giữ)',
+              'Chờ quyết toán',
               formatPrice(s.finance.pendingPayoutVnd),
               const Color(0xFFFFE5B4),
             ),
             (
-              'Tổng giá trị đơn hoàn thành (GMV)',
+              'Tổng giá trị đơn hoàn thành',
               formatPrice(s.finance.completedGmvVnd),
               Colors.white,
             ),
@@ -425,12 +425,17 @@ class _UserStatisticsScreenState extends State<UserStatisticsScreen> {
           subtitle: 'Bao gồm giá sản phẩm và phí giao hàng trong kỳ',
           subMetrics: [
             (
-              'Đang được giữ / chờ hoàn tất',
+              'Đang chờ hoàn tất',
               formatPrice(b.finance.heldAmountVnd),
               const Color(0xFFFFE5B4),
             ),
             (
-              'Đã hoàn tiền (hủy / trả hàng)',
+              'Đang chờ hoàn tiền',
+              formatPrice(b.finance.refundPendingAmountVnd),
+              const Color(0xFFFFD6A5),
+            ),
+            (
+              'Đã hoàn tiền',
               formatPrice(b.finance.refundedAmountVnd),
               Colors.white,
             ),

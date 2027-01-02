@@ -3,10 +3,15 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/network/api_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/video_media_widgets.dart';
+import '../../bank/models/bank_models.dart';
+import '../../bank/screens/bank_account_screen.dart';
+import '../../profile/models/user_profile.dart';
+import '../../profile/services/profile_service.dart';
 import '../services/transaction_service.dart';
 
 class ReturnFormScreen extends StatefulWidget {
@@ -23,6 +28,7 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
 
   final _service = TransactionService();
   final _videoService = VideoMediaService();
+  final _profileService = ProfileService();
   final _picker = ImagePicker();
   final _formKey = GlobalKey<FormState>();
   final _reason = TextEditingController();
@@ -31,8 +37,46 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
   SelectedVideoData? _video;
 
   bool _busy = false;
+  bool _checkedBank = false;
+  bool _hasBankAccount = true;
+  BankAccountInfo? _bankAccount;
   String? _error;
   String _progress = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _checkBankAccount();
+  }
+
+  Future<void> _checkBankAccount() async {
+    try {
+      final profile = await _profileService.getMyProfile();
+      if (!mounted) return;
+      setState(() {
+        _checkedBank = true;
+        _hasBankAccount = profile.hasBankAccount;
+        _bankAccount = profile.bankAccount;
+      });
+    } catch (_) {
+      // Nếu không kiểm tra trước được, backend sẽ kiểm tra ở bước submit.
+    }
+  }
+
+  Future<void> _openBankAccount() async {
+    final updated = await Navigator.of(context).push<UserProfile>(
+      MaterialPageRoute(
+        builder: (_) => BankAccountScreen(initialBankAccount: _bankAccount),
+      ),
+    );
+    if (updated == null || !mounted) return;
+    setState(() {
+      _checkedBank = true;
+      _hasBankAccount = updated.hasBankAccount;
+      _bankAccount = updated.bankAccount;
+      _error = null;
+    });
+  }
 
   @override
   void dispose() {
@@ -161,7 +205,12 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
+      final code = ApiError.code(e);
       setState(() {
+        if (code == 'BANK_ACCOUNT_REQUIRED') {
+          _checkedBank = true;
+          _hasBankAccount = false;
+        }
         _error = VideoMediaService.friendlyErrorMessage(e);
       });
     } finally {
@@ -271,6 +320,62 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_checkedBank && !_hasBankAccount) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: 12),
+                      decoration: BoxDecoration(
+                        color: AppColors.warningBg,
+                        borderRadius: AppRadius.innerBorder,
+                        border: Border.all(color: AppColors.warningBorder),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.account_balance_outlined,
+                                size: 18,
+                                color: AppColors.warningText,
+                              ),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Vui lòng thêm tài khoản ngân hàng trước khi gửi yêu cầu trả hàng để nhận hoàn tiền.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.warningText,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: FilledButton.icon(
+                              onPressed: _busy ? null : _openBankAccount,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 38),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.credit_card_outlined,
+                                size: 17,
+                              ),
+                              label: const Text('Cập nhật ngân hàng ngay'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -289,7 +394,7 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Bắt buộc đính kèm ít nhất 1 ảnh hoặc 1 video ngắn . Sau khi gửi, người bán có 24 giờ đồng ý hoặc phản biện trước khi quản trị viên xét duyệt.',
+                            'Đính kèm ít nhất 1 ảnh hoặc 1 video bằng chứng. Người bán có 24 giờ để phản hồi trước khi bộ phận hỗ trợ xem xét.',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: AppColors.infoText,
@@ -371,10 +476,10 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
                   const SizedBox(height: 12),
 
                   RevoSectionCard(
-                    title: 'Video bằng chứng)',
+                    title: 'Video bằng chứng',
                     icon: Icons.videocam_outlined,
                     trailing: const Text(
-                      'Tối đa 30s và 30 MB',
+                      'Tối đa 30s · 30 MB',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -387,7 +492,7 @@ class _ReturnFormScreenState extends State<ReturnFormScreen> {
                       enabled: !_busy,
                       emptyLabel: 'Chọn video bằng chứng',
                       helperText:
-                          'Ưu tiên gửi video, sẽ giúp admin giải quyết tranh chấp dễ dàng hơn',
+                          'Nên đính kèm video mở hàng để yêu cầu được xử lý nhanh hơn.',
                       onChanged: (video) {
                         setState(() {
                           _video = video;

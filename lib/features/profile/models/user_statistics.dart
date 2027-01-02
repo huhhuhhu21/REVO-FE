@@ -81,11 +81,13 @@ class SellingFinanceStats {
 class BuyingFinanceStats {
   final int completedSpentVnd;
   final int heldAmountVnd;
+  final int refundPendingAmountVnd;
   final int refundedAmountVnd;
 
   const BuyingFinanceStats({
     required this.completedSpentVnd,
     required this.heldAmountVnd,
+    this.refundPendingAmountVnd = 0,
     required this.refundedAmountVnd,
   });
 
@@ -93,6 +95,7 @@ class BuyingFinanceStats {
     return BuyingFinanceStats(
       completedSpentVnd: _asInt(json['completedSpentVnd']),
       heldAmountVnd: _asInt(json['heldAmountVnd']),
+      refundPendingAmountVnd: _asInt(json['refundPendingAmountVnd']),
       refundedAmountVnd: _asInt(json['refundedAmountVnd']),
     );
   }

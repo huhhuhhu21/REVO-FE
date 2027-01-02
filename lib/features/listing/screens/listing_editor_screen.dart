@@ -12,6 +12,7 @@ import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/video_media_widgets.dart';
+import '../../bank/screens/bank_account_screen.dart';
 import '../../location/models/location_models.dart';
 import '../../location/services/location_service.dart';
 import '../../location/widgets/ward_picker_field.dart';
@@ -88,6 +89,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
   bool _ready = false;
   bool _saveUncertain = false;
   bool _confirmingExit = false;
+  bool _needsBankAccount = false;
 
   String? _error;
   String? _aiError;
@@ -151,6 +153,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       _loading = true;
       _error = null;
       _ready = false;
+      _needsBankAccount = false;
     });
 
     try {
@@ -182,8 +185,16 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
       if (!profile.phoneVerified || !profile.hasPhone) {
         setState(() {
+          _error = 'Vui lòng xác minh số điện thoại trước khi đăng bán.';
+        });
+        return;
+      }
+
+      if (!_isEditing && !profile.hasBankAccount) {
+        setState(() {
+          _needsBankAccount = true;
           _error =
-              'Vui lòng xác minh số điện thoại trước khi đăng bán.';
+              'Vui lòng cập nhật tài khoản ngân hàng trước khi đăng bán để nhận tiền quyết toán.';
         });
         return;
       }
@@ -887,6 +898,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
       if (!mounted) return;
 
       final status = e is DioException ? e.response?.statusCode : null;
+      final code = ApiError.code(e);
 
       final definitiveClientError =
           status != null && status >= 400 && status < 500 && status != 408;
@@ -895,6 +907,10 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
 
       setState(() {
         _saveUncertain = uncertain;
+        if (code == 'BANK_ACCOUNT_REQUIRED') {
+          _needsBankAccount = true;
+          _ready = false;
+        }
 
         _error = uncertain
             ? 'Chưa xác định được kết quả lưu bài. '
@@ -1330,9 +1346,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                             decoration: BoxDecoration(
                               color: AppColors.dangerBg,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppColors.dangerBorder,
-                              ),
+                              border: Border.all(color: AppColors.dangerBorder),
                             ),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1474,7 +1488,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                   ),
                   const SizedBox(height: 14),
                   _field(
-                    label: 'Thương hiệu (tùy chọn)',
+                    label: 'Thương hiệu',
                     hint: 'VD: Apple, Sony, Dell...',
                     controller: _brand,
                     maxLength: 80,
@@ -1617,7 +1631,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                   ),
                   if (_warrantyType != 'NONE') ...[
                     const SizedBox(height: 14),
-                    _fieldLabel('Bảo hành đến ngày (tùy chọn)'),
+                    _fieldLabel('Bảo hành đến ngày'),
                     InkWell(
                       onTap: disabled ? null : _pickWarrantyDate,
                       borderRadius: AppRadius.inputBorder,
@@ -1658,8 +1672,8 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                     child: Divider(height: 1),
                   ),
                   _field(
-                    label: 'Phụ kiện đi kèm (tùy chọn)',
-                    hint: 'VD: Củ sạc, cáp, hộp... (để trống nếu không có)',
+                    label: 'Phụ kiện đi kèm',
+                    hint: 'VD: Củ sạc, cáp, hộp...',
                     controller: _includedAccessories,
                     maxLength: 500,
                     requiredField: false,
@@ -1753,7 +1767,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _fieldLabel('Phường / Xã (TP.HCM)'),
+                  _fieldLabel('Phường / Xã'),
                   WardPickerField(
                     value: _selectedWard,
                     wards: _wards.isEmpty ? null : _wards,
@@ -1777,7 +1791,7 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                   ),
                   const SizedBox(height: 14),
                   _field(
-                    label: 'Địa chỉ chi tiết (số nhà, tên đường)',
+                    label: 'Số nhà, tên đường',
                     hint: 'VD: 123 Nguyễn Huệ, tòa nhà A',
                     controller: _pickupAddressLine,
                     maxLength: 255,
@@ -1901,6 +1915,28 @@ class _ListingEditorScreenState extends State<ListingEditorScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
+                          if (_needsBankAccount) ...[
+                            FilledButton.icon(
+                              onPressed: () async {
+                                final updated = await Navigator.of(context)
+                                    .push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const BankAccountScreen(),
+                                      ),
+                                    );
+                                if (updated != null && mounted) {
+                                  _initialize();
+                                }
+                              },
+                              icon: const Icon(
+                                Icons.account_balance_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Cập nhật ngân hàng ngay'),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
                           OutlinedButton(
                             onPressed: _initialize,
                             child: const Text('Kiểm tra lại'),

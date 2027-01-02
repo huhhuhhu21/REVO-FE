@@ -371,7 +371,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Kết quả xử lý từ ADMIN',
+                      'Kết quả xử lý',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,

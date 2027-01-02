@@ -181,11 +181,11 @@ class _ShipperActionScreenState extends State<ShipperActionScreen> {
                       maxLength: _action.maxLength,
                       decoration: InputDecoration(
                         labelText: _action.requiresReason
-                            ? 'Lý do (bắt buộc)'
-                            : 'Ghi chú (không bắt buộc)',
+                            ? 'Lý do thất bại *'
+                            : 'Ghi chú',
                         hintText: _action.requiresReason
-                            ? 'VD: Gọi 3 lần không nghe máy / Khách hẹn lại nhưng không nhận'
-                            : 'VD: Đã giao tận tay khách',
+                            ? 'Nhập lý do không thể thực hiện giao nhận'
+                            : 'Nhập ghi chú nếu có',
                         alignLabelWithHint: true,
                       ),
                       validator: (value) {

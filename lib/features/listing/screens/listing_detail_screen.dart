@@ -13,6 +13,7 @@ import '../../../shared/widgets/reputation_widgets.dart';
 import '../../../shared/widgets/video_media_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../auth/screens/login_screen.dart';
+import '../../bank/screens/bank_account_screen.dart';
 import '../../chat/screens/chat_room_screen.dart';
 import '../../transaction/screens/purchase_form_screen.dart';
 import '../../transaction/screens/transaction_detail_screen.dart';
@@ -239,7 +240,8 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     };
 
     final message = switch (action) {
-      'hide' => 'Bạn có chắc chắn muốn ẩn bài đăng này khỏi trang công khai không?',
+      'hide' =>
+        'Bạn có chắc chắn muốn ẩn bài đăng này khỏi trang công khai không?',
       'restore' => 'Bạn có chắc chắn muốn mở bán lại bài đăng này không?',
       'delete' =>
         'Bạn có chắc chắn muốn xóa bài đăng này không? Thao tác này không thể hoàn tác.',
@@ -294,9 +296,29 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
     } catch (e) {
       if (!mounted) return;
 
+      final code = ApiError.code(e);
       setState(() {
         _error = ApiError.message(e);
       });
+
+      if (code == 'BANK_ACCOUNT_REQUIRED') {
+        final openBank = await showConfirmDialog(
+          context,
+          title: 'Cần cập nhật tài khoản ngân hàng',
+          message:
+              'Bạn cần cập nhật tài khoản ngân hàng để mở bán lại sản phẩm và nhận tiền quyết toán.',
+          cancelText: 'Để sau',
+          confirmText: 'Cập nhật ngay',
+        );
+        if (openBank && mounted) {
+          await Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const BankAccountScreen()));
+          if (mounted) {
+            await _load();
+          }
+        }
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -1068,7 +1090,7 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Địa chỉ lấy hàng: ${listing.pickupAddressLine!.trim()} (chỉ hiển thị với bạn)',
+                              'Địa chỉ lấy hàng: ${listing.pickupAddressLine!.trim()}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: AppColors.textMuted,

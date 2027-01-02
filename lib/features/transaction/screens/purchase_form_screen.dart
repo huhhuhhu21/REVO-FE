@@ -8,11 +8,14 @@ import '../../../core/widgets/revo_section_card.dart';
 import '../../../core/widgets/status_badge.dart';
 import '../../../core/widgets/sticky_bottom_bar.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
+import '../../bank/models/bank_models.dart';
+import '../../bank/screens/bank_account_screen.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../location/models/location_models.dart';
 import '../../location/services/location_service.dart';
 import '../../location/widgets/ward_picker_field.dart';
+import '../../profile/models/user_profile.dart';
 import '../../profile/services/profile_service.dart';
 import '../models/transaction_models.dart';
 import '../services/transaction_service.dart';
@@ -53,6 +56,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool _busy = false;
   bool _ready = false;
   bool _uncertain = false;
+  bool _hasBankAccount = false;
+  BankAccountInfo? _bankAccount;
 
   String? _error;
 
@@ -196,6 +201,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         _phone.text = profile.phone ?? '';
         _selectedWard = matchedWard;
         _address.text = profile.addressLine ?? '';
+        _hasBankAccount = profile.hasBankAccount;
+        _bankAccount = profile.bankAccount;
         _ready = true;
       });
 
@@ -217,8 +224,30 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     }
   }
 
+  Future<void> _openBankAccount() async {
+    final updated = await Navigator.of(context).push<UserProfile>(
+      MaterialPageRoute(
+        builder: (_) => BankAccountScreen(initialBankAccount: _bankAccount),
+      ),
+    );
+    if (updated == null || !mounted) return;
+    setState(() {
+      _hasBankAccount = updated.hasBankAccount;
+      _bankAccount = updated.bankAccount;
+      _error = null;
+    });
+  }
+
   Future<void> _submit() async {
     if (_busy || _uncertain) return;
+
+    if (_isOnline && !_hasBankAccount) {
+      setState(() {
+        _error =
+            'Đơn thanh toán trước qua VNPay yêu cầu tài khoản ngân hàng để hoàn tiền nếu đơn hủy/trả hàng.';
+      });
+      return;
+    }
 
     if (!_formKey.currentState!.validate()) {
       return;
@@ -235,9 +264,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       if (totalAmount != null) 'Tổng thanh toán: ${formatPrice(totalAmount)}',
       'Phương thức: ${paymentMethodLabel(_paymentMethod)}',
       if (_isOnline)
-        '\nBạn có chắc chắn muốn đặt đơn và thanh toán qua VNPay trong 15 phút không?'
+        '\nVui lòng hoàn tất thanh toán VNPay trong 15 phút sau khi đặt đơn.'
       else
-        '\nBạn có chắc chắn muốn đặt đơn thanh toán khi nhận hàng (COD) không?',
+        '\nThanh toán trực tiếp khi nhận hàng.',
     ];
 
     final confirmed = await showConfirmDialog(
@@ -277,6 +306,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
       setState(() {
         _uncertain = code == null;
+        if (code == 'BANK_ACCOUNT_REQUIRED') {
+          _hasBankAccount = false;
+        }
 
         _error = _uncertain
             ? 'Chưa xác định được kết quả đặt đơn. '
@@ -447,8 +479,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         border: AppColors.neutralBorder,
         fg: AppColors.neutralText,
         icon: Icons.local_shipping_outlined,
-        text:
-            'Đặt đơn COD đúng giá niêm yết: tạo đơn ngay ở trạng thái Chờ lấy hàng và thanh toán khi nhận.',
+        text: 'Thanh toán trực tiếp bằng tiền mặt khi nhận hàng.',
       );
     } else {
       cfg = (
@@ -456,8 +487,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         border: AppColors.successBorder,
         fg: AppColors.primary,
         icon: Icons.bolt,
-        text:
-            'Đặt đơn VNPay đúng giá niêm yết: tạo đơn ngay, hoàn tất thanh toán qua VNPay trong 15 phút.',
+        text: 'Hoàn tất thanh toán qua VNPay trong 15 phút sau khi đặt đơn.',
       );
     }
 
@@ -506,10 +536,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ReceiptRow(
-            label: 'Giá sản phẩm',
-            value: formatPrice(_listedPrice),
-          ),
+          ReceiptRow(label: 'Giá sản phẩm', value: formatPrice(_listedPrice)),
           if (_selectedWard == null || _selectedWard!.isEmpty)
             const ReceiptRow(
               label: 'Phí giao hàng',
@@ -686,6 +713,65 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   ),
                   const SizedBox(height: 10),
                   _flowBanner(),
+                  if (_isOnline && !_hasBankAccount) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(
+                        color: AppColors.warningBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.warningBorder),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.account_balance_outlined,
+                                size: 17,
+                                color: AppColors.warningText,
+                              ),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Vui lòng thêm tài khoản ngân hàng để nhận hoàn tiền nếu đơn thanh toán VNPay phát sinh hủy hoặc trả hàng.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.warningText,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: OutlinedButton.icon(
+                              onPressed: disabled ? null : _openBankAccount,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.warningText,
+                                side: const BorderSide(
+                                  color: AppColors.warningBorder,
+                                ),
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.credit_card_outlined,
+                                size: 16,
+                              ),
+                              label: const Text('Cập nhật tài khoản ngân hàng'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -705,14 +791,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _fieldLabel('Phường / Xã nhận hàng (TP.HCM)'),
+                  _fieldLabel('Phường / Xã nhận hàng'),
                   WardPickerField(
                     value: _selectedWard,
                     wards: _wards.isEmpty ? null : _wards,
                     fromWard: listing.ward,
                     currentQuote: _shippingQuote,
                     label: 'Phường / Xã',
-                    hintText: 'Chọn phường / xã nhận hàng (TP.HCM)',
+                    hintText: 'Chọn phường / xã nhận hàng',
                     enabled: !disabled,
                     onChanged: (ward) {
                       setState(() {
@@ -757,8 +843,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     },
                   ),
                   _field(
-                    label: 'Ghi chú (không bắt buộc)',
-                    hint: 'Lời nhắn cho người bán hoặc giao nhận...',
+                    label: 'Ghi chú',
+                    hint: 'Lời nhắn cho người bán hoặc giao nhận',
                     controller: _note,
                     maxLength: 2000,
                     maxLines: 3,

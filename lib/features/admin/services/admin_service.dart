@@ -1,4 +1,8 @@
+import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
+
 import '../../../core/network/api_client.dart';
+import '../../bank/models/bank_models.dart';
 import '../models/admin_models.dart';
 import '../models/admin_statistics.dart';
 
@@ -230,12 +234,101 @@ class AdminService {
     return AdminUserItem.fromJson(response.data as Map<String, dynamic>);
   }
 
-  /// D06b: Quyết toán COD thủ công cho đơn hàng COMPLETED + HELD.
-  Future<void> settleCod(int orderId, {String? note}) async {
-    final trimmed = note?.trim();
+  /// Tải ảnh biên lai chuyển khoản (ADMIN ACTIVE, purpose=TRANSFER_PROOF).
+  Future<String> uploadTransferProof(XFile image) async {
+    final formData = FormData.fromMap({
+      'file': await MultipartFile.fromFile(image.path, filename: image.name),
+    });
+
+    final response = await _dio.post(
+      '/media/images',
+      queryParameters: {'purpose': 'TRANSFER_PROOF'},
+      data: formData,
+    );
+
+    final data = response.data as Map<String, dynamic>;
+    return data['uploadToken'] as String;
+  }
+
+  /// D06b: Quyết toán chuyển khoản VietQR cho đơn hàng COMPLETED + HELD.
+  Future<void> settleCod(
+    int orderId, {
+    required String transferReference,
+    String? proofImageUploadToken,
+    String? note,
+  }) async {
+    final trimmedNote = note?.trim();
+    final trimmedToken = proofImageUploadToken?.trim();
     await _dio.post(
       '/admin/orders/$orderId/settle-cod',
-      data: (trimmed != null && trimmed.isNotEmpty) ? {'note': trimmed} : null,
+      data: {
+        'transferReference': transferReference.trim(),
+        if (trimmedToken != null && trimmedToken.isNotEmpty)
+          'proofImageUploadToken': trimmedToken,
+        if (trimmedNote != null && trimmedNote.isNotEmpty) 'note': trimmedNote,
+      },
+    );
+  }
+
+  /// Hoàn tiền chuyển khoản VietQR cho đơn hàng đang REFUND_PENDING.
+  Future<void> refundOrder(
+    int orderId, {
+    required String transferReference,
+    String? proofImageUploadToken,
+    String? note,
+  }) async {
+    final trimmedNote = note?.trim();
+    final trimmedToken = proofImageUploadToken?.trim();
+    await _dio.post(
+      '/admin/orders/$orderId/refund',
+      data: {
+        'transferReference': transferReference.trim(),
+        if (trimmedToken != null && trimmedToken.isNotEmpty)
+          'proofImageUploadToken': trimmedToken,
+        if (trimmedNote != null && trimmedNote.isNotEmpty) 'note': trimmedNote,
+      },
+    );
+  }
+
+  /// Danh sách giao dịch VNPay muộn cần / đã hoàn tiền.
+  Future<LatePaymentRefundPage> getLatePaymentRefunds({
+    int page = 0,
+    int size = 20,
+    String status = 'REFUND_REQUIRED',
+    String? orderId,
+  }) async {
+    final response = await _dio.get(
+      '/admin/payments/refund-required',
+      queryParameters: {
+        'page': page,
+        'size': size,
+        'status': status,
+        'orderId': ?orderId,
+      },
+    );
+
+    return LatePaymentRefundPage.fromJson(
+      response.data as Map<String, dynamic>,
+    );
+  }
+
+  /// Hoàn tiền giao dịch VNPay muộn (`REFUND_REQUIRED` -> `REFUNDED`).
+  Future<void> refundLatePayment(
+    int txId, {
+    required String transferReference,
+    String? proofImageUploadToken,
+    String? note,
+  }) async {
+    final trimmedNote = note?.trim();
+    final trimmedToken = proofImageUploadToken?.trim();
+    await _dio.post(
+      '/admin/payments/$txId/refund',
+      data: {
+        'transferReference': transferReference.trim(),
+        if (trimmedToken != null && trimmedToken.isNotEmpty)
+          'proofImageUploadToken': trimmedToken,
+        if (trimmedNote != null && trimmedNote.isNotEmpty) 'note': trimmedNote,
+      },
     );
   }
 

@@ -317,8 +317,8 @@ class _ReportFormBottomSheetState extends State<ReportFormBottomSheet> {
                     children: [
                       Text(
                         _isOrderComplaint
-                            ? 'Nội dung khiếu nại (bắt buộc)'
-                            : 'Nội dung báo cáo (tùy chọn nếu có ảnh/video)',
+                            ? 'Nội dung khiếu nại *'
+                            : 'Nội dung báo cáo',
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,

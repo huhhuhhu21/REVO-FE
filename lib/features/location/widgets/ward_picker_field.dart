@@ -23,7 +23,7 @@ class WardPickerField extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    this.label = 'Phường / Xã (TP.HCM)',
+    this.label = 'Phường / Xã',
     this.hintText,
     this.enabled = true,
     this.allowClear = false,

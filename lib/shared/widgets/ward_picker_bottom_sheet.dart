@@ -198,7 +198,7 @@ class _WardPickerBottomSheetState extends State<WardPickerBottomSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Chọn Phường / Xã (TP.HCM)',
+                    'Chọn Phường / Xã',
                     style: TextStyle(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w700,
@@ -208,8 +208,8 @@ class _WardPickerBottomSheetState extends State<WardPickerBottomSheet> {
                   const SizedBox(height: 2),
                   Text(
                     widget.fromWard != null && widget.fromWard!.trim().isNotEmpty
-                        ? 'Phí giao tính từ ${widget.fromWard!.trim()} · 102 phường/xã TP.HCM'
-                        : 'Phạm vi phục vụ 102 phường/xã thuộc TP.HCM',
+                        ? 'Phí giao tính từ ${widget.fromWard!.trim()}'
+                        : 'Khu vực hỗ trợ tại TP.HCM',
                     style: const TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,

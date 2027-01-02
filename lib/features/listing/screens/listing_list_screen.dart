@@ -1600,7 +1600,7 @@ class _HomeFilterBottomSheetState extends State<_HomeFilterBottomSheet> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Khu vực (TP.HCM)',
+                'Khu vực',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -1656,7 +1656,7 @@ class _HomeFilterBottomSheetState extends State<_HomeFilterBottomSheet> {
                                 ),
                               ),
                               const Text(
-                                'Chọn trong danh sách 102 phường/xã TP.HCM',
+                                'Chọn phường / xã tại TP.HCM',
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: AppColors.textSecondary,
@@ -1677,7 +1677,7 @@ class _HomeFilterBottomSheetState extends State<_HomeFilterBottomSheet> {
               ),
               const SizedBox(height: 16),
               const Text(
-                'Khoảng giá (VND)',
+                'Khoảng giá',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,

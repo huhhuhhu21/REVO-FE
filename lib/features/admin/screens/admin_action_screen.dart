@@ -364,7 +364,7 @@ class _AdminActionScreenState extends State<AdminActionScreen> {
                           decoration: InputDecoration(
                             labelText: _action.requiresReason
                                 ? 'Lý do'
-                                : 'Ghi chú (không bắt buộc)',
+                                : 'Ghi chú',
                             alignLabelWithHint: true,
                           ),
                           validator: (value) {

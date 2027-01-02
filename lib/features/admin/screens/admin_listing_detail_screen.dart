@@ -207,7 +207,7 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
                 ),
                 const Spacer(),
                 Text(
-                  'ADMIN #${record.adminId}',
+                  'Quản trị viên #${record.adminId}',
                   style: AppTheme.tabularStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -273,7 +273,7 @@ class _AdminListingDetailScreenState extends State<AdminListingDetailScreen> {
                           if (detail.isAdminHidden)
                             StatusBadge.fromStatus(
                               'ADMIN_HIDDEN',
-                              label: 'ADMIN đã ẩn',
+                              label: 'Quản trị đã ẩn',
                               showDot: false,
                             ),
                           if (detail.isDeleted)

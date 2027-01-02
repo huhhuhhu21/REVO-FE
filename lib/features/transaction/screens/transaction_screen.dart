@@ -78,9 +78,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
     ),
     StatusFilterOption(
       value: 'PROCESSING',
-      label: 'Đang xử lý (tất cả)',
+      label: 'Đang xử lý',
       tone: StatusTone.info,
-      subtitle: 'Gồm chờ thanh toán, chờ lấy, đang giao, đã giao',
+      subtitle: 'Chờ thanh toán, chờ lấy, đang giao và đã giao',
     ),
     StatusFilterOption(
       value: 'PENDING_PAYMENT',
@@ -459,7 +459,6 @@ class _TransactionScreenState extends State<TransactionScreen> {
 
   Widget _card(TransactionRecord item) {
     final effectiveStatus = _effectiveStatus(item);
-    final effectiveStatusLabel = transactionStatusLabel(effectiveStatus);
     final price = item.number('transactionPrice');
     final shippingFee = item.number('shippingFee');
     final total = item.number('codAmount') ?? price;
@@ -493,13 +492,24 @@ class _TransactionScreenState extends State<TransactionScreen> {
             returnStatus.trim().isNotEmpty
         ? AppColors.toneForStatus(returnStatus)
         : StatusTone.warning;
+    final String roleOrder = isSeller ? 'SELLER' : 'BUYER';
+    final String paymentStatusText = item.paymentStatusLabel(
+      roleInOrder: roleOrder,
+    );
+    final String effectiveStatusLabel = switch (effectiveStatus) {
+      'PENDING_PICKUP' =>
+        isSeller ? 'Chờ bàn giao' : 'Người bán đang chuẩn bị',
+      'IN_TRANSIT' => isSeller ? 'Đang vận chuyển' : 'Đang giao đến bạn',
+      'DELIVERED' => isSeller ? 'Đã giao đến người mua' : 'Đã giao đến bạn',
+      _ => transactionStatusLabel(effectiveStatus),
+    };
     final String returnBannerText = switch (returnStatus) {
       'PENDING_SELLER_RESPONSE' =>
         isSeller
-            ? 'Yêu cầu trả hàng · Chờ bạn phản hồi (24h)'
+            ? 'Yêu cầu trả hàng · Chờ bạn phản hồi'
             : 'Yêu cầu trả hàng · Chờ người bán phản hồi',
       final s? when s.trim().isNotEmpty =>
-        'Trả hàng · ${returnStatusLabel(s)}',
+        'Trả hàng · ${returnStatusLabel(s, roleInOrder: roleOrder)}',
       _ => 'Đơn hàng đang có yêu cầu trả hàng',
     };
 
@@ -528,12 +538,15 @@ class _TransactionScreenState extends State<TransactionScreen> {
                     if (isActiveReturn) ...[
                       StatusBadge.fromStatus(
                         returnStatus!,
-                        label: returnStatusLabel(returnStatus),
+                        label: returnStatusLabel(
+                          returnStatus,
+                          roleInOrder: roleOrder,
+                        ),
                         fontSize: 11,
                       ),
                       if (returnStatus == 'PENDING_SELLER_RESPONSE' && isSeller)
                         const StatusBadge(
-                          label: 'Cần phản hồi (24h)',
+                          label: 'Cần phản hồi',
                           tone: StatusTone.warning,
                           icon: Icons.schedule_outlined,
                           showDot: false,
@@ -554,6 +567,13 @@ class _TransactionScreenState extends State<TransactionScreen> {
                           fontSize: 10.5,
                         ),
                     ],
+                    if (_role == 'ALL')
+                      StatusBadge(
+                        label: isSeller ? 'Đơn bán' : 'Đơn mua',
+                        tone: isSeller ? StatusTone.info : StatusTone.neutral,
+                        showDot: false,
+                        fontSize: 10.5,
+                      ),
                   ],
                 ),
               ),
@@ -600,9 +620,9 @@ class _TransactionScreenState extends State<TransactionScreen> {
                                   vertical: 2.5,
                                 ),
                               ),
-                              if (item.codLabel.isNotEmpty)
+                              if (paymentStatusText.isNotEmpty)
                                 Text(
-                                  '· ${item.codLabel}',
+                                  '· $paymentStatusText',
                                   style: const TextStyle(
                                     fontSize: 11.5,
                                     color: AppColors.textSecondary,
@@ -734,7 +754,7 @@ class _TransactionScreenState extends State<TransactionScreen> {
                       Expanded(
                         child: Text(
                           paymentExpiresAt != null
-                              ? 'Hạn TT: ${formatTransactionDate(paymentExpiresAt)}'
+                              ? 'Thanh toán trước ${formatTransactionDate(paymentExpiresAt)}'
                               : 'Chờ thanh toán VNPay',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

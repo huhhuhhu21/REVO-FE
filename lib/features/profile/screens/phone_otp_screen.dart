@@ -113,8 +113,7 @@ class _PhoneOtpScreenState extends State<PhoneOtpScreen> {
     final phone = _phoneController.text.trim();
     if (!_phonePattern.hasMatch(phone)) {
       setState(() {
-        _error =
-            'Số điện thoại không hợp lệ (định dạng 0xxxxxxxxx hoặc +84xxxxxxxxx).';
+        _error = 'Số điện thoại không hợp lệ. Vui lòng nhập số điện thoại Việt Nam.';
       });
       return;
     }

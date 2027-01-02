@@ -455,7 +455,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             child: Text(
                               _selectedWard != null
                                   ? (_selectedProvince ?? kHcmProvince)
-                                  : 'Chưa chọn (chỉ hỗ trợ $kHcmProvince)',
+                                  : 'Chưa chọn',
                               style: TextStyle(
                                 fontSize: 14,
                                 color: _selectedWard != null
@@ -467,7 +467,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         ),
                         const SizedBox(height: 14),
 
-                        _fieldLabel('Phường / Xã (TP.HCM)'),
+                        _fieldLabel('Phường / Xã'),
                         WardPickerField(
                           value: _selectedWard,
                           label: 'Phường / Xã',

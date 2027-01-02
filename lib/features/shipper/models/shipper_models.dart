@@ -28,22 +28,14 @@ enum ShipperAction {
   int get maxLength => requiresReason ? 2000 : 500;
 
   String get description => switch (this) {
-    pickup =>
-      'Xác nhận bạn đã tiếp nhận hàng từ người bán. Đơn hàng sẽ được gán cho bạn phụ trách giao.',
-    pickupFailed =>
-      'Ghi nhận lấy hàng thất bại. Hệ thống sẽ hủy đơn và mở lại bài đăng cho người bán.',
-    deliver =>
-      'Xác nhận đã giao hàng thành công cho người mua và thu đủ COD (nếu là đơn COD).',
-    deliveryFailed =>
-      'Ghi nhận giao hàng thất bại và chuyển đơn sang trạng thái chờ chuyển hoàn về người bán.',
-    completeReturnShipping =>
-      'Xác nhận đã chuyển hoàn hàng bị hủy/giao thất bại về lại cho người bán.',
-    returnHandover =>
-      'Xác nhận bạn đã nhận hàng trả từ người mua. Yêu cầu trả hàng sẽ được gán cho bạn phụ trách.',
-    returnHandoverFailed =>
-      'Ghi nhận người mua không bàn giao hàng trả. Yêu cầu trả hàng sẽ kết thúc.',
-    returnReceipt =>
-      'Xác nhận bạn đã trả lại hàng tận tay cho người bán và hoàn tất luân chuyển hàng trả.',
+    pickup => 'Xác nhận đã nhận kiện hàng từ người bán và bắt đầu vận chuyển.',
+    pickupFailed => 'Ghi nhận không thể lấy hàng từ người bán. Đơn hàng sẽ bị hủy.',
+    deliver => 'Xác nhận đã giao kiện hàng đến tay người nhận.',
+    deliveryFailed => 'Ghi nhận giao hàng thất bại và chuyển kiện hàng về người bán.',
+    completeReturnShipping => 'Xác nhận đã hoàn trả kiện hàng về tận tay người bán.',
+    returnHandover => 'Xác nhận đã thu hồi kiện hàng trả từ người mua.',
+    returnHandoverFailed => 'Ghi nhận người mua không bàn giao hàng trả.',
+    returnReceipt => 'Xác nhận đã giao trả kiện hàng về tận tay người bán.',
   };
 }
 

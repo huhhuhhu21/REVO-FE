@@ -66,7 +66,7 @@ enum AdminAction {
 
   String get description => switch (this) {
     settleCod =>
-      'Quyết toán COD sớm cho đơn hàng đã hoàn thành mà không cần chờ đủ 72 giờ.',
+      'Chuyển khoản VietQR và ghi nhận mã tham chiếu đối soát cho đơn hàng đã hoàn thành.',
     approveReturn =>
       'Chấp nhận yêu cầu và cho phép người mua bàn giao hàng trả cho nhân viên vận chuyển.',
     rejectReturn => 'Từ chối yêu cầu trả hàng. Cần ghi rõ lý do.',
@@ -565,7 +565,7 @@ class AdminUserItem {
 
   String get roleLabel => switch (role) {
     'ADMIN' => 'Quản trị viên',
-    'SHIPPER' => 'Vận chuyển (SHIPPER)',
+    'SHIPPER' => 'Nhân viên vận chuyển',
     _ => 'Thành viên',
   };
 

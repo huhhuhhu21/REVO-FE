@@ -109,7 +109,9 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
   Widget _revenueSection(RevenueStats revenue) {
     final recognized = revenue.recognized;
     final pending = revenue.pendingSettlement;
+    final refundPending = revenue.refundPending;
     final refunded = revenue.refunded;
+    final lateRefund = revenue.latePaymentRefundRequired;
 
     final rows = switch (_revenueTab) {
       0 => [
@@ -118,7 +120,7 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
           value: '${recognized.orderCount} đơn',
         ),
         ReceiptRow(
-          label: 'Tổng giá trị hàng (GMV)',
+          label: 'Tổng giá trị hàng',
           value: formatPrice(recognized.gmvVnd),
         ),
         ReceiptRow(
@@ -142,7 +144,7 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
           value: '${pending.orderCount} đơn',
         ),
         ReceiptRow(
-          label: 'Tổng giá trị hàng (GMV)',
+          label: 'Tổng giá trị hàng',
           value: formatPrice(pending.gmvVnd),
         ),
         ReceiptRow(
@@ -162,7 +164,17 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
       ],
       _ => [
         ReceiptRow(
-          label: 'Số đơn hoàn tiền',
+          label: 'Đơn chờ hoàn tiền',
+          value: '${refundPending.orderCount} đơn',
+        ),
+        ReceiptRow(
+          label: 'Tổng tiền chờ hoàn',
+          value: formatPrice(refundPending.refundedAmountVnd),
+          valueColor: AppColors.warningText,
+        ),
+        const ReceiptDivider(verticalPadding: 4),
+        ReceiptRow(
+          label: 'Số đơn đã hoàn tiền',
           value: '${refunded.orderCount} đơn',
         ),
         ReceiptRow(
@@ -171,6 +183,14 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
           emphasize: true,
           valueColor: AppColors.dangerText,
         ),
+        if (lateRefund.transactionCount > 0) ...[
+          const ReceiptDivider(verticalPadding: 4),
+          ReceiptRow(
+            label: 'VNPay muộn chờ hoàn · ${lateRefund.transactionCount} giao dịch',
+            value: formatPrice(lateRefund.amountVnd),
+            valueColor: AppColors.dangerText,
+          ),
+        ],
       ],
     };
 
@@ -227,7 +247,7 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
                       ),
                     ),
                     Text(
-                      'GMV: ${formatPrice(recognized.gmvVnd)}',
+                      'Tổng giá trị: ${formatPrice(recognized.gmvVnd)}',
                       style: AppTheme.tabularStyle(
                         color: Colors.white,
                         fontSize: 12.5,
@@ -259,7 +279,7 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
                 child: Row(
                   children: [
                     _revenueSegmentBtn(0, 'Đã ghi nhận'),
-                    _revenueSegmentBtn(1, 'Chờ QT'),
+                    _revenueSegmentBtn(1, 'Tạm giữ'),
                     _revenueSegmentBtn(2, 'Hoàn tiền'),
                   ],
                 ),
@@ -391,24 +411,44 @@ class AdminDashboardViewState extends State<AdminDashboardView> {
         _sectionLabel('Chi tiết dòng tiền & vận hành'),
 
         RevoSectionCard(
-          title: 'Dòng tiền COD / Tạm giữ',
+          title: 'Dòng tiền & Tạm giữ',
           icon: Icons.payments_outlined,
           child: Column(
             children: [
               ReceiptRow(
-                label: 'Đang giữ (${stats.cod.held.orderCount} đơn)',
+                label: 'Đang tạm giữ · ${stats.cod.held.orderCount} đơn',
                 value: formatPrice(stats.cod.held.amountVnd),
               ),
               ReceiptRow(
-                label: 'Đã quyết toán (${stats.cod.settled.orderCount} đơn)',
+                label: 'Đã quyết toán · ${stats.cod.settled.orderCount} đơn',
                 value: formatPrice(stats.cod.settled.amountVnd),
                 emphasize: true,
               ),
               ReceiptRow(
-                label: 'Đã hoàn tiền (${stats.cod.refunded.orderCount} đơn)',
+                label:
+                    'Chờ hoàn tiền · ${stats.cod.refundPending.orderCount} đơn',
+                value: formatPrice(stats.cod.refundPending.amountVnd),
+                valueColor: stats.cod.refundPending.orderCount > 0
+                    ? AppColors.warningText
+                    : null,
+              ),
+              ReceiptRow(
+                label: 'Đã hoàn tiền · ${stats.cod.refunded.orderCount} đơn',
                 value: formatPrice(stats.cod.refunded.amountVnd),
                 valueColor: AppColors.dangerText,
               ),
+              if (stats.revenue.latePaymentRefundRequired.transactionCount >
+                  0) ...[
+                const ReceiptDivider(verticalPadding: 6),
+                ReceiptRow(
+                  label:
+                      'VNPay muộn chờ hoàn · ${stats.revenue.latePaymentRefundRequired.transactionCount} giao dịch',
+                  value: formatPrice(
+                    stats.revenue.latePaymentRefundRequired.amountVnd,
+                  ),
+                  valueColor: AppColors.dangerText,
+                ),
+              ],
             ],
           ),
         ),

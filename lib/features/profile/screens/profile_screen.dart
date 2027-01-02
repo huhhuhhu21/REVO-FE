@@ -9,6 +9,7 @@ import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/reputation_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../bank/screens/bank_account_screen.dart';
 import '../../listing/models/listing_models.dart';
 import '../../report/screens/my_reports_screen.dart';
 import '../models/user_profile.dart';
@@ -164,6 +165,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (_) => PhoneOtpScreen(
           initialPhone: profile.phone,
           currentlyVerified: profile.phoneVerified,
+        ),
+      ),
+    );
+    if (updated == null || !mounted) return;
+
+    setState(() {
+      _profile = updated;
+      _errorMessage = null;
+    });
+  }
+
+  Future<void> _openBankAccount(UserProfile profile) async {
+    final updated = await Navigator.of(context).push<UserProfile>(
+      MaterialPageRoute(
+        builder: (_) => BankAccountScreen(
+          initialBankAccount: profile.bankAccount,
+          isRestricted: profile.isRestricted,
         ),
       ),
     );
@@ -622,7 +640,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
           ?reputationSection,
 
-          _sectionLabel('Thông tin liên hệ & Địa chỉ TP.HCM'),
+          if (!profile.isAdmin && !profile.isShipper && !profile.hasBankAccount)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.infoBg,
+                  borderRadius: AppRadius.innerBorder,
+                  border: Border.all(color: AppColors.infoBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.account_balance_outlined,
+                          size: 18,
+                          color: AppColors.infoText,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            profile.isRestricted
+                                ? 'Bổ sung tài khoản ngân hàng để nhận hoàn tiền cho các đơn hàng phát sinh.'
+                                : 'Cập nhật tài khoản ngân hàng để đăng bán, thanh toán VNPay và nhận tiền quyết toán hoặc hoàn tiền.',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.infoText,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.icon(
+                        onPressed: auth.isLoading
+                            ? null
+                            : () => _openBankAccount(profile),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        icon: const Icon(Icons.credit_card_outlined, size: 17),
+                        label: const Text('Cập nhật ngân hàng'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          _sectionLabel('Thông tin liên hệ & Địa chỉ'),
 
           RevoSectionCard(
             padding: EdgeInsets.zero,
@@ -671,6 +745,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   value: address.isEmpty ? 'Chưa cập nhật địa chỉ' : address,
                   muted: address.isEmpty,
                 ),
+                if (!profile.isAdmin && !profile.isShipper) ...[
+                  const Divider(height: 1),
+                  _infoRow(
+                    icon: Icons.account_balance_outlined,
+                    label: 'Tài khoản ngân hàng',
+                    value: profile.bankAccount != null
+                        ? '${profile.bankAccount!.shortSummary}\n${profile.bankAccount!.accountHolder}'
+                        : 'Chưa cập nhật tài khoản ngân hàng',
+                    muted: !profile.hasBankAccount,
+                    trailing: StatusBadge(
+                      label: profile.hasBankAccount
+                          ? 'Đã cập nhật'
+                          : 'Chưa cập nhật',
+                      tone: profile.hasBankAccount
+                          ? StatusTone.success
+                          : StatusTone.warning,
+                      showDot: false,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -701,6 +795,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           : () => _openPhoneOtp(profile),
                     ),
                   ],
+                  const Divider(height: 1),
+                ],
+                if (!profile.isAdmin &&
+                    !profile.isShipper &&
+                    (!profile.isRestricted || !profile.hasBankAccount)) ...[
+                  _actionRow(
+                    icon: Icons.account_balance_outlined,
+                    label: profile.hasBankAccount
+                        ? 'Cập nhật tài khoản ngân hàng'
+                        : 'Thêm tài khoản ngân hàng',
+                    onTap: auth.isLoading
+                        ? null
+                        : () => _openBankAccount(profile),
+                  ),
                   const Divider(height: 1),
                 ],
                 if (!profile.isAdmin && !profile.isShipper) ...[

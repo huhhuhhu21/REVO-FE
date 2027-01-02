@@ -89,6 +89,8 @@ String notificationTypeLabel(String type) {
     'ORDER_DELIVERY_FAILED' => 'Giao hàng thất bại',
     'PAYMENT_SUCCEEDED' => 'Thanh toán thành công',
     'PAYMENT_REFUND_REQUIRED' => 'Cần đối soát hoàn tiền VNPay',
+    'PAYMENT_REFUNDED' => 'Đã hoàn tiền VNPay muộn',
+    'REFUND_PENDING' => 'Đơn hàng đang chờ hoàn tiền',
     'COD_SETTLED' => 'Đã quyết toán tiền bán hàng',
     'COD_REFUNDED' => 'Đã hoàn tiền',
     'RETURN_REQUEST_RECEIVED' => 'Yêu cầu trả hàng mới',
@@ -121,8 +123,11 @@ IconData notificationTypeIcon(String type) {
     'ORDER_PICKUP_FAILED' ||
     'ORDER_DELIVERY_FAILED' => Icons.cancel_outlined,
     'PAYMENT_SUCCEEDED' => Icons.account_balance_wallet_outlined,
-    'PAYMENT_REFUND_REQUIRED' => Icons.warning_amber_outlined,
-    'COD_SETTLED' || 'COD_REFUNDED' => Icons.payments_outlined,
+    'PAYMENT_REFUND_REQUIRED' ||
+    'REFUND_PENDING' => Icons.warning_amber_outlined,
+    'COD_SETTLED' ||
+    'COD_REFUNDED' ||
+    'PAYMENT_REFUNDED' => Icons.payments_outlined,
     'RETURN_REQUEST_RECEIVED' ||
     'RETURN_SELLER_AGREED' ||
     'RETURN_SELLER_DISPUTED' ||

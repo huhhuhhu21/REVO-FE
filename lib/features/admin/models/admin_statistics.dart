@@ -116,11 +116,13 @@ class CodMetric {
 class CodStats {
   final CodMetric held;
   final CodMetric settled;
+  final CodMetric refundPending;
   final CodMetric refunded;
 
   const CodStats({
     required this.held,
     required this.settled,
+    this.refundPending = const CodMetric(orderCount: 0, amountVnd: 0),
     required this.refunded,
   });
 
@@ -128,6 +130,7 @@ class CodStats {
     return CodStats(
       held: CodMetric.fromJson(_asMap(json['HELD'])),
       settled: CodMetric.fromJson(_asMap(json['SETTLED'])),
+      refundPending: CodMetric.fromJson(_asMap(json['REFUND_PENDING'])),
       refunded: CodMetric.fromJson(_asMap(json['REFUNDED'])),
     );
   }
@@ -202,15 +205,42 @@ class RefundedRevenue {
   }
 }
 
+class LatePaymentRefundRequiredRevenue {
+  final int transactionCount;
+  final int amountVnd;
+
+  const LatePaymentRefundRequiredRevenue({
+    required this.transactionCount,
+    required this.amountVnd,
+  });
+
+  factory LatePaymentRefundRequiredRevenue.fromJson(Map<String, dynamic> json) {
+    return LatePaymentRefundRequiredRevenue(
+      transactionCount: _asInt(json['transactionCount']),
+      amountVnd: _asInt(json['amountVnd']),
+    );
+  }
+}
+
 class RevenueStats {
   final RecognizedRevenue recognized;
   final PendingSettlementRevenue pendingSettlement;
+  final RefundedRevenue refundPending;
   final RefundedRevenue refunded;
+  final LatePaymentRefundRequiredRevenue latePaymentRefundRequired;
 
   const RevenueStats({
     required this.recognized,
     required this.pendingSettlement,
+    this.refundPending = const RefundedRevenue(
+      orderCount: 0,
+      refundedAmountVnd: 0,
+    ),
     required this.refunded,
+    this.latePaymentRefundRequired = const LatePaymentRefundRequiredRevenue(
+      transactionCount: 0,
+      amountVnd: 0,
+    ),
   });
 
   factory RevenueStats.fromJson(Map<String, dynamic> json) {
@@ -219,7 +249,11 @@ class RevenueStats {
       pendingSettlement: PendingSettlementRevenue.fromJson(
         _asMap(json['pendingSettlement']),
       ),
+      refundPending: RefundedRevenue.fromJson(_asMap(json['refundPending'])),
       refunded: RefundedRevenue.fromJson(_asMap(json['refunded'])),
+      latePaymentRefundRequired: LatePaymentRefundRequiredRevenue.fromJson(
+        _asMap(json['latePaymentRefundRequired']),
+      ),
     );
   }
 }

@@ -733,7 +733,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               IconButton(
-                tooltip: 'Chọn ảnh (tối đa 5 ảnh, ≤ 3 MB)',
+                tooltip: 'Gửi ảnh',
                 onPressed: _sending ? null : _pickImages,
                 icon: const Icon(
                   Icons.add_photo_alternate_outlined,

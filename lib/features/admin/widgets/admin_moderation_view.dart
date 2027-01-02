@@ -47,7 +47,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
     ),
     StatusFilterOption(
       value: 'AVAILABLE',
-      label: 'Đang mở bán (AVAILABLE)',
+      label: 'Đang mở bán',
       tone: StatusTone.success,
     ),
     StatusFilterOption(
@@ -57,7 +57,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
     ),
     StatusFilterOption(
       value: 'HIDDEN',
-      label: 'Đang ẩn (HIDDEN)',
+      label: 'Đang ẩn',
       tone: StatusTone.warning,
     ),
     StatusFilterOption(
@@ -407,7 +407,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
                               ),
                               const SizedBox(width: 5),
                               Text(
-                                'ADMIN đã ẩn',
+                                'Quản trị đã ẩn',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: isAdminHiddenOnly
@@ -433,8 +433,8 @@ class AdminModerationViewState extends State<AdminModerationView> {
                 children: [
                   _chip(
                     label: _adminHiddenFilter == 'FALSE'
-                        ? '✓ Chưa bị ADMIN ẩn'
-                        : 'Chưa bị ADMIN ẩn',
+                        ? '✓ Chưa bị ẩn'
+                        : 'Chưa bị ẩn',
                     selected: _adminHiddenFilter == 'FALSE',
                     soft: true,
                     onTap: _loading
@@ -544,7 +544,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
             ),
             const SizedBox(height: 9),
             Text(
-              'Người bán: ${item.sellerName} (#${item.sellerId}) · ${item.location}',
+              'Người bán: ${item.sellerName} · #${item.sellerId} · ${item.location}',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -561,7 +561,7 @@ class AdminModerationViewState extends State<AdminModerationView> {
                 if (item.isAdminHidden)
                   StatusBadge.fromStatus(
                     'ADMIN_HIDDEN',
-                    label: 'ADMIN đã ẩn',
+                    label: 'Quản trị đã ẩn',
                     showDot: false,
                   ),
                 if (item.isDeleted)
@@ -995,7 +995,7 @@ class _AdminListingDetailBottomSheetState
                                 if (detail.isAdminHidden)
                                   StatusBadge.fromStatus(
                                     'ADMIN_HIDDEN',
-                                    label: 'ADMIN đã ẩn',
+                                    label: 'Quản trị đã ẩn',
                                     showDot: false,
                                   ),
                                 if (detail.isDeleted)
@@ -1062,7 +1062,7 @@ class _AdminListingDetailBottomSheetState
                             _kv('Danh mục', detail.category.name),
                             _kv(
                               'Người bán',
-                              '${detail.seller.fullName} (#${detail.seller.id})',
+                              '${detail.seller.fullName} · #${detail.seller.id}',
                               tabular: true,
                             ),
                             _kv('Địa điểm', detail.location),

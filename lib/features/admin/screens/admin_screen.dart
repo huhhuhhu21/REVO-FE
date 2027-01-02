@@ -10,6 +10,7 @@ import '../../../core/widgets/status_badge.dart';
 import '../../../shared/widgets/confirm_dialog.dart';
 import '../../../shared/widgets/status_filter_bottom_sheet.dart';
 import '../../../shared/widgets/video_media_widgets.dart';
+import '../../bank/models/bank_models.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/widgets/listing_card.dart';
 import '../../notification/widgets/notification_bell_button.dart';
@@ -20,8 +21,10 @@ import '../widgets/admin_category_view.dart';
 import '../widgets/admin_dashboard_view.dart';
 import '../widgets/admin_moderation_view.dart';
 import '../widgets/admin_report_view.dart';
+import '../widgets/admin_transfer_sheet.dart';
 import '../widgets/admin_user_view.dart';
 import 'admin_action_screen.dart';
+import 'admin_late_payment_refund_screen.dart';
 
 class AdminScreen extends StatefulWidget {
   final Future<void> Function() onOpenProfile;
@@ -114,32 +117,37 @@ class _AdminScreenState extends State<AdminScreen> {
   static const List<StatusFilterOption> _codStatusOptions = [
     StatusFilterOption(
       value: 'ALL',
-      label: 'COD: Tất cả',
+      label: 'Tất cả trạng thái tiền',
       tone: StatusTone.neutral,
     ),
     StatusFilterOption(
       value: 'NOT_COLLECTED',
-      label: 'Chưa thu COD',
+      label: 'Chưa thanh toán',
       tone: StatusTone.neutral,
     ),
     StatusFilterOption(
       value: 'HELD',
-      label: 'Đang giữ tiền (HELD)',
+      label: 'Đang tạm giữ',
       tone: StatusTone.warning,
     ),
     StatusFilterOption(
       value: 'SETTLED',
-      label: 'Đã quyết toán (SETTLED)',
+      label: 'Đã quyết toán',
       tone: StatusTone.success,
     ),
     StatusFilterOption(
+      value: 'REFUND_PENDING',
+      label: 'Chờ hoàn tiền',
+      tone: StatusTone.warning,
+    ),
+    StatusFilterOption(
       value: 'REFUNDED',
-      label: 'Đã hoàn tiền (REFUNDED)',
+      label: 'Đã hoàn tiền',
       tone: StatusTone.info,
     ),
     StatusFilterOption(
       value: 'NO_COLLECTION',
-      label: 'Không thu COD',
+      label: 'Không thu tiền',
       tone: StatusTone.neutral,
     ),
   ];
@@ -152,12 +160,12 @@ class _AdminScreenState extends State<AdminScreen> {
     ),
     StatusFilterOption(
       value: 'PENDING_SELLER_RESPONSE',
-      label: 'Chờ người bán phản hồi (24h)',
+      label: 'Chờ người bán phản hồi',
       tone: StatusTone.info,
     ),
     StatusFilterOption(
       value: 'PENDING',
-      label: 'Chờ ADMIN duyệt',
+      label: 'Chờ duyệt',
       tone: StatusTone.warning,
     ),
     StatusFilterOption(
@@ -496,7 +504,7 @@ class _AdminScreenState extends State<AdminScreen> {
     if (_loading) return;
     final chosen = await StatusFilterBottomSheet.show(
       context,
-      title: 'Lọc trạng thái COD',
+      title: 'Lọc trạng thái thanh toán',
       options: _codStatusOptions,
       selectedValue: _codStatus,
     );
@@ -511,76 +519,78 @@ class _AdminScreenState extends State<AdminScreen> {
 
   Future<void> _settleCodManually(TransactionRecord order) async {
     if (_loading) return;
-    final noteController = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      useRootNavigator: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: Text('Quyết toán COD đơn #${order.id}?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Quyết toán sớm ${formatPrice(order.number('sellerPayoutAmount') ?? 0)} cho người bán #${order.number('sellerId') ?? '—'} mà không cần chờ đủ 72h.',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: noteController,
-                maxLines: 3,
-                maxLength: 500,
-                decoration: const InputDecoration(
-                  labelText: 'Ghi chú quyết toán (không bắt buộc)',
-                  hintText: 'VD: Quyết toán sớm theo đối soát',
-                  alignLabelWithHint: true,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Quyết toán'),
-            ),
-          ],
+    final payoutBank = BankAccountInfo.tryParse(order.object('payoutBankAccount'));
+    final sellerId = order.number('sellerId');
+    final amount = order.number('sellerPayoutAmount') ?? 0;
+
+    final completed = await AdminTransferSheet.show(
+      context,
+      transferType: 'SELLER_PAYOUT',
+      orderId: order.id,
+      amount: amount,
+      recipientTitle: 'Người bán #${sellerId ?? '—'}',
+      bankAccount: payoutBank,
+      onConfirm: ({
+        required String transferReference,
+        String? proofImageUploadToken,
+        String? note,
+      }) async {
+        await _service.settleCod(
+          order.id,
+          transferReference: transferReference,
+          proofImageUploadToken: proofImageUploadToken,
+          note: note,
         );
       },
     );
 
-    final note = noteController.text.trim();
-    noteController.dispose();
+    if (completed == true && mounted) {
+      _notify('Đã xác nhận quyết toán chuyển khoản cho đơn #${order.id}.');
+      await _load(reset: true);
+    }
+  }
 
-    if (confirmed != true || !mounted || _loading) return;
+  Future<void> _refundOrderManually(TransactionRecord order) async {
+    if (_loading) return;
+    final refundBank = BankAccountInfo.tryParse(order.object('refundBankAccount'));
+    final buyerId = order.number('buyerId');
+    final amount = order.number('codAmount') ?? 0;
 
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    final completed = await AdminTransferSheet.show(
+      context,
+      transferType: 'BUYER_REFUND',
+      orderId: order.id,
+      amount: amount,
+      recipientTitle: 'Người mua #${buyerId ?? '—'}',
+      bankAccount: refundBank,
+      onConfirm: ({
+        required String transferReference,
+        String? proofImageUploadToken,
+        String? note,
+      }) async {
+        await _service.refundOrder(
+          order.id,
+          transferReference: transferReference,
+          proofImageUploadToken: proofImageUploadToken,
+          note: note,
+        );
+      },
+    );
 
-    try {
-      await _service.settleCod(order.id, note: note.isEmpty ? null : note);
-      if (!mounted) return;
-      _notify('Đã quyết toán COD thủ công cho đơn #${order.id}.');
-    } catch (e) {
-      if (!mounted) return;
-      _notify(ApiError.message(e));
-    } finally {
-      if (mounted) {
-        setState(() {
-          _loading = false;
-        });
-        await _load(reset: true);
-      }
+    if (completed == true && mounted) {
+      _notify('Đã xác nhận hoàn tiền cho đơn #${order.id}.');
+      await _load(reset: true);
+    }
+  }
+
+  Future<void> _openLatePaymentRefunds() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const AdminLatePaymentRefundScreen(),
+      ),
+    );
+    if (mounted) {
+      await _refreshCurrentTab();
     }
   }
 
@@ -723,7 +733,7 @@ class _AdminScreenState extends State<AdminScreen> {
                       Expanded(
                         child: StatusFilterDropdownButton(
                           label: _onlySettleable
-                              ? 'Hoàn thành (HELD)'
+                              ? 'Hoàn thành · Chờ quyết toán'
                               : (_status == 'ALL'
                                     ? 'Trạng thái: Tất cả'
                                     : orderOpt.label),
@@ -765,14 +775,14 @@ class _AdminScreenState extends State<AdminScreen> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Row(
                     children: [
                       Expanded(
                         child: StatusFilterDropdownButton(
                           label: _codStatus == 'ALL'
-                              ? 'COD: Tất cả'
-                              : 'COD: ${codOpt.label}',
+                              ? 'Thanh toán: Tất cả'
+                              : 'Thanh toán: ${codOpt.label}',
                           active: _codStatus != 'ALL',
                           dotTone: _codStatus == 'ALL' ? null : codOpt.tone,
                           onTap: _loading ? null : _openCodDropdown,
@@ -780,10 +790,10 @@ class _AdminScreenState extends State<AdminScreen> {
                       ),
                       const SizedBox(width: 8),
                       _quickToggleButton(
-                        label: 'Chờ chuyển hoàn',
+                        label: 'Chờ hoàn tiền',
                         active:
-                            !_onlySettleable && _status == 'CANCEL_PENDING',
-                        icon: Icons.undo_outlined,
+                            !_onlySettleable && _codStatus == 'REFUND_PENDING',
+                        icon: Icons.currency_exchange_outlined,
                         tone: StatusTone.warning,
                         onTap: _loading
                             ? null
@@ -791,17 +801,58 @@ class _AdminScreenState extends State<AdminScreen> {
                                 setState(() {
                                   final turningOn =
                                       _onlySettleable ||
-                                      _status != 'CANCEL_PENDING';
+                                      _codStatus != 'REFUND_PENDING';
                                   _onlySettleable = false;
                                   if (turningOn) {
-                                    _status = 'CANCEL_PENDING';
-                                    _codStatus = 'ALL';
-                                  } else {
                                     _status = 'ALL';
+                                    _codStatus = 'REFUND_PENDING';
+                                  } else {
+                                    _codStatus = 'ALL';
                                   }
                                 });
                                 _load(reset: true);
                               },
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _quickToggleButton(
+                          label: 'Chờ chuyển hoàn',
+                          active:
+                              !_onlySettleable && _status == 'CANCEL_PENDING',
+                          icon: Icons.undo_outlined,
+                          tone: StatusTone.warning,
+                          onTap: _loading
+                              ? null
+                              : () {
+                                  setState(() {
+                                    final turningOn =
+                                        _onlySettleable ||
+                                        _status != 'CANCEL_PENDING';
+                                    _onlySettleable = false;
+                                    if (turningOn) {
+                                      _status = 'CANCEL_PENDING';
+                                      _codStatus = 'ALL';
+                                    } else {
+                                      _status = 'ALL';
+                                    }
+                                  });
+                                  _load(reset: true);
+                                },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _quickToggleButton(
+                        label: 'VNPay muộn',
+                        active: false,
+                        icon: Icons.warning_amber_outlined,
+                        tone: StatusTone.danger,
+                        onTap: _loading ? null : _openLatePaymentRefunds,
                       ),
                     ],
                   ),
@@ -823,7 +874,7 @@ class _AdminScreenState extends State<AdminScreen> {
                               ? null
                               : () => _openStatusDropdown(
                                   _returnStatusOptions,
-                                  'Lọc trạng thái trả hàng (7 mức)',
+                                  'Lọc trạng thái trả hàng',
                                 ),
                         ),
                       ),
@@ -1017,6 +1068,13 @@ class _AdminScreenState extends State<AdminScreen> {
     final shipperId = order.number('shipperId');
 
     final canSettleCod = order.flag('canSettleCod');
+    final canRefund = order.flag('canRefund');
+    final payoutBank = BankAccountInfo.tryParse(
+      order.object('payoutBankAccount'),
+    );
+    final refundBank = BankAccountInfo.tryParse(
+      order.object('refundBankAccount'),
+    );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 11),
@@ -1061,9 +1119,9 @@ class _AdminScreenState extends State<AdminScreen> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Buyer #${order.number('buyerId') ?? '—'} · '
-              'Seller #${order.number('sellerId') ?? '—'}'
-              '${shipperId != null ? ' · Shipper #$shipperId' : ''}'
+              'Người mua #${order.number('buyerId') ?? '—'} · '
+              'Người bán #${order.number('sellerId') ?? '—'}'
+              '${shipperId != null ? ' · Vận chuyển #$shipperId' : ''}'
               ' · ${order.codLabel}',
               style: AppTheme.tabularStyle(
                 fontSize: 12,
@@ -1141,7 +1199,18 @@ class _AdminScreenState extends State<AdminScreen> {
                 ),
               ),
 
-            if (canSettleCod)
+            if (canSettleCod) ...[
+              if (payoutBank != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'TK nhận quyết toán: ${payoutBank.shortSummary} · ${payoutBank.accountHolder}',
+                    style: AppTheme.tabularStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: SizedBox(
@@ -1150,11 +1219,46 @@ class _AdminScreenState extends State<AdminScreen> {
                     onPressed: _loading
                         ? null
                         : () => _settleCodManually(order),
-                    icon: const Icon(Icons.payments_outlined, size: 17),
-                    label: const Text('Quyết toán COD thủ công'),
+                    icon: const Icon(Icons.qr_code_2_outlined, size: 18),
+                    label: const Text('Quyết toán VietQR'),
                   ),
                 ),
               ),
+            ],
+
+            if (canRefund) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  refundBank != null
+                      ? 'TK nhận hoàn tiền: ${refundBank.shortSummary} · ${refundBank.accountHolder}'
+                      : 'Người mua chưa cập nhật tài khoản ngân hàng.',
+                  style: AppTheme.tabularStyle(
+                    fontSize: 11.5,
+                    color: refundBank != null
+                        ? AppColors.textSecondary
+                        : AppColors.dangerText,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SizedBox(
+                  height: 42,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.warningBanner,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _loading
+                        ? null
+                        : () => _refundOrderManually(order),
+                    icon: const Icon(Icons.qr_code_2_outlined, size: 18),
+                    label: const Text('Hoàn tiền VietQR'),
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1250,7 +1354,10 @@ class _AdminScreenState extends State<AdminScreen> {
                 Flexible(
                   child: StatusBadge.fromStatus(
                     request.status,
-                    label: returnStatusLabel(request.status),
+                    label: returnStatusLabel(
+                      request.status,
+                      roleInOrder: 'ADMIN',
+                    ),
                   ),
                 ),
               ],
@@ -1417,7 +1524,7 @@ class _AdminScreenState extends State<AdminScreen> {
                   border: Border.all(color: AppColors.infoBorder),
                 ),
                 child: const Text(
-                  'Đang trong cửa sổ 24 giờ chờ người bán phản hồi. Quản trị viên chỉ duyệt sau khi người bán phản biện hoặc hết hạn 24h.',
+                  'Đang chờ người bán phản hồi. Quản trị viên xử lý sau khi người bán phản biện hoặc hết thời hạn.',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.infoText,
@@ -1428,15 +1535,15 @@ class _AdminScreenState extends State<AdminScreen> {
             ],
 
             const SizedBox(height: 8),
-            _line('ADMIN xử lý', request.number('processedBy'), tabular: true),
+            _line('Người xử lý', request.number('processedBy'), tabular: true),
             _line(
-              'Shipper phụ trách',
+              'Vận chuyển phụ trách',
               request.number('returnShipperId') != null
                   ? '#${request.number('returnShipperId')}'
                   : null,
               tabular: true,
             ),
-            _line('Phản hồi ADMIN', request.text('adminReason')),
+            _line('Ghi chú xử lý', request.text('adminReason')),
             _date(request, 'processedAt', 'Ngày xử lý'),
             _date(request, 'returnDeadline', 'Hạn bàn giao'),
             _date(request, 'handedOverAt', 'Đã bàn giao'),
@@ -1532,7 +1639,7 @@ class _AdminScreenState extends State<AdminScreen> {
               tabular: true,
             ),
             _line(
-              'ADMIN thực hiện',
+              'Người thực hiện',
               restriction.number('restrictedBy') != null
                   ? '#${restriction.number('restrictedBy')}'
                   : null,
@@ -1564,7 +1671,7 @@ class _AdminScreenState extends State<AdminScreen> {
                 child: Divider(height: 1),
               ),
               _line(
-                'ADMIN gỡ hạn chế',
+                'Người gỡ hạn chế',
                 restriction.number('releasedBy') != null
                     ? '#${restriction.number('releasedBy')}'
                     : null,
@@ -1809,7 +1916,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     style: TextStyle(color: AppColors.logoAccent),
                   ),
                   TextSpan(
-                    text: ' ADMIN',
+                    text: ' Quản trị',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,

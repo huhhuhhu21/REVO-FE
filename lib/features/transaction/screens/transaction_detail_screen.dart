@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,6 +18,7 @@ import '../../../shared/widgets/report_form_bottom_sheet.dart';
 import '../../../shared/widgets/reputation_widgets.dart';
 import '../../../shared/widgets/video_media_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../bank/models/bank_models.dart';
 import '../../chat/screens/chat_room_screen.dart';
 import '../../listing/models/listing_models.dart';
 import '../../listing/screens/listing_detail_screen.dart';
@@ -185,7 +187,6 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     String? actorType,
     String? roleInOrder,
   }) {
-    if (event == 'PICKUP_FAILED') return 'Lấy hàng thất bại';
     return shippingEventLabel(
       event,
       actorType: actorType,
@@ -331,8 +332,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
       _awaitingPaymentReturn = true;
       _notify(
-        'Đang mở cổng VNPay Sandbox. Sau khi hoàn tất, '
-        'hãy quay lại ứng dụng để cập nhật trạng thái đơn.',
+        'Đang mở cổng thanh toán VNPay. Sau khi thanh toán, '
+        'hãy quay lại ứng dụng để cập nhật đơn hàng.',
       );
     } catch (e) {
       if (!mounted) return;
@@ -526,18 +527,33 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     return null;
   }
 
-  String _bannerTitle(TransactionRecord record) {
+  String _bannerTitle(
+    TransactionRecord record, {
+    required bool isBuyer,
+    required bool isSeller,
+  }) {
     final activeReturn = _activeReturnStatus(record);
     if (activeReturn != null) {
       return switch (activeReturn) {
-        'PENDING_SELLER_RESPONSE' => 'Trả hàng · Chờ người bán phản hồi',
-        'PENDING' => 'Trả hàng · Chờ ADMIN xử lý',
-        'AWAITING_HANDOVER' => 'Chờ bàn giao hàng trả',
-        'RETURNING' => 'Đang chuyển hoàn hàng trả',
+        'PENDING_SELLER_RESPONSE' =>
+          isSeller ? 'Chờ bạn phản hồi trả hàng' : 'Chờ người bán phản hồi',
+        'PENDING' => 'Đang xem xét yêu cầu trả hàng',
+        'AWAITING_HANDOVER' =>
+          isBuyer ? 'Chờ bạn bàn giao hàng trả' : 'Chờ người mua bàn giao',
+        'RETURNING' =>
+          isSeller ? 'Hàng trả đang về cho bạn' : 'Đang chuyển hoàn hàng trả',
         _ => returnStatusLabel(activeReturn),
       };
     }
-    return transactionStatusLabel(_effectiveStatus(record));
+    return switch (_effectiveStatus(record)) {
+      'PENDING_PICKUP' =>
+        isSeller ? 'Chờ bàn giao vận chuyển' : 'Người bán đang chuẩn bị hàng',
+      'IN_TRANSIT' =>
+        isBuyer ? 'Đơn hàng đang giao đến bạn' : 'Đơn hàng đang được vận chuyển',
+      'DELIVERED' =>
+        isBuyer ? 'Đơn hàng đã giao đến bạn' : 'Đã giao đến người mua',
+      final status => transactionStatusLabel(status),
+    };
   }
 
   Color _bannerColor(TransactionRecord record) {
@@ -598,7 +614,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         (e) => e['eventType'] == 'DELIVERY_FAILED',
       );
       if (hasDeliveryFailed) {
-        return 'Giao hàng thất bại. Đang chờ hàng được chuyển hoàn về người bán.';
+        return isSeller
+            ? 'Giao hàng đến người mua thất bại. Hàng đang được hoàn về cho bạn.'
+            : 'Giao hàng đến bạn thất bại. Hàng đang được hoàn về người bán.';
       }
       String? cancelActor;
       for (final e in timeline) {
@@ -607,9 +625,13 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         }
       }
       if (cancelActor == 'SYSTEM') {
-        return 'Đơn hàng đang được chuyển hoàn về người bán theo xử lý của hệ thống.';
+        return isSeller
+            ? 'Đơn hàng đang được hoàn về cho bạn theo xử lý của hệ thống.'
+            : 'Đơn hàng đang được hoàn về người bán theo xử lý của hệ thống.';
       }
-      return 'Đã yêu cầu hủy. Đang chờ hàng được chuyển hoàn về người bán.';
+      return isSeller
+          ? 'Người mua đã yêu cầu hủy. Hàng đang được hoàn về cho bạn.'
+          : 'Đã yêu cầu hủy đơn. Hàng đang được hoàn về người bán.';
     }
 
     final activeReturn = _activeReturnStatus(record);
@@ -619,37 +641,41 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         final dl = req.text('sellerResponseDeadline');
         if (dl != null && dl.isNotEmpty) {
           return isSeller
-              ? 'Vui lòng phản hồi yêu cầu trả hàng trước ${formatTransactionDate(dl)}.'
-              : 'Đang chờ người bán phản hồi trước ${formatTransactionDate(dl)}.';
+              ? 'Vui lòng phản hồi trước ${formatTransactionDate(dl)}.'
+              : 'Người bán sẽ phản hồi trước ${formatTransactionDate(dl)}.';
         }
-        return 'Yêu cầu trả hàng #${req.id} đang chờ người bán phản hồi.';
+        return isSeller
+            ? 'Người mua đã gửi yêu cầu trả hàng cho đơn này.'
+            : 'Đang chờ người bán phản hồi yêu cầu trả hàng của bạn.';
       }
       if (activeReturn == 'PENDING') {
         final respondedAt = req.text('sellerRespondedAt');
         if (respondedAt != null && respondedAt.isNotEmpty) {
-          return 'Chuyển quản trị viên xét duyệt lúc ${formatTransactionDate(respondedAt)}.';
+          return 'Đã chuyển bộ phận hỗ trợ xem xét lúc ${formatTransactionDate(respondedAt)}.';
         }
-        final createdAt = req.text('createdAt');
-        if (createdAt != null && createdAt.isNotEmpty) {
-          return 'Yêu cầu lúc ${formatTransactionDate(createdAt)} · Đang chờ quản trị viên xét duyệt.';
-        }
-        return 'Yêu cầu trả hàng #${req.id} đang chờ quản trị viên xét duyệt.';
+        return 'Yêu cầu trả hàng đang được bộ phận hỗ trợ xem xét.';
       }
       if (activeReturn == 'AWAITING_HANDOVER') {
         final dl = req.text('returnDeadline');
         if (dl != null && dl.isNotEmpty) {
           return isBuyer
-              ? 'Vui lòng bàn giao hàng trả trước ${formatTransactionDate(dl)}.'
-              : 'Chờ người mua bàn giao hàng trả trước ${formatTransactionDate(dl)}.';
+              ? 'Vui lòng bàn giao hàng trả cho đơn vị vận chuyển trước ${formatTransactionDate(dl)}.'
+              : 'Đang chờ người mua bàn giao hàng trả trước ${formatTransactionDate(dl)}.';
         }
-        return 'Yêu cầu trả hàng #${req.id} đã được duyệt, chờ bàn giao hàng trả.';
+        return isBuyer
+            ? 'Yêu cầu trả hàng đã được duyệt. Hãy bàn giao hàng trả cho đơn vị vận chuyển.'
+            : 'Yêu cầu trả hàng đã được duyệt, chờ người mua bàn giao hàng.';
       }
       if (activeReturn == 'RETURNING') {
         final handedOverAt = req.text('handedOverAt');
         if (handedOverAt != null && handedOverAt.isNotEmpty) {
-          return 'Đã bàn giao hàng trả lúc ${formatTransactionDate(handedOverAt)} · Đang chuyển hoàn về người bán.';
+          return isSeller
+              ? 'Đơn vị vận chuyển đã nhận hàng trả lúc ${formatTransactionDate(handedOverAt)} và đang giao về cho bạn.'
+              : 'Bạn đã bàn giao hàng trả lúc ${formatTransactionDate(handedOverAt)}. Hàng đang về người bán.';
         }
-        return 'Hàng trả đang được chuyển hoàn về người bán.';
+        return isSeller
+            ? 'Hàng trả đang được đơn vị vận chuyển giao về cho bạn.'
+            : 'Hàng trả đang được vận chuyển về người bán.';
       }
     }
 
@@ -665,49 +691,81 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       if (exp != null && exp.isNotEmpty) {
         return isSeller
             ? 'Đang chờ người mua thanh toán VNPay trước ${formatTransactionDate(exp)}.'
-            : 'Hoàn tất thanh toán VNPay trước ${formatTransactionDate(exp)}.';
+            : 'Vui lòng thanh toán VNPay trước ${formatTransactionDate(exp)}.';
       }
     }
     if (status == 'PENDING_PICKUP') {
       final dl = record.text('pickupDeadline');
       if (dl != null && dl.isNotEmpty) {
         return isSeller
-            ? 'Hạn bàn giao vận chuyển: ${formatTransactionDate(dl)}.'
-            : 'Người bán cần bàn giao hàng trước ${formatTransactionDate(dl)}.';
+            ? 'Vui lòng chuẩn bị và bàn giao cho đơn vị vận chuyển trước ${formatTransactionDate(dl)}.'
+            : 'Người bán sẽ bàn giao hàng cho đơn vị vận chuyển trước ${formatTransactionDate(dl)}.';
       }
+      return isSeller
+          ? 'Vui lòng chuẩn bị hàng để bàn giao cho đơn vị vận chuyển.'
+          : 'Người bán đang chuẩn bị bàn giao hàng cho đơn vị vận chuyển.';
     }
     if (status == 'IN_TRANSIT') {
       final pickedUpAt = record.text('pickedUpAt');
       if (pickedUpAt != null && pickedUpAt.isNotEmpty) {
-        return 'Đã lấy hàng lúc ${formatTransactionDate(pickedUpAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+        if (isBuyer) {
+          return 'Đơn vị vận chuyển đã nhận hàng từ người bán lúc ${formatTransactionDate(pickedUpAt)} và đang giao đến bạn.';
+        }
+        if (isSeller) {
+          return 'Đơn vị vận chuyển đã lấy hàng từ bạn lúc ${formatTransactionDate(pickedUpAt)}.';
+        }
+        return 'Đơn vị vận chuyển đã lấy hàng lúc ${formatTransactionDate(pickedUpAt)}.';
       }
+      return isBuyer
+          ? 'Đơn vị vận chuyển đang giao hàng đến bạn.'
+          : 'Đơn vị vận chuyển đang giao hàng đến người mua.';
     }
     if (status == 'DELIVERED') {
       final deliveredAt = record.text('deliveredAt');
       if (deliveredAt != null && deliveredAt.isNotEmpty) {
-        return 'Đã giao hàng lúc ${formatTransactionDate(deliveredAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+        if (isBuyer) {
+          return 'Đơn hàng đã giao đến bạn lúc ${formatTransactionDate(deliveredAt)}. Hãy kiểm tra sản phẩm và xác nhận hoàn thành.';
+        }
+        if (isSeller) {
+          return 'Đã giao thành công đến người mua lúc ${formatTransactionDate(deliveredAt)}.';
+        }
+        return 'Đã giao hàng lúc ${formatTransactionDate(deliveredAt)}.';
       }
     }
     if (status == 'RETURNED') {
       final returnedAt = _returnRequest?.text('returnedAt');
-      if (returnedAt != null && returnedAt.isNotEmpty) {
-        return 'Hoàn tất trả hàng lúc ${formatTransactionDate(returnedAt)} · Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+      if (isBuyer) {
+        final codStatus = record.text('codStatus');
+        return codStatus == 'REFUNDED'
+            ? 'Đã hoàn tất trả hàng và hoàn tiền vào tài khoản của bạn.'
+            : 'Đã hoàn tất trả hàng. Tiền sẽ sớm được hoàn về tài khoản của bạn.';
       }
+      if (returnedAt != null && returnedAt.isNotEmpty) {
+        return isSeller
+            ? 'Bạn đã nhận lại hàng trả lúc ${formatTransactionDate(returnedAt)}.'
+            : 'Hoàn tất trả hàng lúc ${formatTransactionDate(returnedAt)}.';
+      }
+      return 'Đơn hàng đã hoàn tất trả hàng.';
     }
     if (status == 'COMPLETED') {
       if (isSeller) {
         final settled = record.text('codSettledAt');
         if (settled != null && settled.isNotEmpty) {
-          return 'Đã quyết toán lúc ${formatTransactionDate(settled)}.';
+          return 'Tiền bán hàng đã được chuyển khoản lúc ${formatTransactionDate(settled)}.';
         }
+        final completedAt = record.text('completedAt');
+        if (completedAt != null && completedAt.isNotEmpty) {
+          return 'Đơn hàng hoàn thành lúc ${formatTransactionDate(completedAt)}. Tiền đang chờ quyết toán.';
+        }
+        return 'Đơn hàng đã hoàn thành. Tiền đang chờ quyết toán.';
       }
       final completedAt = record.text('completedAt');
       if (completedAt != null && completedAt.isNotEmpty) {
-        return 'Đơn hàng đã hoàn thành lúc ${formatTransactionDate(completedAt)}.';
+        return 'Hoàn thành lúc ${formatTransactionDate(completedAt)}.';
       }
       return 'Đơn hàng đã hoàn thành.';
     }
-    return 'Đơn hàng #${record.id} · ${paymentMethodShortLabel(record.text('paymentMethod'))}';
+    return paymentMethodLabel(record.text('paymentMethod'));
   }
 
   Widget _statusBanner(
@@ -738,7 +796,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _bannerTitle(record),
+                  _bannerTitle(record, isBuyer: isBuyer, isSeller: isSeller),
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 17,
@@ -775,7 +833,11 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
   }
 
   // Thanh tiến trình ngang (Order Stepper) cho đơn hàng
-  Widget _orderStepper(TransactionRecord record) {
+  Widget _orderStepper(
+    TransactionRecord record, {
+    required bool isBuyer,
+    required bool isSeller,
+  }) {
     final status = record.status;
     final isOnline = record.paymentMethod == 'ONLINE';
 
@@ -846,8 +908,24 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     }
 
     final steps = isOnline
-        ? const ['Thanh toán', 'Lấy hàng', 'Đang giao', 'Đã giao', 'Hoàn thành']
-        : const ['Lấy hàng', 'Đang giao', 'Đã giao', 'Hoàn thành'];
+        ? (isSeller
+              ? const [
+                  'Chờ TT',
+                  'Bàn giao',
+                  'Đang giao',
+                  'Đã giao',
+                  'Hoàn thành',
+                ]
+              : const [
+                  'Thanh toán',
+                  'Chuẩn bị',
+                  'Đang giao',
+                  'Đã giao',
+                  'Hoàn thành',
+                ])
+        : (isSeller
+              ? const ['Bàn giao', 'Đang giao', 'Đã giao', 'Hoàn thành']
+              : const ['Chuẩn bị', 'Đang giao', 'Đã giao', 'Hoàn thành']);
 
     final int activeIndex = isOnline
         ? switch (status) {
@@ -1427,7 +1505,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                 Flexible(
                   child: StatusBadge.fromStatus(
                     codStatus,
-                    label: record.codLabel,
+                    label: record.paymentStatusLabel(roleInOrder: 'BUYER'),
                     showDot: true,
                   ),
                 ),
@@ -1436,7 +1514,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
             const SizedBox(height: 6),
           ],
           _kvRow('Phương thức', paymentMethodLabel(method)),
-          _dateRow(record, 'paymentExpiresAt', 'Hạn thanh toán'),
+          if (record.status == 'PENDING_PAYMENT')
+            _dateRow(record, 'paymentExpiresAt', 'Hạn thanh toán'),
           _dateRow(record, 'codCollectedAt', 'Thời điểm thanh toán'),
           _dateRow(record, 'codRefundedAt', 'Hoàn tiền lúc'),
         ],
@@ -1466,16 +1545,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
         (transactionPrice * feeRate / 100.0).round() > 150000;
 
     return RevoSectionCard(
-      title: 'Đối soát tiền người bán',
+      title: 'Đối soát tiền bán hàng',
       icon: Icons.receipt_long_outlined,
       accentTop: true,
-      trailing: codStatus.isNotEmpty
-          ? StatusBadge.fromStatus(
-              codStatus,
-              label: record.codLabel,
-              showDot: false,
-            )
-          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1552,7 +1624,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                 Flexible(
                   child: StatusBadge.fromStatus(
                     codStatus,
-                    label: record.codLabel,
+                    label: record.paymentStatusLabel(roleInOrder: 'SELLER'),
                     showDot: true,
                   ),
                 ),
@@ -1561,7 +1633,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
             const SizedBox(height: 6),
           ],
           _kvRow('Phương thức', paymentMethodLabel(method)),
-          _dateRow(record, 'pickupDeadline', 'Hạn bàn giao vận chuyển'),
+          if (record.status == 'PENDING_PICKUP')
+            _dateRow(record, 'pickupDeadline', 'Hạn bàn giao vận chuyển'),
           _dateRow(record, 'codCollectedAt', 'Thời điểm thu tiền'),
           _dateRow(record, 'codSettledAt', 'Quyết toán lúc'),
           _dateRow(record, 'codRefundedAt', 'Hoàn tiền lúc'),
@@ -1601,19 +1674,31 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
     final rawCancelReason = record.text('cancelReason');
 
+    final isBuyer = roleInOrder == 'BUYER';
+    final isSeller = roleInOrder == 'SELLER';
+
     return RevoSectionCard(
-      title: 'Tiến trình giao vận',
+      title: 'Hành trình đơn hàng',
       icon: Icons.timeline,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _dateRow(record, 'createdAt', 'Ngày tạo đơn'),
-          _dateRow(record, 'paymentExpiresAt', 'Hạn thanh toán'),
-          _dateRow(record, 'pickedUpAt', 'Đã bàn giao'),
-          _dateRow(record, 'deliveredAt', 'Đã giao hàng'),
+          _dateRow(record, 'createdAt', 'Thời gian đặt đơn'),
+          if (record.status == 'PENDING_PAYMENT')
+            _dateRow(record, 'paymentExpiresAt', 'Hạn thanh toán'),
+          _dateRow(
+            record,
+            'pickedUpAt',
+            isSeller ? 'Đã bàn giao vận chuyển' : 'Đơn vị vận chuyển nhận hàng',
+          ),
+          _dateRow(
+            record,
+            'deliveredAt',
+            isBuyer ? 'Đã giao đến bạn' : 'Đã giao đến người mua',
+          ),
           _dateRow(record, 'completedAt', 'Hoàn thành'),
-          _dateRow(record, 'canceledAt', 'Đã hủy lúc'),
-          if (cancelCode.isNotEmpty) _kvRow('Phân loại hủy', cancelCode),
+          _dateRow(record, 'canceledAt', 'Thời điểm hủy'),
+          if (cancelCode.isNotEmpty) _kvRow('Nguyên nhân hủy', cancelCode),
           if (_shouldShowCancelReason(rawCancelCode, rawCancelReason))
             _kvRow('Lý do hủy', rawCancelReason),
 
@@ -1629,11 +1714,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                   actorType: events[i]['actorType'] as String?,
                   roleInOrder: roleInOrder,
                 ),
-                actualAt: formatTransactionDate(
-                  events[i]['actualAt'] as String?,
-                ),
-                recordedAt: formatTransactionDate(
-                  events[i]['recordedAt'] as String?,
+                timeText: formatTransactionDate(
+                  (events[i]['actualAt'] as String?) ??
+                      (events[i]['recordedAt'] as String?),
                 ),
                 isLatest: i == 0,
                 isLast: i == events.length - 1,
@@ -1646,8 +1729,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
   Widget _verticalTimelineItem({
     required String title,
-    required String actualAt,
-    required String recordedAt,
+    required String timeText,
     required bool isLatest,
     required bool isLast,
   }) {
@@ -1708,7 +1790,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Thực tế: $actualAt · Ghi nhận: $recordedAt',
+                    timeText,
                     style: AppTheme.tabularStyle(
                       fontSize: 11.5,
                       color: AppColors.textSecondary,
@@ -1775,21 +1857,32 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
       icon: Icons.assignment_return_outlined,
       trailing: StatusBadge.fromStatus(
         request.status,
-        label: returnStatusLabel(request.status),
+        label: returnStatusLabel(
+          request.status,
+          roleInOrder: isSeller ? 'SELLER' : 'BUYER',
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _kvRow('Mã yêu cầu', '#${request.id}', tabular: true),
-          _kvRow('Lý do người mua', request.text('reason')),
+          _kvRow(
+            isSeller ? 'Lý do người mua' : 'Lý do trả hàng',
+            request.text('reason'),
+          ),
           _dateRow(request, 'createdAt', 'Ngày yêu cầu'),
           if (request.status == 'PENDING_SELLER_RESPONSE')
-            _dateRow(request, 'sellerResponseDeadline', 'Hạn phản hồi (24h)'),
+            _dateRow(request, 'sellerResponseDeadline', 'Hạn phản hồi'),
           _dateRow(request, 'processedAt', 'Ngày duyệt'),
-          _kvRow('Phản hồi ADMIN', request.text('adminReason')),
-          _dateRow(request, 'returnDeadline', 'Hạn bàn giao trả'),
-          _dateRow(request, 'handedOverAt', 'Đã bàn giao trả'),
-          _dateRow(request, 'returnedAt', 'Đã hoàn tất trả hàng'),
+          _kvRow('Phản hồi hỗ trợ', request.text('adminReason')),
+          if (request.status == 'AWAITING_HANDOVER')
+            _dateRow(request, 'returnDeadline', 'Hạn bàn giao trả'),
+          _dateRow(
+            request,
+            'handedOverAt',
+            isSeller ? 'Người mua đã bàn giao' : 'Bạn đã bàn giao',
+          ),
+          _dateRow(request, 'returnedAt', 'Hoàn tất trả hàng'),
 
           if (images.isNotEmpty ||
               (evidenceVideoUrl != null && evidenceVideoUrl.isNotEmpty)) ...[
@@ -1797,9 +1890,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               padding: EdgeInsets.symmetric(vertical: 10),
               child: Divider(height: 1),
             ),
-            const Text(
-              'Bằng chứng của người mua',
-              style: TextStyle(
+            Text(
+              isSeller ? 'Bằng chứng người mua' : 'Bằng chứng của bạn',
+              style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textPrimary,
@@ -1813,8 +1906,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
               const SizedBox(height: 8),
               VideoPreviewCard(
                 videoUrl: evidenceVideoUrl,
-                label: 'Video bằng chứng người mua',
-                subtitle: 'Bấm để phát video (Presigned URL 30 phút)',
+                label: 'Video bằng chứng',
+                subtitle: 'Chạm để xem video',
               ),
             ],
           ],
@@ -1826,10 +1919,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
             ),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Phản hồi của người bán',
-                    style: TextStyle(
+                    isSeller ? 'Phản hồi của bạn' : 'Phản hồi người bán',
+                    style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
@@ -1839,7 +1932,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
                 StatusBadge(
                   label: sellerAction == 'AGREE'
                       ? 'Đồng ý nhận lại'
-                      : 'Phản biện (chuyển ADMIN)',
+                      : 'Phản đối',
                   tone: sellerAction == 'AGREE'
                       ? StatusTone.success
                       : StatusTone.warning,
@@ -2205,6 +2298,201 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
     );
   }
 
+  Widget _financialTransfersCard(TransactionRecord record) {
+    final transfers = record
+        .objects('transfers')
+        .map(FinancialTransferRecord.fromJson)
+        .toList();
+    if (transfers.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: RevoSectionCard(
+        title: 'Thông tin chuyển khoản',
+        icon: Icons.account_balance_outlined,
+        trailing: transfers.length > 1
+            ? StatusBadge(
+                label: '${transfers.length} giao dịch',
+                tone: StatusTone.success,
+                showDot: false,
+                fontSize: 10.5,
+              )
+            : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (int i = 0; i < transfers.length; i++) ...[
+              if (i > 0)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 10),
+                  child: Divider(height: 1),
+                ),
+              _transferItemView(transfers[i]),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _transferItemView(FinancialTransferRecord t) {
+    final tone = t.transferType == 'SELLER_PAYOUT'
+        ? StatusTone.success
+        : StatusTone.info;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            StatusBadge(
+              label: t.transferTypeLabel,
+              tone: tone,
+              showDot: false,
+              fontSize: 11,
+            ),
+            const Spacer(),
+            Text(
+              formatPrice(t.amount),
+              style: AppTheme.tabularStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ReceiptRow(
+          label: 'Ngân hàng nhận',
+          value: t.bankShortName,
+          padding: const EdgeInsets.symmetric(vertical: 2.5),
+        ),
+        ReceiptRow(
+          label: 'Số tài khoản',
+          value: t.bankAccountNumber,
+          padding: const EdgeInsets.symmetric(vertical: 2.5),
+        ),
+        ReceiptRow(
+          label: 'Chủ tài khoản',
+          value: t.bankAccountHolder,
+          padding: const EdgeInsets.symmetric(vertical: 2.5),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2.5),
+          child: Row(
+            children: [
+              const Text(
+                'Mã tham chiếu',
+                style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  t.transferReference,
+                  textAlign: TextAlign.end,
+                  style: AppTheme.tabularStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              InkWell(
+                borderRadius: BorderRadius.circular(6),
+                onTap: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: t.transferReference),
+                  );
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Đã sao chép mã tham chiếu chuyển khoản.'),
+                    ),
+                  );
+                },
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(
+                    Icons.copy_outlined,
+                    size: 15,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (t.processedAt != null)
+          ReceiptRow(
+            label: 'Thời điểm chuyển',
+            value: formatTransactionDate(t.processedAt),
+            padding: const EdgeInsets.symmetric(vertical: 2.5),
+          ),
+        if (t.note != null && t.note!.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'Ghi chú: ${t.note!.trim()}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+                height: 1.35,
+              ),
+            ),
+          ),
+        if (t.hasProofImage) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+              onPressed: () {
+                showDialog<void>(
+                  context: context,
+                  useRootNavigator: false,
+                  builder: (dialogContext) {
+                    return Dialog(
+                      child: SizedBox(
+                        height: 420,
+                        child: Column(
+                          children: [
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: IconButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ),
+                            Expanded(
+                              child: InteractiveViewer(
+                                child: ListingPhoto(
+                                  url: t.proofImageUrl!,
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+              icon: const Icon(Icons.receipt_outlined, size: 16),
+              label: const Text('Xem ảnh biên lai chuyển khoản'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _content(TransactionRecord record) {
     final currentUser = context.watch<AuthProvider>().user;
     final buyerId = (record.object('buyer')['id'] as num?)?.toInt();
@@ -2231,7 +2519,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
 
           if (record.status != 'CANCELED') ...[
             const SizedBox(height: 12),
-            _orderStepper(record),
+            _orderStepper(record, isBuyer: isBuyer, isSeller: isSeller),
           ],
 
           const SizedBox(height: 12),
@@ -2252,6 +2540,8 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen>
           const SizedBox(height: 12),
 
           isSeller ? _sellerSettlementCard(record) : _buyerPaymentCard(record),
+
+          _financialTransfersCard(record),
 
           const SizedBox(height: 12),
           _shippingTimelineCard(
@@ -2668,7 +2958,7 @@ class _SellerReturnResponseSheetState
                 decoration: InputDecoration(
                   labelText: isDispute
                       ? 'Nội dung phản biện *'
-                      : 'Ghi chú cho người mua (không bắt buộc)',
+                      : 'Ghi chú cho người mua',
                   hintText: isDispute
                       ? 'Trình bày bằng chứng đóng gói, tình trạng sản phẩm trước khi giao...'
                       : 'Nhập hướng dẫn nhận lại hàng nếu cần...',
@@ -2808,7 +3098,7 @@ class _SellerReturnResponseSheetState
               FilledButton(
                 onPressed: _busy ? null : _submit,
                 child: Text(
-                  isDispute ? 'Gửi phản biện lên ADMIN' : 'Xác nhận đồng ý',
+                  isDispute ? 'Gửi phản biện' : 'Xác nhận đồng ý',
                 ),
               ),
             ],

@@ -171,8 +171,8 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                 'Cảnh báo: Hệ thống sẽ tự động hủy các đơn chưa lấy hàng '
                 'và yêu cầu chuyển hoàn đối với đơn đang vận chuyển '
                 'liên quan đến tài khoản này.'
-          : 'Phản ánh #${report.id} sẽ được đánh dấu đã giải quyết với kết quả '
-                'không phát hiện vi phạm (IGNORE).',
+          : 'Phản ánh #${report.id} sẽ được đánh dấu đã xử lý với kết quả '
+                'không phát hiện vi phạm.',
       cancelText: 'Quay lại',
       confirmText: isRestrict ? 'Xác nhận hạn chế' : 'Xác nhận bỏ qua',
       destructive: isRestrict,
@@ -196,7 +196,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
       if (!mounted) return;
 
       final message = [
-        'Đã giải quyết phản ánh #${report.id} (${reportResolutionActionLabel(_resolutionAction)}).',
+        'Đã giải quyết phản ánh #${report.id}: ${reportResolutionActionLabel(_resolutionAction)}.',
         if (result.restrictionEffect != 'NONE')
           restrictionEffectLabel(result.restrictionEffect),
       ].join('\n');
@@ -321,9 +321,8 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                   border: Border.all(color: AppColors.warningBorder),
                 ),
                 child: const Text(
-                  'Hạn chế tài khoản sẽ áp dụng đồng thời các tác động giao dịch '
-                  'theo quy tắc hệ thống (hủy đơn chưa lấy '
-                  'và chuyển hoàn đơn đang giao).',
+                  'Hạn chế tài khoản sẽ tự động hủy các đơn chưa lấy hàng '
+                  'và yêu cầu chuyển hoàn đối với đơn đang giao.',
                   style: TextStyle(
                     fontSize: 12.5,
                     color: AppColors.warningText,
@@ -339,7 +338,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                   keyboardType: TextInputType.number,
                   style: AppTheme.tabularStyle(fontSize: 14),
                   decoration: const InputDecoration(
-                    labelText: 'ID tài khoản bị hạn chế (bên còn lại của đơn)',
+                    labelText: 'ID tài khoản bị hạn chế',
                     prefixIcon: Icon(Icons.person_outline),
                   ),
                   validator: (value) {
@@ -587,7 +586,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                   VideoPreviewCard(
                     videoUrl: report.evidenceVideoUrl!,
                     label: 'Video bằng chứng',
-                    subtitle: 'Bấm để phát video đính kèm (Presigned URL)',
+                    subtitle: 'Chạm để xem video',
                   ),
                 ],
               ],
@@ -607,7 +606,7 @@ class _AdminReportDetailScreenState extends State<AdminReportDetailScreen> {
                   _line('Lý do xử lý', report.resolutionReason),
                   if (report.resolvedBy != null)
                     _line(
-                      'ADMIN xử lý',
+                      'Người xử lý',
                       'ID #${report.resolvedBy}',
                       tabular: true,
                     ),

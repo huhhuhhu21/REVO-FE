@@ -25,7 +25,7 @@ class ShipperScreen extends StatefulWidget {
 
 enum _OrderBucket {
   available('Chờ lấy hàng', 'AVAILABLE', null),
-  delivering('Đang giao (của tôi)', 'MINE', 'IN_TRANSIT'),
+  delivering('Đang giao', 'MINE', 'IN_TRANSIT'),
   cancelPending('Chờ chuyển hoàn', 'MINE', 'CANCEL_PENDING'),
   history('Lịch sử', 'MINE', 'ALL');
 
@@ -182,6 +182,7 @@ class _ShipperScreenState extends State<ShipperScreen> {
     ShipperAction action, {
     required int targetId,
     String? subtitle,
+    String? customDescription,
   }) async {
     if (_loading) return;
 
@@ -209,7 +210,7 @@ class _ShipperScreenState extends State<ShipperScreen> {
       message:
           '${action.idLabel}: #$targetId'
           '${subtitle != null && subtitle.isNotEmpty ? '\n$subtitle' : ''}\n\n'
-          '${action.description}',
+          '${customDescription ?? action.description}',
       cancelText: 'Hủy',
       confirmText: 'Xác nhận',
       destructive: action.destructive,
@@ -541,7 +542,7 @@ class _ShipperScreenState extends State<ShipperScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      order.isOnline ? 'Thu hộ (COD)' : 'Cần thu hộ (COD)',
+                      order.isOnline ? 'Thanh toán' : 'Thu tiền mặt',
                       style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -551,7 +552,7 @@ class _ShipperScreenState extends State<ShipperScreen> {
                   ),
                   Text(
                     order.isOnline
-                        ? '0 đ (Đã trả VNPay)'
+                        ? 'Đã thanh toán VNPay'
                         : formatPrice(order.cashToCollect),
                     style: AppTheme.tabularStyle(
                       fontSize: 13.5,
@@ -682,8 +683,11 @@ class _ShipperScreenState extends State<ShipperScreen> {
                                   ShipperAction.deliver,
                                   targetId: order.id,
                                   subtitle: order.isOnline
-                                      ? 'Đã thanh toán VNPay'
-                                      : 'Thu hộ COD: ${formatPrice(order.cashToCollect)}',
+                                      ? 'Đã thanh toán trước qua VNPay'
+                                      : 'Thu tiền mặt: ${formatPrice(order.cashToCollect)}',
+                                  customDescription: order.isOnline
+                                      ? 'Xác nhận đã giao kiện hàng đến tay người nhận. Không thu thêm tiền mặt.'
+                                      : 'Xác nhận đã giao kiện hàng và thu đủ ${formatPrice(order.cashToCollect)} tiền mặt từ người nhận.',
                                 ),
                           child: const Text('Giao thành công'),
                         ),
@@ -984,7 +988,7 @@ class _ShipperScreenState extends State<ShipperScreen> {
                     style: TextStyle(color: AppColors.logoAccent),
                   ),
                   TextSpan(
-                    text: ' SHIPPER',
+                    text: ' Giao hàng',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,

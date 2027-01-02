@@ -99,12 +99,13 @@ abstract final class AppColors {
       'SUCCESS' ||
       'APPROVED' => StatusTone.success,
 
-      // Chờ xử lý / Chờ thanh toán / Chờ chuyển hoàn / Đã trả hàng / Chờ bàn giao
+      // Chờ xử lý / Chờ thanh toán / Chờ chuyển hoàn / Chờ hoàn tiền / Đã trả hàng / Chờ bàn giao
       'PENDING' ||
       'PENDING_PAYMENT' ||
       'PROCESSING' ||
       'AWAITING_HANDOVER' ||
       'CANCEL_PENDING' ||
+      'REFUND_PENDING' ||
       'RETURNED' ||
       'OPEN' ||
       'PENDING_VERIFICATION' => StatusTone.warning,

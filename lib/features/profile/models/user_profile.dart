@@ -1,3 +1,4 @@
+import '../../bank/models/bank_models.dart';
 import '../../listing/models/listing_models.dart';
 
 class UserProfile {
@@ -16,6 +17,7 @@ class UserProfile {
   final DateTime createdAt;
   final DateTime updatedAt;
   final UserReputation? reputation;
+  final BankAccountInfo? bankAccount;
 
   const UserProfile({
     required this.id,
@@ -33,6 +35,7 @@ class UserProfile {
     required this.createdAt,
     required this.updatedAt,
     this.reputation,
+    this.bankAccount,
   });
 
   bool get isAdmin => role == 'ADMIN';
@@ -42,6 +45,8 @@ class UserProfile {
   bool get isRestricted => status == 'RESTRICTED';
 
   bool get hasPhone => phone != null && phone!.trim().isNotEmpty;
+
+  bool get hasBankAccount => bankAccount != null;
 
   bool get hasDeliveryAddress =>
       addressLine?.trim().isNotEmpty == true &&
@@ -77,6 +82,7 @@ class UserProfile {
       reputation: json['reputation'] is Map<String, dynamic>
           ? UserReputation.fromJson(json['reputation'] as Map<String, dynamic>)
           : null,
+      bankAccount: BankAccountInfo.tryParse(json['bankAccount']),
     );
   }
 }

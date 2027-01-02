@@ -447,10 +447,8 @@ class _AuthFlowScreenState extends State<AuthFlowScreen> {
     return Column(
       children: [
         _field(
-          label: _mode == AuthMode.register
-              ? 'Mật khẩu (tối thiểu 8 ký tự)'
-              : 'Mật khẩu mới (tối thiểu 8 ký tự)',
-          hint: 'Nhập mật khẩu',
+          label: _mode == AuthMode.register ? 'Mật khẩu' : 'Mật khẩu mới',
+          hint: 'Tối thiểu 8 ký tự',
           controller: _password,
           icon: Icons.lock_outline,
           password: true,

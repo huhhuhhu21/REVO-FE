@@ -31,7 +31,7 @@ class VideoMediaService {
       return 'Video không hợp lệ hoặc tệp trống.';
     }
     if (byteSize > maxVideoBytes) {
-      return 'Video vượt quá dung lượng cho phép (tối đa 30 MB).';
+      return 'Video vượt quá dung lượng tối đa 30 MB.';
     }
     final name = file.name.trim().toLowerCase();
     final dotIndex = name.lastIndexOf('.');
@@ -51,10 +51,10 @@ class VideoMediaService {
       return 'Video vượt quá dung lượng tối đa 30 MB.';
     }
     if (code == 'VIDEO_TOO_LONG') {
-      return 'Video vượt quá thời lượng cho phép (phải dưới 30 giây).';
+      return 'Video phải có thời lượng dưới 30 giây.';
     }
     if (code == 'INVALID_VIDEO') {
-      return 'Video không hợp lệ hoặc định dạng không được hỗ trợ (chỉ nhận MP4/MOV/WebM).';
+      return 'Chỉ hỗ trợ video định dạng MP4, MOV hoặc WebM.';
     }
     return ApiError.message(error);
   }
@@ -267,7 +267,7 @@ class _VideoUploadTileState extends State<VideoUploadTile> {
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Đang tải lên và kiểm tra video (tối đa 30 giây và 30 MB)...',
+                    'Đang tải lên và kiểm tra video...',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: AppColors.textSecondary,
@@ -569,7 +569,7 @@ class VideoPreviewCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      subtitle ?? 'Chạm để phát video (Presigned URL)',
+                      subtitle ?? 'Chạm để xem video',
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: AppColors.textSecondary,

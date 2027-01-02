@@ -29,12 +29,12 @@ class AdminUserViewState extends State<AdminUserView> {
     ),
     StatusFilterOption(
       value: 'ACTIVE',
-      label: 'Đang hoạt động (ACTIVE)',
+      label: 'Đang hoạt động',
       tone: StatusTone.success,
     ),
     StatusFilterOption(
       value: 'RESTRICTED',
-      label: 'Đang bị hạn chế (RESTRICTED)',
+      label: 'Đang bị hạn chế',
       tone: StatusTone.danger,
     ),
     StatusFilterOption(
@@ -265,7 +265,7 @@ class AdminUserViewState extends State<AdminUserView> {
                       ),
                     const SizedBox(height: 10),
                     const Text(
-                      'Xác minh số điện thoại (phoneVerified)',
+                      'Xác minh số điện thoại',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
@@ -305,9 +305,9 @@ class AdminUserViewState extends State<AdminUserView> {
                     SegmentedButton<String>(
                       segments: const [
                         ButtonSegment(value: 'ALL', label: Text('Tất cả')),
-                        ButtonSegment(value: 'USER', label: Text('USER')),
-                        ButtonSegment(value: 'SHIPPER', label: Text('SHIPPER')),
-                        ButtonSegment(value: 'ADMIN', label: Text('ADMIN')),
+                        ButtonSegment(value: 'USER', label: Text('Thành viên')),
+                        ButtonSegment(value: 'SHIPPER', label: Text('Vận chuyển')),
+                        ButtonSegment(value: 'ADMIN', label: Text('Quản trị')),
                       ],
                       selected: {tempRole},
                       showSelectedIcon: false,
@@ -414,7 +414,7 @@ class AdminUserViewState extends State<AdminUserView> {
                         enabled: !submitting,
                         keyboardType: TextInputType.phone,
                         decoration: const InputDecoration(
-                          labelText: 'Số điện thoại (10 số)',
+                          labelText: 'Số điện thoại',
                           hintText: '09xxxxxxxx',
                           prefixIcon: Icon(Icons.phone_outlined, size: 19),
                         ),
@@ -433,7 +433,8 @@ class AdminUserViewState extends State<AdminUserView> {
                         enabled: !submitting,
                         obscureText: true,
                         decoration: const InputDecoration(
-                          labelText: 'Mật khẩu (>= 8 ký tự)',
+                          labelText: 'Mật khẩu',
+                          hintText: 'Tối thiểu 8 ký tự',
                           prefixIcon: Icon(Icons.lock_outline, size: 19),
                         ),
                         validator: (v) => (v == null || v.length < 8)
@@ -504,7 +505,7 @@ class AdminUserViewState extends State<AdminUserView> {
     if (created != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Đã tạo tài khoản Shipper ${created.fullName} (#${created.id}).'),
+          content: Text('Đã tạo tài khoản Shipper ${created.fullName} · #${created.id}.'),
         ),
       );
       await reload();
@@ -520,9 +521,9 @@ class AdminUserViewState extends State<AdminUserView> {
       context,
       title: locking ? 'Khóa tài khoản Shipper?' : 'Mở khóa tài khoản Shipper?',
       message: locking
-          ? 'Khóa tài khoản ${shipper.fullName} (#${shipper.id}) và thu hồi toàn bộ phiên đăng nhập. '
+          ? 'Khóa tài khoản ${shipper.fullName} và thu hồi toàn bộ phiên đăng nhập. '
                 'Hệ thống sẽ từ chối nếu shipper đang giữ đơn đang giao hoặc đơn trả đang chuyển hoàn.'
-          : 'Kích hoạt lại tài khoản vận chuyển ${shipper.fullName} (#${shipper.id}).',
+          : 'Kích hoạt lại tài khoản vận chuyển ${shipper.fullName}.',
       cancelText: 'Hủy',
       confirmText: locking ? 'Khóa tài khoản' : 'Mở khóa',
       destructive: locking,
@@ -575,7 +576,12 @@ class AdminUserViewState extends State<AdminUserView> {
       parts.add(_phoneVerified! ? 'SĐT đã XM' : 'SĐT chưa XM');
     }
     if (_role != 'ALL') {
-      parts.add(_role);
+      parts.add(switch (_role) {
+        'USER' => 'Thành viên',
+        'SHIPPER' => 'Vận chuyển',
+        'ADMIN' => 'Quản trị',
+        _ => _role,
+      });
     }
     return parts.isEmpty ? 'Trạng thái & SĐT' : parts.join(' · ');
   }
@@ -777,7 +783,7 @@ class AdminUserViewState extends State<AdminUserView> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'ID #${user.id} · ${user.role}',
+                        'ID #${user.id} · ${user.roleLabel}',
                         style: AppTheme.tabularStyle(
                           fontSize: 12,
                           color: AppColors.textSecondary,
@@ -859,7 +865,7 @@ class AdminUserViewState extends State<AdminUserView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Hạn chế đang hiệu lực (#${restriction.restrictionId})',
+                      'Hạn chế đang hiệu lực · #${restriction.restrictionId}',
                       style: AppTheme.tabularStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
